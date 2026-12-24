@@ -13,23 +13,28 @@ final class DuoFoldTests: XCTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
     func testOpenAndTurn() throws {
+        continueAfterFailure = true  // run 3: a busy app must not end the steps
         let app = XCUIApplication(bundleIdentifier: env["DUO_APP_ID"] ?? "com.cappyai.mypod")
         app.activate()
         sleep(UInt32(env["DUO_BOOT_WAIT"] ?? "") ?? 60)
-        report("start", app)
+        report("closed-start", app)
         guard let hinge = XCUIDevice.shared.hinge else {
             print("duo step: none: XCUIDevice.shared.hinge is nil")
             return
         }
+        // Run 3 (CTO 21:45 JST 12-24): on head a664cd5 (the turn fix). Turning the open inner
+        // display to landscape gives a tall window; portrait gives the wide one.
         let steps: [(String, () -> Void)] = [
-            ("open-128", { hinge.angle = 128 * .pi / 180 }),
             ("open-180", { hinge.angle = .pi }),
-            ("turn-left", { XCUIDevice.shared.orientation = .landscapeLeft }),
-            ("turn-right", { XCUIDevice.shared.orientation = .landscapeRight }),
-            ("turn-back", { XCUIDevice.shared.orientation = .portrait }),
-            ("closed", { hinge.angle = 0 }),
+            ("turn-left-tall", { XCUIDevice.shared.orientation = .landscapeLeft }),
+            ("tap-centre-turned", { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }),
+            ("back-wide-1", { XCUIDevice.shared.orientation = .portrait }),
+            ("turn-right-tall", { XCUIDevice.shared.orientation = .landscapeRight }),
+            ("back-wide-2", { XCUIDevice.shared.orientation = .portrait }),
+            ("closed-end", { hinge.angle = 0 }),
         ]
         for (name, act) in steps {
+            print("duo act: \(name) at \(Int(Date().timeIntervalSince1970))")
             act()
             sleep(8)
             report(name, app)

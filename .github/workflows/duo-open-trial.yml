@@ -90,10 +90,10 @@ jobs:
           if [ -n "$hub" ]; then open "$hub" --args -CurrentDeviceUDID "$udid"; else open -a Simulator --args -CurrentDeviceUDID "$udid"; fi
           sleep 20
           xcrun simctl install "$udid" "$app"
-          # Run 1 showed the first-run Hello: start set up, as on Jason's phone (album screen path).
-          xcrun simctl spawn "$udid" defaults write com.cappyai.mypod setup.done -bool true
+          # Start set up, as on Jason's phone (album screen path). Run 2: a Bool write did not take,
+          # because Settings reads the key as the string "true"; a launch argument sets it.
           xcrun simctl launch --terminate-running-process --stdout="$out/app-stdout.txt" --stderr="$out/app-stderr.txt" \
-            "$udid" "$id" -FakeMusic | tee -a "$out/step4.txt"
+            "$udid" "$id" -FakeMusic -setup.done true | tee -a "$out/step4.txt"
           xcrun simctl io "$udid" enumerate > "$out/io-enumerate.txt" 2>&1 || true
           # Pictures after each step: the test writes a marker; also a picture every 15 s.
           marks="/tmp/duo-marks"; mkdir -p "$marks" "$out/shots"
