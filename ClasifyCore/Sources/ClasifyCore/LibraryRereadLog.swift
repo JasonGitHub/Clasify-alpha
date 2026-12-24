@@ -45,13 +45,14 @@ public struct LibraryRereadLog: Sendable {
         }
         pending.remove(key)
         if let answer { after[key] = answer } else { failed += 1 }
-        follow(effects, state: state)  // a read of the same list again
+        // A read that ran during a later notice (`staleReads`) reads its list again.
+        if state.staleReads.contains(key) { follow(effects, state: state, only: key) }
         return pending.isEmpty ? end(now: now) : nil
     }
 
-    /// The reads that these effects start, for the lists this reread follows (all of them at a
-    /// notice; afterwards only a list read again).
-    private mutating func follow(_ effects: [Effect], state: AppState) {
+    /// The reads that these effects start: all of them at a notice, afterwards only the list
+    /// `only` read again.
+    private mutating func follow(_ effects: [Effect], state: AppState, only: String? = nil) {
         for effect in effects {
             let key: String
             switch effect {
@@ -59,7 +60,7 @@ public struct LibraryRereadLog: Sendable {
             case .refreshTracks(let id), .readArtTracks(_, let id): key = id
             default: continue
             }
-            guard !pending.contains(key) else { continue }
+            guard only.map({ $0 == key }) ?? true, !pending.contains(key) else { continue }
             pending.insert(key)
             reads += 1
             if before[key] == nil {
