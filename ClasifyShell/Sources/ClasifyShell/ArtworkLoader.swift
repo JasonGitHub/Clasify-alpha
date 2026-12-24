@@ -427,7 +427,8 @@ public final class ArtworkLoader {
         return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
     }
 
-    /// Starts the line's loads in its order, until `CoverFlowLoads.inFlight` load.
+    /// Starts the line's loads in its order, until `CoverFlowLoads.inFlight` disk reads or
+    /// `CoverFlowLoads.fetchesInFlight` loads in all run (#1114).
     private func startLine() {
         for id in flow.line where !flow.lineFull {
             guard !flow.lineLoads(id), !loading.contains(id), cached(id) == nil else { continue }
@@ -528,6 +529,9 @@ public final class ArtworkLoader {
                     return Self.decode(data)
                 }
                 let got = await CoverDisk.load(coverID, disk: disk, decode: decode) { [session, coverFetch] in
+                    // #1114 way A: not on disk, so a line load fetches now; its disk read place
+                    // is free for the next cover in the line.
+                    if flow.lineFetches(coverID) { startLine() }
                     let fetched = await Self.fetch(url, with: session, or: coverFetch)
                     how = fetched.how
                     return fetched.data
