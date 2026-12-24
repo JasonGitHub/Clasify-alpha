@@ -701,9 +701,12 @@ extension ReducerRun {
     /// the wait (Codex on #753): only the playlist list, which is extra, did not come.
     /// CLA-335: the open waits for the playlist list and the All list; the first answer does not
     /// end it while the other read still runs. `atLimit`: the wait's time is up.
+    /// CLA-398: the held frame is the Cover Flow frame wherever it is in the stack: another
+    /// screen (Now Playing) can open over it while it holds, and MENU comes back to it.
     mutating func endCoverFlowHold(atLimit: Bool = false) {
         guard s.coverFlowHoldAt != nil else { return }
-        if !atLimit, top.screen == .coverFlow {
+        let held = s.stack.lastIndex { $0.screen == .coverFlow }
+        if !atLimit, held != nil {
             let all = Playlist.allSongsID
             let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
                 && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
@@ -711,9 +714,9 @@ extension ReducerRun {
             if forList || forAll { return }
         }
         s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
-        guard top.screen == .coverFlow, top.loading, s.isLoaded(.coverFlow) else { return }
-        top.loading = false; top.error = false; top.failStatus = nil
-        placeCoverFlow()
+        guard let i = held, s.stack[i].loading, s.isLoaded(.coverFlow) else { return }
+        s.stack[i].loading = false; s.stack[i].error = false; s.stack[i].failStatus = nil
+        placeCoverFlow(at: i)
     }
     mutating func toggleShuffle() { s.shuffle.toggle(); fx.append(.setShuffle(s.shuffle)) }
     mutating func setRepeat(_ mode: RepeatMode) {

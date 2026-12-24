@@ -341,7 +341,10 @@ extension ReducerRun {
             let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
             // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
             let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
-            guard onCovers || underNow || late || inner || innerSongs || (top.loading && top.token == token) else { return }  // stale load
+            // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
+            let onTop = top.loading && top.token == token
+            let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
+            guard onCovers || underNow || late || inner || innerSongs || flowUnder != nil || onTop else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 // Saved lists: the file came in while this read ran (Codex on #1080).
@@ -370,6 +373,13 @@ extension ReducerRun {
                 }
                 s.panelSong = nil
                 if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
+                return
+            }
+            if let i = flowUnder {
+                if tracks != nil, s.coverFlowHoldAt != nil { return }  // the hold's end opens it
+                s.stack[i].loading = false
+                s.stack[i].error = s.offline || tracks == nil
+                if !s.stack[i].error { placeCoverFlow(at: i) }
                 return
             }
             // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
