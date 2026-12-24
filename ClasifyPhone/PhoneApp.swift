@@ -44,6 +44,9 @@ struct PhoneApp: App {
         // The haptic tick and the battery start when the first scene is active.
         .onChange(of: phase, initial: true) { _, new in
             if new == .active { model.startDevice() }
+            #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
+            if new == .active, SimWalk.hand { SimHandLaunchLog.once(model.store) }  // #1267 (log only)
+            #endif
             model.sceneActive(new == .active)  // CLA-226: Keep Screen On's dark state
         }
     }
