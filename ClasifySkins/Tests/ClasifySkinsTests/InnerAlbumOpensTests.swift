@@ -15,7 +15,7 @@ import Testing
     static let id = "applemusic:album:4"
 
     /// Album 4 with 2 songs in the library, opened in the middle at 103 before its songs were
-    /// read (`offline`: with no network); and its whole list of 12 songs.
+    /// read (`offline`: with Offline Mode on); and its whole list of 12 songs.
     static func opened(offline: Bool = false) -> (s: AppState, whole: [Track]) {
         var s = InnerAlbumScreenSnapshotTests.albums()
         let album = Album(id: id, name: "Album 4", artist: "Artist 4")
@@ -23,10 +23,7 @@ import Testing
             Track(id: i == 0 ? "t4" : "t4.\(i)", title: "Song \(i + 1)", artist: "a", duration: Double(150 + 13 * i), coverID: "c4", album: album)
         }
         s.library[0].tracks = s.library[0].tracks.map { $0.id == "t4" ? whole[0] : $0 } + [whole[1]]
-        if offline {
-            s.offlineBox.value.path = false
-            s.offlineBox.value.noNetwork = true
-        }
+        if offline { s.offlineSetting = true }  // Offline Mode on, as `InnerStatesTests.offline()`
         _ = reduce(&s, .screenShape(.wide), InnerSleeveSnapshotTests.at(100))
         _ = reduce(&s, .flowTap(index: 4), InnerSleeveSnapshotTests.at(100))
         _ = reduce(&s, .flowTap(index: 4), InnerSleeveSnapshotTests.at(103))
