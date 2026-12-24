@@ -36,6 +36,9 @@ final class CoverFlowSpinModel {
     private var lineRunning: Set<String> = []
     /// #1114: every fetch started (the data used).
     private(set) var fetches = 0
+    /// #1114 (Codex on #1301): the covers fetched so far. The phone saves each fetched cover to
+    /// disk (`ArtworkLoader.load`, `CoverDisk`), so a later load of one reads the disk.
+    private var fetched: Set<String> = []
 
     private(set) var s: AppState
     private(set) var flow = CoverFlowLoads()
@@ -198,7 +201,7 @@ final class CoverFlowSpinModel {
         loading.insert(id)
         flow.started(loading: loading.count)
         started[id] = t
-        if network == nil { diskLine.append(id) } else { netLine.append(id); fetches += 1 }
+        if network == nil || fetched.contains(id) { diskLine.append(id) } else { netLine.append(id); fetches += 1 }
         return true
     }
 
@@ -255,7 +258,9 @@ final class CoverFlowSpinModel {
             }
             if diskBusy == nil, !diskLine.isEmpty { diskBusy = (diskLine.removeFirst(), t + diskRead) }
             if let network {  // #1114: the fetches, then the decode
-                decodeLine += fetching.filter { $0.until <= t + 1e-9 }.map { ($0.id, t) }
+                let landed = fetching.filter { $0.until <= t + 1e-9 }
+                fetched.formUnion(landed.map(\.id))
+                decodeLine += landed.map { ($0.id, t) }
                 fetching.removeAll { $0.until <= t + 1e-9 }
                 while fetching.count < netSlots, !netLine.isEmpty { fetching.append((netLine.removeFirst(), t + network)) }
                 mostFetching = max(mostFetching, fetching.count)
