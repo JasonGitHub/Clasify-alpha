@@ -1,0 +1,155 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		D0F0000000000000000000A1 /* DuoFoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0F0000000000000000000B1 /* DuoFoldTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		D0F0000000000000000000B1 /* DuoFoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoFoldTests.swift; sourceTree = "<group>"; };
+		D0F0000000000000000000B2 /* DuoFoldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DuoFoldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D0F0000000000000000000C1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D0F0000000000000000000D1 = {
+			isa = PBXGroup;
+			children = (
+				D0F0000000000000000000D2 /* DuoFoldUITests */,
+				D0F0000000000000000000D3 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D0F0000000000000000000D2 /* DuoFoldUITests */ = {
+			isa = PBXGroup;
+			children = (
+				D0F0000000000000000000B1 /* DuoFoldTests.swift */,
+			);
+			path = DuoFoldUITests;
+			sourceTree = "<group>";
+		};
+		D0F0000000000000000000D3 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D0F0000000000000000000B2 /* DuoFoldUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D0F0000000000000000000E1 /* DuoFoldUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0F0000000000000000000F2 /* Build configuration list for PBXNativeTarget "DuoFoldUITests" */;
+			buildPhases = (
+				D0F0000000000000000000C2 /* Sources */,
+				D0F0000000000000000000C1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DuoFoldUITests;
+			productName = DuoFoldUITests;
+			productReference = D0F0000000000000000000B2 /* DuoFoldUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D0F0000000000000000000E2 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = D0F0000000000000000000F1 /* Build configuration list for PBXProject "DuoFold" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D0F0000000000000000000D1;
+			productRefGroup = D0F0000000000000000000D3 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D0F0000000000000000000E1 /* DuoFoldUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D0F0000000000000000000C2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0F0000000000000000000A1 /* DuoFoldTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		D0F0000000000000000000A2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D0F0000000000000000000A3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.trial.duofold.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D0F0000000000000000000F1 /* Build configuration list for PBXProject "DuoFold" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0F0000000000000000000A2 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D0F0000000000000000000F2 /* Build configuration list for PBXNativeTarget "DuoFoldUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0F0000000000000000000A3 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D0F0000000000000000000E2 /* Project object */;
+}
