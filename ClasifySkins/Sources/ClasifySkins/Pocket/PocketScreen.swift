@@ -871,6 +871,8 @@ struct PocketList: View {
                                        keepsSelection: top.sel == first)
                         }
                     }
+                    // The rows' whole room, so the sweep covers the list also under the menu's 7 shapes.
+                    .frame(height: height * CGFloat(state.shownRows), alignment: .top)
                 } real: { arrived in
                     VStack(spacing: 0) {
                         ForEach(shown, id: \.self) { index in
