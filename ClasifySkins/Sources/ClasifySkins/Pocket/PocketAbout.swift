@@ -267,8 +267,9 @@ struct PocketAbout: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The text in a steel gradient that spans its line box, as CSS background-clip: text.
-    private static func engraved(_ text: Text, _ type: PocketType, height: CGFloat, _ steel: LinearGradient) -> some View {
+    /// The text in a steel gradient that spans its line box, as CSS background-clip: text. Also
+    /// the iPhone About's (`PhoneAbout`).
+    static func engraved(_ text: Text, _ type: PocketType, height: CGFloat, _ steel: LinearGradient) -> some View {
         let line = text.pocketFont(type).lineLimit(1).fixedSize().frame(height: height)
         return line.hidden().overlay { steel.mask { line } }
     }
