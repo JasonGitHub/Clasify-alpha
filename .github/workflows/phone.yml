@@ -57,6 +57,8 @@ jobs:
           echo "app_id=$id" >> "$GITHUB_ENV"
           echo "app_path=$app" >> "$GITHUB_ENV"
       - name: Walk the screens with the fake library (SimWalk) and check the play log
+        env:
+          FILM: ${{ contains(github.event.pull_request.labels.*.name, 'simwalk-film') && '1' || '' }}
         # Plan builder4/sim-walk (CTO 12-20; Jason "your call" 15:27 JST 12-20): the SIM_WALK
         # build, started with -SimWalk, gets a fake library and player, walks the screens and
         # prints its play log to stdout, which stays on the runner. check.py reads it: a crash or
@@ -70,12 +72,15 @@ jobs:
           # macOS has no `timeout`: a watchdog ends the app after 5 minutes if the walk never ends.
           ( sleep 300; xcrun simctl terminate "$device" "$app_id" ) & watchdog=$!
           touch "$RUNNER_TEMP/walk-start"
-          xcrun simctl launch --console-pty --terminate-running-process "$device" "$app_id" -SimWalk \
+          # #1293 (Jason's OK 15:54 JST 12-24): the label "simwalk-film" on the pull request adds a
+          # film of the standard turn (simctl io recordVideo, uploaded with phone-walk).
+          # ${FILM:+...} adds nothing without the label (no empty array: macOS bash 3.2 with set -u, Codex).
+          xcrun simctl launch --console-pty --terminate-running-process "$device" "$app_id" -SimWalk ${FILM:+-SimWalkFilm} \
             > phone-walk/log.txt 2>&1 & app=$!
           # The walk asks for screenshots with "simwalk shot: <name>" lines and holds still until
           # the file "simwalk-shot-<name>" shows in its tmp folder (a shot takes 2-13 s here).
           tmp="$(xcrun simctl get_app_container "$device" "$app_id" data)/tmp"
-          taken="" sampled="" samplers=""
+          taken="" sampled="" samplers="" filmed="" recorder=""
           while kill -0 "$app" 2>/dev/null; do
             for name in $(sed -n 's/.*simwalk shot: \([a-z-]*\).*/\1/p' phone-walk/log.txt); do
               case " $taken " in *" $name "*) ;; *)
@@ -106,8 +111,30 @@ jobs:
                 sampled="$sampled $name" ;;
               esac
             done < <(tr -d '\r' < phone-walk/log.txt | sed -n 's/.*simwalk sample: \([a-z-]*\) \([0-9]*\)$/\1 \2/p')
+            # #1293: "simwalk film: start" starts the recording, "simwalk film: stop" ends it (SIGINT
+            # writes the file); the walk waits for the file "simwalk-film-<word>" in its tmp folder.
+            # -E: macOS sed has no alternation in a basic expression (run 51531197017 saw no start).
+            for word in $(tr -d '\r' < phone-walk/log.txt | sed -nE 's/.*simwalk film: (start|stop)$/\1/p'); do
+              case " $filmed " in *" $word "*) ;; *)
+                # The walk's answer comes only when the recording runs (start) or the film is written
+                # (stop); with no answer its film step fails (Codex on #1295).
+                ok=""
+                if [ "$word" = start ]; then
+                  xcrun simctl io "$device" recordVideo --codec=h264 --force phone-walk/film.mov > phone-walk/film.log 2>&1 & recorder=$!
+                  sleep 2  # the recording has started
+                  kill -0 "$recorder" 2>/dev/null && ok=1
+                elif [ -n "$recorder" ]; then
+                  kill -INT "$recorder" 2>/dev/null || true
+                  wait "$recorder" && [ -s phone-walk/film.mov ] && ok=1
+                  recorder=""
+                fi
+                [ -n "$ok" ] && { mkdir -p "$tmp" && touch "$tmp/simwalk-film-$word" || true; }
+                filmed="$filmed $word" ;;
+              esac
+            done
             sleep 0.3
           done
+          if [ -n "$recorder" ]; then kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" || true; fi
           wait "$app" || true
           for p in $samplers; do wait "$p" || true; done
           : > phone-walk/samples.txt
