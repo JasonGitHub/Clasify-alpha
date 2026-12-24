@@ -21,6 +21,7 @@ import Testing
             Track(id: "t4.\(i)", title: "Song \(i + 1)", artist: "a", duration: Double(150 + 13 * i), coverID: "c4", album: album)
         }
         s.library[0].tracks += more
+        s.loadedTracks.insert(album.id)  // #1259: its songs were read before, so they show at once
         _ = reduce(&s, .screenShape(.wide), at(100))
         _ = reduce(&s, .flowTap(index: 4), at(100))  // to the middle
         _ = reduce(&s, .flowTap(index: 4), at(103))  // opens
