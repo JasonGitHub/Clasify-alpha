@@ -69,6 +69,32 @@ import Testing
             reads.record(window)
             guard let image = CoverEdgeTests.windowImage(window) else { return nil }
             if let name { InnerBackgroundGlideTests.save(image, name) }
+            return Self.patch(image, y: InnerBackgroundGlideTests.point.y)
+        }
+
+        /// #1270 (log only): the colour at `point` in the app's own layer tree now, drawn by
+        /// `CALayer.render(in:)` in the test, not read from the window server. If this read has the
+        /// new album while the window read has the old one, the app drew the new frame and the
+        /// window read was stale (a test fault). If both have the old album, the app's own layers
+        /// stayed old (an app fault). `flipped` reads the same point from the other edge, in case
+        /// the layer tree draws upside down; the rest reads before tell which one is right.
+        func layerShown() -> (top: RGB, flipped: RGB)? {
+            guard let layer = window.contentView?.layer else { return nil }
+            let scale = window.backingScaleFactor
+            let w = Int(layer.bounds.width * scale), h = Int(layer.bounds.height * scale)
+            guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.scaleBy(x: scale, y: scale)
+            layer.render(in: ctx)
+            guard let image = ctx.makeImage(), let top = Self.patch(image, y: InnerBackgroundGlideTests.point.y),
+                  let flipped = Self.patch(image, y: InnerBackgroundGlideTests.size.height - InnerBackgroundGlideTests.point.y)
+            else { return nil }
+            return (top, flipped)
+        }
+
+        /// The 5 x 5 average at `point.x` and `y` (points from the top) of `image`.
+        static func patch(_ image: CGImage, y py: CGFloat) -> RGB? {
             let w = image.width, h = image.height
             var bytes = [UInt8](repeating: 0, count: w * h * 4)
             bytes.withUnsafeMutableBytes { raw in
@@ -79,7 +105,7 @@ import Testing
             }
             // Average a 5 x 5 patch, so the grain (0 to 7 / 255) does not count.
             let k = Double(w) / Double(InnerBackgroundGlideTests.size.width)
-            let cx = Int(InnerBackgroundGlideTests.point.x * k), cy = Int(InnerBackgroundGlideTests.point.y * k)
+            let cx = Int(InnerBackgroundGlideTests.point.x * k), cy = min(max(Int(py * k), 2), h - 3)
             var sum = (0, 0, 0)
             for y in cy - 2...cy + 2 {
                 for x in cx - 2...cx + 2 {
@@ -150,10 +176,25 @@ import Testing
         rig.model.place = 1
         try await Self.wait(0.6)
         let one = try #require(rig.shown("a-rest-1"))
+        let layerOne = rig.layerShown()
+        let framesBefore = rig.cache.frames, moved = CACurrentMediaTime()
         rig.model.place = 2
         try await Self.wait(0.6)
         let two = try #require(rig.shown("a-rest-2"))
+        let layerTwo = rig.layerShown()
         print("Inner background glide a: album 1 \(one), album 2 \(two)")
+        // #1270 (log only): the same reads from the app's own layers, the frames the
+        // background's clock drew since the move, and the real time of the read.
+        print("Inner background glide a: layer read album 1 \(layerOne.map { "\($0)" } ?? "none"), album 2 \(layerTwo.map { "\($0)" } ?? "none"); "
+            + "\(rig.cache.frames - framesBefore) frames drawn since the move, read \(String(format: "%.2f", CACurrentMediaTime() - moved)) s after it")
+        if Self.far(one, two) < 20 {  // #1270: the stale read; when does the window read turn?
+            for wait in [1.0 / 60, 0.1, 0.3] {
+                try await Self.wait(wait)
+                let again = rig.shown()
+                print("Inner background glide a: window \(again.map { "\($0)" } ?? "none"), layer \(rig.layerShown().map { "\($0)" } ?? "none"), "
+                    + "\(rig.cache.frames - framesBefore) frames, \(String(format: "%.2f", CACurrentMediaTime() - moved)) s after the move")
+            }
+        }
         // #1270 (log only): run 51391865540 read album 1's colour here once. The ease's state
         // and a second read 1.4 s later tell a screen that stayed old from a stale window read.
         let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
