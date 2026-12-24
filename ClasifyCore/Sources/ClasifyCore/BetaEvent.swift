@@ -468,7 +468,7 @@ struct BeforeEvents {
         (error, service) = (s.top.error, s.service)
         (readAt, artists) = (s.readAt, s.artistsLoaded)
         (loading, refreshes, coverReads) = (s.top.loading, s.refreshing.count, s.artReads.count)
-        if case .loadFailed(_, let gen) = action, gen == s.playGen, s.current != nil { songFailed = true }
+        if case .loadFailed(_, let gen, _) = action, gen == s.playGen, s.current != nil { songFailed = true }
         if case .used(let feature) = action { used = feature }
         top = s.appleMusicFirst ? .appleMusic : .spotify
         pick = nil

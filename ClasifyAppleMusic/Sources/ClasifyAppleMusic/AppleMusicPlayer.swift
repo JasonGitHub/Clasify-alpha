@@ -49,6 +49,8 @@ public final class AppleMusicPlayer: Player {
     /// What the last poll saw, so that only changes are reported.
     private var lastTrack: String?
     private var lastPlaying = false
+    /// CLA-323: the load whose queue is in the player now (`setQueue`), nil before the first.
+    private var queueSetBy: Int?
     private var shuffle = false
     private var repeatMode = RepeatMode.off
     /// A load set a queue. Before that, nothing here touches MusicKit, so a Spotify user never
@@ -594,6 +596,7 @@ public final class AppleMusicPlayer: Player {
         queueSetAt = .now
         (seenEntries, playingPoll) = (nil, nil)  // CLA-352 (log only)
         addedIDs = [first.id.rawValue]  // CLA-352 (log only)
+        queueSetBy = id  // CLA-323: from here on, a failure of this load leaves the old song stopped
         setModes()
         log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), "
             + "queue \(order.count) from row \(row), start with \(ordered.count)")
@@ -852,15 +855,30 @@ public final class AppleMusicPlayer: Player {
         guard id == loadID else { return }
         if !load && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
         if let note { send(.note(note)) }
-        if load {  // the old queue, if any, plays on and reports again
+        // CLA-323: a load that set its queue before it failed replaced the old one: nothing plays.
+        let oldStopped = load && LoadFailure.oldSongStopped(queueSetBy: queueSetBy, failed: id)
+        if load {  // else the old queue, if any, plays on and reports again
             loading = false
-            if hasQueue && !wantsPlay { player.pause() }  // the user paused during the load
+            if oldStopped { dropDeadQueue(id) } else if hasQueue && !wantsPlay { player.pause() }  // the user paused during the load
         }
-        send(load ? .loadFailed(message, generation: generation) : .playbackFailed(message, generation: generation))
+        send(load ? .loadFailed(message, generation: generation, stopped: oldStopped) : .playbackFailed(message, generation: generation))
         if !load {  // CLA-97: back at the next play
             lostControl = true
             send(.controlLost(.appleMusicError))
         }
+    }
+
+    /// CLA-323: the failed load's queue cannot play, and the old one is gone. It is stopped and
+    /// no poll, skip or top-up acts on it; the store shows the old song paused, and Play loads
+    /// again. `loadID` stays, so a late answer of this load still finds it current.
+    private func dropDeadQueue(_ id: Int) {
+        log.add("player load \(id) failed after its queue was set: queue stopped, \(playerNow())")
+        player.stop()
+        poller?.invalidate()
+        poller = nil
+        hasQueue = false
+        lastTrack = nil
+        lastPlaying = false
     }
 
     /// CLA-318 (log only): when polls started to be skipped, and why.
