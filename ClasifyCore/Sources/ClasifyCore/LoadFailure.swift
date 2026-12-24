@@ -5,6 +5,6 @@ public enum LoadFailure {
     /// True when load `failed` had set the player's queue (`queueSetBy` is the load that set
     /// the queue now in the player, nil when none did), so the old song no longer plays.
     public static func oldSongStopped(queueSetBy: Int?, failed: Int) -> Bool {
-        false  // CLA-323 red stub
+        queueSetBy == failed
     }
 }

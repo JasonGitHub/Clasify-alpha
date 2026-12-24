@@ -43,6 +43,7 @@ extension ReducerRun {
     }
     mutating func seek(_ t: Double) {  // callbacks from before the seek go stale
         if s.resumePick != nil { return }  // CLA-331: not loaded; Play starts it at `s.t`
+        if s.oldSongUnloaded { return }  // CLA-323: not loaded either; Play retries the failed pick
         s.failedPick = nil  // a seek (or Prev's restart) acts on the song on screen
         s.playGen += 1
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)

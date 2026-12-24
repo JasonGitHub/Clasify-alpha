@@ -1180,6 +1180,12 @@ public struct AppState: Equatable, Sendable {
     /// list, in place of playing the old queue that `current` shows again. Any other play step
     /// (a new pick, Next, Prev, a seek, Pause, a song change, a stop) forgets it.
     public var failedPick: TrackRef?
+    /// CLA-323: the last `.loadFailed` said its load had replaced the old queue
+    /// (`LoadFailure.oldSongStopped`), so the old song shows paused and is not loaded.
+    public var failStopped = false
+    /// CLA-323: the song on screen came back paused after such a failure and nothing is loaded:
+    /// Play retries the failed pick; Next, Prev and a seek send nothing to the player.
+    public var oldSongUnloaded: Bool { failStopped && failedPick != nil && !isPlaying }
     /// Tracks that Spotify played from outside our copy of the list, read one at a time.
     /// Memory only, at most `extraTrackLimit`, the oldest goes first. Emptied at sign-out.
     public var extraTracks: [Track] = []
