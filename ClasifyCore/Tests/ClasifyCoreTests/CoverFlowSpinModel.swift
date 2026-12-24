@@ -29,6 +29,13 @@ final class CoverFlowSpinModel {
     /// #1114: a fresh install: no cover is on disk, each load fetches for this many seconds.
     let network: Double?
     var netSlots = 32
+    /// #1114 way A (a proposal, not built): the line's own limit for network fetches, in
+    /// place of `CoverFlowLoads.inFlight`. Nil: today's line.
+    var netLineLimit: Int?
+    /// The line's loads that run now, as `CoverFlowLoads` counts them (way A's count).
+    private var lineRunning: Set<String> = []
+    /// #1114: every fetch started (the data used).
+    private(set) var fetches = 0
 
     private(set) var s: AppState
     private(set) var flow = CoverFlowLoads()
@@ -171,10 +178,18 @@ final class CoverFlowSpinModel {
     }
 
     private func startLine() {
-        for id in flow.line where !flow.lineFull {
+        for id in flow.line where !lineFull {
             guard !flow.lineLoads(id), !loading.contains(id), !cached(id) else { continue }
-            if load(id) { flow.lineStarted(id) }
+            if load(id) {
+                flow.lineStarted(id)
+                lineRunning.insert(id)
+            }
         }
+    }
+
+    private var lineFull: Bool {
+        guard network != nil, let netLineLimit else { return flow.lineFull }
+        return lineRunning.count >= netLineLimit
     }
 
     @discardableResult
@@ -183,7 +198,7 @@ final class CoverFlowSpinModel {
         loading.insert(id)
         flow.started(loading: loading.count)
         started[id] = t
-        if network == nil { diskLine.append(id) } else { netLine.append(id) }
+        if network == nil { diskLine.append(id) } else { netLine.append(id); fetches += 1 }
         return true
     }
 
@@ -202,6 +217,7 @@ final class CoverFlowSpinModel {
         arrivedAt[id] = t
         flow.arrived(id, now: t)
         loading.remove(id)
+        lineRunning.remove(id)
         if flow.loadEnded(id) { startLine() }
     }
 
