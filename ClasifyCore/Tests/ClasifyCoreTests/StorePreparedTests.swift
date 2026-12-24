@@ -265,22 +265,29 @@ struct StorePreparedProgressTests {
     @Test func theCompareAfterANoOpProgressIsCheapAt20000Songs() {
         let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCompareAfterANoOpProgressIsCheapAt20000Songs") }
 
+        var lap = threadCPU()
+        func part(_ name: String) { let c = threadCPU(); print("PART-CPU \(String(format: "%.3f", c - lap)) \(name)"); lap = c }
         var s = SavedListsStoreTests().launched()
         let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
+        part("library")
         s.library = lists
         s.loadedTracks = Set(lists.map(\.id))
         for p in lists { s.readAt[p.id] = 100 }
         s.warmLists()
+        part("warmLists")
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env, platform: .phone)
+        part("store")
         let progress = Action.readProgress(lists[5].id, done: 1000, total: 1000, albums: 90)
         // The first send after the store starts writes the state once (a step after the action;
         // its fields are printed): a real write, so it counts. The reports after it change nothing.
         let first = store.state
         store.send(progress)
+        part("first send")
         let after = Array(Mirror(reflecting: store.state).children)
         let changed = Array(Mirror(reflecting: first).children).enumerated().compactMap { i, child -> String? in
             String(describing: child.value) == String(describing: after[i].value) ? nil : child.label
         }
+        part("mirror diff")
         print("no-op progress, first send after the start changed: \(changed)")
         var times: [Double] = []
         for _ in 0..<21 {
@@ -292,15 +299,18 @@ struct StorePreparedProgressTests {
             times.append(Self.ms(since: at))
             #expect(same)
         }
+        part("21 sends")
         let median = times.sorted()[times.count / 2]
         var apart = store.state  // the same values in storage of its own: every array and table
         apart.library = apart.library.map { var p = $0; p.tracks = $0.tracks.map { $0 }; return p }
         apart.loadedTracks = Set(apart.loadedTracks.map { $0 })
         apart.readAt = Dictionary(uniqueKeysWithValues: apart.readAt.map { ($0.key, $0.value) })
+        part("apart copy")
         let deepAt = ContinuousClock.now
         let deepSame = Store.changedNothing(progress, from: store.state, to: apart, effects: [])
         let deep = Self.ms(since: deepAt)
         print("no-op progress compare at 20000 songs: median \(median) ms, longest \(times.max() ?? 0) ms; with no shared storage \(deep) ms (\(deepSame))")
+        part("deep compare")
         #expect(median < 1)
     }
 
