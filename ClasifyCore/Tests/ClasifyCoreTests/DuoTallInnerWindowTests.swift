@@ -247,7 +247,7 @@ import Testing
         var t = InnerTurnTracker()
         var lines: [String] = []
         func see(scene: (Double, Double), layout: (Double, Double), way: InnerTurn = .none) {
-            let size = WindowSize.pick(scene: (scene.0, scene.1), layout: (layout.0, layout.1))
+            let size = WindowSize.pick(scene: (width: scene.0, height: scene.1), layout: (width: layout.0, height: layout.1))
             if let line = t.update(width: size.width, height: size.height, displayShortSide: 669, turns: .wideOnly, wideWay: way) {
                 lines.append(line)
             }

@@ -123,6 +123,7 @@ import UIKit
         // Codex on #1329: a turn from one wide way to the other keeps the window's size, so the
         // window's size reader does not fire; the scene's geometry gives the new way.
         InnerTurnState.shared.update(size: size, scene: scene, turns: PhoneOrientation.turning(scene), displayShortSide: side)
+        PhoneDevice.sceneChanged()  // #1267 way B: the shape from the scene's size, with no layout read
     }
 
     /// Whether an iOS turn animation runs on a window of the app (its layer or its root view's).

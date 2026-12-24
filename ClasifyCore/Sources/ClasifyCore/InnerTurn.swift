@@ -134,6 +134,7 @@ public enum WindowSize {
     /// read (only before the window has a scene).
     public static func pick(scene: (width: Double, height: Double)?,
                             layout: (width: Double, height: Double)) -> (width: Double, height: Double) {
-        layout  // RED STUB: today's path, the layout read
+        guard let scene, scene.width > 0, scene.height > 0 else { return layout }
+        return scene
     }
 }

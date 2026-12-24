@@ -40,10 +40,19 @@ struct PhoneDevice: View {
 
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape
     /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.
-    @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void, again: Bool = false) {
+    @MainActor static func shape(_ read: CGSize, store: Store, send: @escaping (Action) -> Void, again: Bool = false) {
+        sink = (store, send)
+        // #1267 way B (Builder 5's Duo run 51587941163): the size is the scene's window, never the
+        // layout read, which the turned frame can change (`WindowSize`, tested in Core).
+        let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = windowScene?.coordinateSpace.bounds.size
+        let picked = WindowSize.pick(scene: bounds.map { (width: Double($0.width), height: Double($0.height)) },
+                                     layout: (width: Double(read.width), height: Double(read.height)))
+        let size = CGSize(width: picked.width, height: picked.height)
         // #1267 way B: the same size twice is one change (Simulator 18:27 JST 12-24: ~50 lines in
         // 36 ms); a new turning rule sends the same size `again`.
         guard again || size != lastSize else { return }
+        lastSize = size  // before the work below, which can bring a scene change back here
         let seen = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let side = PhoneOrientation.displayShortSide(scene)
@@ -58,7 +67,6 @@ struct PhoneDevice: View {
         // #1267 way B: a tall window on the inner display that turns wide only is sent as wide,
         // and the album screen is drawn turned (`InnerTurnState`).
         let turns = PhoneOrientation.turning(scene)
-        lastSize = size
         InnerTurnState.shared.update(size: size, scene: scene, turns: turns, displayShortSide: side)
         let shape = PhoneScreen.sent(seen, displayShortSide: side, turns: turns)
         // #1267 (CTO): each new window size, with its display, so a Simulator run shows the
@@ -78,10 +86,19 @@ struct PhoneDevice: View {
 
     /// #1267 way B: the window's last size, so a new turning rule is checked again with no new size.
     @MainActor static var lastSize: CGSize = .zero
+    /// #1267 way B: the store and its send, for a scene change with no new layout (`sceneChanged`).
+    @MainActor static var sink: (store: Store, send: (Action) -> Void)?
+
+    /// #1267 way B: the scene's geometry changed (`PhoneFoldCover`): the window's size is read
+    /// again from the scene, so the shape and the turn never wait for a layout read.
+    @MainActor static func sceneChanged() {
+        guard let sink else { return }
+        shape(lastSize, store: sink.store, send: sink.send)
+    }
 
     /// #1267 way B: the turning rule changed (the album screen may show, or not): the same window
     /// is sent again, as it may now be drawn turned, or no longer.
-    @MainActor static func reshape(store: Store, send: (Action) -> Void) {
+    @MainActor static func reshape(store: Store, send: @escaping (Action) -> Void) {
         guard lastSize != .zero else { return }
         shape(lastSize, store: store, send: send, again: true)
     }
