@@ -66,8 +66,10 @@ extension ReducerRun {
         }
     }
     /// Cover Flow opens on the playing album, else on the album it showed last, else on the
-    /// middle album (card AE).
-    mutating func placeCoverFlow() {
+    /// middle album (card AE). `frame`: the Cover Flow frame's place in the stack, the top by
+    /// default (CLA-398: a held open can end under Now Playing).
+    mutating func placeCoverFlow(at frame: Int? = nil) {
+        let i = frame ?? s.stack.count - 1
         let albums = s.coverFlowAlbums
         let playing = s.current.flatMap { s.track($0)?.album?.id }
         func index(_ id: String?) -> Int? {
@@ -76,9 +78,9 @@ extension ReducerRun {
         }
         // CLA-220: a playing playlist that Cover Flow shows comes first, as a playing album does.
         let list = s.current.map(\.playlist).flatMap { Album.isID($0) ? nil : $0 }
-        top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
-        top.off = 0
-        if albums.indices.contains(top.sel) { s.coverFlowAlbum = albums[top.sel].id }
+        s.stack[i].sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
+        s.stack[i].off = 0
+        if albums.indices.contains(s.stack[i].sel) { s.coverFlowAlbum = albums[s.stack[i].sel].id }
     }
     /// Moves Cover Flow by `d` albums, or by `d` letters while the big letter shows. A wheel
     /// step counts toward a fast spin; the ⏮ ⏭ buttons always move one album.
