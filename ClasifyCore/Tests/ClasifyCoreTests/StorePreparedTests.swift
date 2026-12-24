@@ -253,6 +253,13 @@ struct StorePreparedProgressTests {
         #expect(store.state.albumLists.warmed)  // the copy's lists came with it
     }
 
+    /// Whether two field values are equal: `==` when the value is Equatable, else their descriptions.
+    static func same(_ a: Any, _ b: Any) -> Bool {
+        func equal<E: Equatable>(_ a: E, _ b: Any) -> Bool { (b as? E).map { a == $0 } ?? false }
+        if let a = a as? any Equatable { return equal(a, b) }
+        return String(describing: a) == String(describing: b)
+    }
+
     static func ms(since start: ContinuousClock.Instant) -> Double {
         let d = ContinuousClock.now - start
         return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
@@ -276,8 +283,11 @@ struct StorePreparedProgressTests {
         let first = store.state
         store.send(progress)
         let after = Array(Mirror(reflecting: store.state).children)
+        // Field by field with `==` where the field is Equatable (shared storage makes that cheap);
+        // a description only for the rest. Describing the whole 20,000-song state held the main
+        // actor about 10 s on Linux CI, past other tests' 10 s waits (set #1314).
         let changed = Array(Mirror(reflecting: first).children).enumerated().compactMap { i, child -> String? in
-            String(describing: child.value) == String(describing: after[i].value) ? nil : child.label
+            Self.same(child.value, after[i].value) ? nil : child.label
         }
         print("no-op progress, first send after the start changed: \(changed)")
         var times: [Double] = []
