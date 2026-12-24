@@ -21,7 +21,8 @@ import UIKit
     /// reader on the whole window (`PhoneDevice`), never from inside the turned frame.
     func update(size: CGSize, scene: UIWindowScene?, turns: PhoneTurns, displayShortSide side: Double) {
         let line = tracker.update(width: Double(size.width), height: Double(size.height), displayShortSide: side,
-                                  turns: turns, wideWay: Self.wideWay(scene))
+                                  turns: turns, wideWay: Self.wideWay(scene),
+                                  upsideDown: scene?.effectiveGeometry.interfaceOrientation == .portraitUpsideDown)
         if tracker.turn != .none, self.size != size { self.size = size }
         if tracker.turn != turn { turn = tracker.turn }
         if let line { PlayLog.shared.add(line) }
