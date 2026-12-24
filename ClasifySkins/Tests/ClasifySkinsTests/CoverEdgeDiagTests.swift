@@ -20,6 +20,20 @@ extension PocketSnapshotTests {
         return (w, h, px)
     }
 
+    private func diff(_ a: (w: Int, h: Int, px: [UInt8]), _ b: (w: Int, h: Int, px: [UInt8]), below: Int = 0) -> (changed: Int, worst: Int, rows: [String]) {
+        var changed = 0, worst = 0
+        var rows = [Int: Int]()
+        for y in below..<a.h {
+            for x in 0..<a.w {
+                let i = (y * a.w + x) * 4
+                let d = (0..<3).map { abs(Int(a.px[i + $0]) - Int(b.px[i + $0])) }.max()!
+                if d > 2 { changed += 1; rows[y, default: 0] += 1 }
+                worst = max(worst, d)
+            }
+        }
+        return (changed, worst, rows.sorted { $0.value > $1.value }.prefix(4).map { "\($0.key):\($0.value)" })
+    }
+
     @Test func diagnosisCoverEdgeVariants() throws {
         let sharp = try #require(Self.detailCover(640))
         let soft = try #require(Self.scaled(sharp, CoverFlowTiny.side))
@@ -27,30 +41,28 @@ extension PocketSnapshotTests {
         var s = flowLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
         s.top.sel = 2
-        let names = ["as built", "no compositingGroup", "copy opacity 0", "copy inset 20 px", "no softFade transaction",
-                     "no 0.5 pt border", "no drawingGroup (FlatLayer)", "no reflection"]
-        for v in 0..<names.count {
+        let fresh = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate }, soft: { _ in soft })
+        func render(_ v: Int, _ fade: Double, _ art: Artwork, _ name: String) throws -> (w: Int, h: Int, px: [UInt8]) {
             CoverArt.diag = v
-            defer { CoverArt.diag = 0 }
-            let fresh = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate }, soft: { _ in soft })
-            let a = try rgba(renderDark(s, phone, "diag-\(v)-fresh", artwork: fresh).bitmap)
-            let b = try rgba(renderDark(s, phone, "diag-\(v)-sharp", artwork: Artwork({ _ in sharp })).bitmap)
-            var changed = 0, worst = 0, darker = 0
-            var rows = [Int: Int](), cols = [Int: Int]()
-            for y in 0..<a.h {
-                for x in 0..<a.w {
-                    let i = (y * a.w + x) * 4
-                    let d = (0..<3).map { abs(Int(a.px[i + $0]) - Int(b.px[i + $0])) }.max()!
-                    if d > 2 {
-                        changed += 1; rows[y, default: 0] += 1; cols[x, default: 0] += 1
-                        if Int(a.px[i]) + Int(a.px[i + 1]) + Int(a.px[i + 2]) < Int(b.px[i]) + Int(b.px[i + 1]) + Int(b.px[i + 2]) { darker += 1 }
-                    }
-                    worst = max(worst, d)
-                }
+            CoverArt.diagFade = fade
+            defer { CoverArt.diag = 0; CoverArt.diagFade = 1 }
+            return try rgba(renderDark(s, phone, "diag3-\(v)-\(name)", artwork: art).bitmap)
+        }
+        let names = [0: "as built", 8: "copy hidden in the reflection only", 9: "copy hidden in the cover only",
+                     10: "reflection flattened on its own", 11: "border 1 pt (2 px at 2x)"]
+        let fades = [0.0, 0.25, 0.5, 0.75]
+        var today = [Double: (w: Int, h: Int, px: [UInt8])]()
+        for f in fades { today[f] = try render(0, f, fresh, "fade\(Int(f * 100))") }
+        for v in [0, 8, 9, 10, 11] {
+            let a = try render(v, 1, fresh, "fresh"), b = try render(v, 1, Artwork({ _ in sharp }), "sharp")
+            let d = diff(a, b)
+            var line = "CLA-371 diagnosis 3, \(v) \(names[v]!): fresh vs sharp \(d.changed) changed, worst \(d.worst), rows \(d.rows)"
+            for f in fades {
+                let frame = try v == 0 ? today[f]! : render(v, f, fresh, "fade\(Int(f * 100))")
+                let all = diff(frame, today[f]!), refl = diff(frame, today[f]!, below: 721)
+                line += "; fade \(f) vs today \(all.changed) changed (worst \(all.worst)), reflection \(refl.changed) (worst \(refl.worst))"
             }
-            let topRows = rows.sorted { $0.value > $1.value }.prefix(5).map { "\($0.key):\($0.value)" }
-            let topCols = cols.sorted { $0.value > $1.value }.prefix(5).map { "\($0.key):\($0.value)" }
-            print("CLA-371 diagnosis \(v) \(names[v]): \(changed) changed (\(darker) darker), worst \(worst); rows \(topRows); cols \(topCols)")
+            print(line)
         }
     }
 }

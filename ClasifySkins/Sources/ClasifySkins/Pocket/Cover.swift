@@ -78,6 +78,10 @@ struct CoverArt: View {
     @Environment(\.displayScale) var displayScale
     /// DIAGNOSIS ONLY (do not merge).
     @MainActor static var diag = 0
+    /// DIAGNOSIS ONLY: the real cover's opacity, as a frame of its 0.2 s fade-in.
+    @MainActor static var diagFade = 1.0
+    /// DIAGNOSIS ONLY: this CoverArt draws a reflection.
+    var inReflection = false
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
     /// (`PocketNowPlaying.coverFade`, 0.2 s).
@@ -118,12 +122,13 @@ struct CoverArt: View {
                     // square, so it stays inside its inset frame. With no real cover the inset is
                     // 0: the copy-only look as before.
                     Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
-                        .padding(image == nil ? 0 : (Self.diag == 3 ? 20 : 2) / displayScale)
-                        .opacity(Self.diag == 2 ? 0 : 1)
+                        .padding(image == nil ? 0 : (Self.diag == 3 ? 20 : 1) / displayScale)
+                        .opacity(Self.diag == 2 || (Self.diag == 8 && inReflection) || (Self.diag == 9 && !inReflection) ? 0 : 1)
                         .animation(nil, value: image == nil)
                 }
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
+                        .opacity(Self.diagFade)
                         .id(ObjectIdentifier(image))
                         .transition(.opacity)
                 }
@@ -158,7 +163,7 @@ struct CoverArt: View {
     func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
         Group {
             if image != nil || under != nil {
-                self.frame(width: side, height: side)
+                self.reflected.frame(width: side, height: side)
                     .scaleEffect(x: 1, y: -1, anchor: .center)
                     .frame(width: side, height: height, alignment: .top)
                     .clipped()
@@ -175,6 +180,7 @@ struct CoverArt: View {
                                startPoint: .top, endPoint: .bottom)
             }
         }
+        .modifier(DiagFlatten(on: Self.diag == 10))
     }
 }
 
@@ -202,4 +208,17 @@ struct DiagGroup: ViewModifier {
     func body(content: Content) -> some View {
         if on { content.compositingGroup() } else { content }
     }
+}
+
+/// DIAGNOSIS ONLY (do not merge).
+struct DiagFlatten: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.drawingGroup() } else { content }
+    }
+}
+
+extension CoverArt {
+    /// DIAGNOSIS ONLY.
+    var reflected: CoverArt { var me = self; me.inReflection = true; return me }
 }

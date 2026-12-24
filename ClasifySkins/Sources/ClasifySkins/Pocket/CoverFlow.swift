@@ -498,7 +498,7 @@ struct CoverFlowStrip: View, Animatable {
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-                .overlay { Rectangle().strokeBorder(.black.opacity(CoverArt.diag == 5 ? 0 : 0.12), lineWidth: 0.5) }
+                .overlay { Rectangle().strokeBorder(.black.opacity(CoverArt.diag == 5 ? 0 : 0.12), lineWidth: CoverArt.diag == 11 ? 1 : 0.5) }
             art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
                 .opacity(CoverArt.diag == 7 ? 0 : 1)
         }
