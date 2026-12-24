@@ -219,4 +219,16 @@ extension PocketSnapshotTests {
         print("CLA-226 dark copy, Pro Max 3x (test build): median \(median(whole)) ms; draw \(median(draw)) ms, formula pass \(median(pass)) ms")
         #expect(whole.sorted()[2] < 1000)
     }
+
+    /// #1267 way B (Builder 4's read of #1329): the inner album screen drawn turned has a global
+    /// box with its sides swapped; its dark copy keeps the display's 3 pixels a point.
+    @Test func theDarkCopyOfATurnedScreenKeepsTheDisplayScale() {
+        let turned = DarkScreen<Color>.grid(CGRect(x: 0, y: 0, width: 669, height: 951), size: CGSize(width: 951, height: 669), scale: 3)
+        #expect(abs(turned.pixels - 3) < 0.0001)
+        let upright = DarkScreen<Color>.grid(CGRect(x: 0, y: 0, width: 951, height: 669), size: CGSize(width: 951, height: 669), scale: 3)
+        #expect(abs(upright.pixels - 3) < 0.0001)
+        // The phone body's screen, scaled up 1.3 (`PhoneBody`): as before.
+        let scaled = DarkScreen<Color>.grid(CGRect(x: 0, y: 0, width: 260, height: 195), size: CGSize(width: 200, height: 150), scale: 3)
+        #expect(abs(scaled.pixels - 3.9) < 0.0001)
+    }
 }

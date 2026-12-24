@@ -198,6 +198,12 @@ import Testing
         #expect(t.turn == .right)
     }
 
+    @Test func aFirstUnfoldHeldTallSaysNoWideWayWasSeen() {
+        var t = InnerTurnTracker()
+        #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+                == "inner turned: right, window 669 x 951, no wide way seen yet")
+    }
+
     @Test func theLastWideWayDecidesTheDirection() {
         var t = InnerTurnTracker()
         _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .right)
