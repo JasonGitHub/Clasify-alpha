@@ -59,6 +59,28 @@ import Testing
         #expect(log.lines(for: t, now: 113, fake: false) == ["cant reach: Duo song page, 10 s cut, network path no, library real"])
     }
 
+    @Test func theFrontAndItsToastsCountOnlyWhileTheInnerScreenDoesNotShow() {
+        // Codex on #1350: the front list's error kept under the Duo's inner screen is not showing.
+        var log = CantReachLog()
+        var s = InnerAlbumsTests.wide()
+        s.stack[0].error = true
+        s.toast = "Can’t reach \(s.words.service)"
+        s.toastUntil = 101.8
+        #expect(s.innerShows)
+        #expect(log.lines(for: s, now: 100, fake: false).isEmpty)
+        send(&s, .screenShape(.tall), now: 100.5)
+        #expect(!s.innerShows && s.top.error)
+        #expect(log.lines(for: s, now: 101, fake: false).sorted() == [
+            "cant reach: front list, read failed, network path not known, library real",
+            "cant reach: toast, read failed, network path not known, library real",
+        ])
+        // Wide again and back: a new showing, a new line.
+        send(&s, .screenShape(.wide), now: 102)
+        #expect(log.lines(for: s, now: 102, fake: false).isEmpty)
+        send(&s, .screenShape(.tall), now: 103)
+        #expect(log.lines(for: s, now: 103, fake: false) == ["cant reach: front list, read failed, network path not known, library real"])
+    }
+
     @Test func theToastOncePerToast() {
         var log = CantReachLog()
         var s = PhoneOfflineTests().phone()

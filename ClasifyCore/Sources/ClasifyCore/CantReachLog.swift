@@ -18,7 +18,10 @@ public struct CantReachLog: Sendable {
         func line(_ screen: String, cut: Bool) -> String {
             "cant reach: \(screen), \(cut ? "10 s cut" : "read failed"), network path \(path), library \(fake ? "fake" : "real")"
         }
-        if state.top.error {
+        // Codex on #1350: the front list and the toasts show only while the Duo's inner screen
+        // does not (`PocketSkin.face`); hidden, they are not showing.
+        let front = !state.innerShows
+        if front, state.top.error {
             let cut = state.offlineBox.value.cut.map { $0.depth == state.stack.count && $0.token == state.top.token } ?? false
             shown.append(("front:\(state.stack.count):\(state.top.token)", line("front list", cut: cut)))
         }
@@ -28,7 +31,7 @@ public struct CantReachLog: Sendable {
         if state.inner.open, state.innerPage == .cantReach, let read = state.inner.songs {
             shown.append(("page:\(read.token)", line("Duo song page", cut: read.cut)))
         }
-        if state.toastUntil > now, state.toast == "Can’t reach \(state.words.service)" {
+        if front, state.toastUntil > now, state.toast == "Can’t reach \(state.words.service)" {
             shown.append(("toast:\(state.toastUntil)", line("toast", cut: false)))
         }
         let keys = Set(shown.map(\.key))
