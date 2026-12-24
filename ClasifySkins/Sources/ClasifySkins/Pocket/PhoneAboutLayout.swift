@@ -28,8 +28,9 @@ extension PhoneAbout {
             cappy = max(view + 2, report + Self.row + (view - Self.endGroup) / 2)
             // Stop 1: the first of these offsets that shows Report a Problem whole (whole rows, or
             // the gold line or the name at the top).
-            let reportEnd = report + Self.row  // a local: the closure below may not read `self` yet
-            let tops = [0, name - 2, gold, rows] + (1...8).map { rows + CGFloat($0) * Self.row }
+            // Locals: the closures below may not read `self` before every field is set.
+            let reportEnd = report + Self.row, first = rows
+            let tops = [0, name - 2, gold, first] + (1...8).map { first + CGFloat($0) * Self.row }
             selectStop = tops.first { reportEnd <= $0 + view + 0.5 } ?? 0
             endStop = max(selectStop, cappy - (view - Self.endGroup) / 2)
             page = endStop + view
