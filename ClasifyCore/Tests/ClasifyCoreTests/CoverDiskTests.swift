@@ -133,15 +133,21 @@ struct CoverDiskTests {
         }
         let lines = Lines()
         let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.all.append($0) }, logInterval: .milliseconds(600))
+        let started = ContinuousClock.now
         _ = await store.data(for: Self.apple)  // the first read of the folder
         #expect(lines.all == ["covers on disk: 0.0 MB of 0 MB, 0 files, 0 removed, 0 refused; since start 0 from disk, 0 from network"])
         // A full store: each of 300 covers trims an old one. No line per cover.
         await store.store(Data(count: 2_001), for: Self.apple)  // over the limit: refused
         for i in 1...300 { await store.store(Data(count: 10), for: Self.apple + "?\(i)") }
         _ = await store.data(for: Self.apple + "?300")
-        try await Task.sleep(for: .milliseconds(1_500))
-        #expect(lines.all.count >= 2 && lines.all.count <= 4)  // the start, then one line per 600 ms at most
-        #expect(lines.all.last == "covers on disk: 0.0 MB of 0 MB, 200 files, 100 removed, 1 refused; since start 1 from disk, 300 from network")
+        // Counted turns, not a fixed 1.5 s: on a busy runner the store's line comes later (#1320 follow-up).
+        let last = "covers on disk: 0.0 MB of 0 MB, 200 files, 100 removed, 1 refused; since start 1 from disk, 300 from network"
+        for _ in 0..<500 where lines.all.last != last { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(lines.all.last == last)
+        // The start, then one line per 600 ms at most: the bound grows with the time it really took.
+        let elapsed = ContinuousClock.now - started
+        let most = 2 + Int(Double(elapsed.components.seconds) / 0.6 + Double(elapsed.components.attoseconds) / 6e17)
+        #expect(lines.all.count >= 2 && lines.all.count <= most, "\(lines.all.count) lines in \(elapsed)")
         // No change: no new line.
         let count = lines.all.count
         try await Task.sleep(for: .milliseconds(1_000))
@@ -158,7 +164,9 @@ struct CoverDiskTests {
         let lines = Lines()
         let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.all.append($0) }, logInterval: .milliseconds(100))
         await store.store(Data(count: 2_001), for: Self.apple + "?big")  // the first call: refused
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(lines.all.last == "covers on disk: 0.0 MB of 0 MB, 1 files, 0 removed, 1 refused; since start 0 from disk, 0 from network")
+        // Counted turns, not a fixed 0.5 s: on a busy runner the line comes later (#1320 follow-up).
+        let line = "covers on disk: 0.0 MB of 0 MB, 1 files, 0 removed, 1 refused; since start 0 from disk, 0 from network"
+        for _ in 0..<500 where lines.all.last != line { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(lines.all.last == line)
     }
 }

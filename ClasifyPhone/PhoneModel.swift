@@ -96,7 +96,9 @@ final class PhoneModel {
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
         #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
-        if SimWalk.on { PlayLog.shared.start(echo: SimWalk.echo) } else { PlayLog.shared.start() }  // the walk reads stdout
+        // The walk reads stdout. #1267 (CTO, log only): hand mode echoes too, so the play log shows
+        // in the Xcode console. Simulator Debug (or `SIM_WALK`) builds only, never TestFlight.
+        if SimWalk.on || SimWalk.hand { PlayLog.shared.start(echo: SimWalk.echo) } else { PlayLog.shared.start() }
         #else
         PlayLog.shared.start()
         #endif

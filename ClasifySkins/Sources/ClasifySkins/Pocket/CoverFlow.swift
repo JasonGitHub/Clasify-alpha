@@ -445,17 +445,23 @@ struct CoverFlowStrip: View, Animatable {
                 ForEach(low...high, id: \.self) { k in
                     let d = Double(k) - pos
                     let p = Self.pose(d, spread: spread, measures: m)
-                    ZStack(alignment: .topLeading) {
-                        // A side cover's outer edge (change 129). The middle cover shows none.
-                        let side: Double = d > 0 ? 1 : -1
-                        let near = abs(k - Int(pos.rounded())) <= Self.largeNear
-                        let art = image(albums[k], large: near, pixels: pixels)
+                    let near = abs(k - Int(pos.rounded())) <= Self.largeNear
+                    let art = image(albums[k], large: near, pixels: pixels)
+                    // CLA-371: one redraw when the cover's small copy goes, so it does not stay at rest.
+                    let softEnd = softCovers ? CoverSize.softEnd(albums[k].id, small: covers, large: largeCovers, pixels: pixels,
+                                                                 drawn: art, largeAsked: near, in: artwork) : nil
+                    TimelineView(CoverSoftEnd(at: softEnd)) { context in
+                        let now = max(context.date.timeIntervalSinceReferenceDate, Date.timeIntervalSinceReferenceDate)
                         let soft = softCovers ? CoverSize.soft(albums[k].id, small: covers, large: largeCovers, pixels: pixels,
-                                                               drawn: art, largeAsked: near, in: artwork) : nil  // CLA-308 part 1
-                        edge(art, soft: soft, side: side)
-                            .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
-                            .opacity(abs(d) > 0.001 ? 1 : 0)
-                        cover(art, soft: soft, turned: abs(d) > 0.001).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
+                                                               drawn: art, largeAsked: near, in: artwork, now: now) : nil  // CLA-308 part 1
+                        ZStack(alignment: .topLeading) {
+                            // A side cover's outer edge (change 129). The middle cover shows none.
+                            let side: Double = d > 0 ? 1 : -1
+                            edge(art, soft: soft, side: side)
+                                .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
+                                .opacity(abs(d) > 0.001 ? 1 : 0)
+                            cover(art, soft: soft, turned: abs(d) > 0.001).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
+                        }
                     }
                     // At once, not with the move's curve: the flying copy takes its place.
                     .animation(nil) { $0.opacity((hidesMiddle || hidesMiddleCover) && abs(d) < 0.5 ? 0 : p.opacity) }

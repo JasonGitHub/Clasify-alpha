@@ -130,8 +130,12 @@ extension PocketSnapshotTests {
             }
             return (changed, edges, worst, offWorst)
         }
-        // The real covers came just now, so their small copies are still under them.
-        let fresh = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate }, soft: { _ in soft })
+        // CLA-371: the real covers came `softKept` and a little more ago: their fade has ended and
+        // the strip's one redraw (`CoverSoftEnd`) has taken their small copies away. Before
+        // CLA-371 the copies stayed at rest until the next update, and the reflection drew the
+        // middle cover's top and bottom edge rows up to 61 levels darker (1,694 pixels).
+        let fresh = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate - CoverSize.softKept - 0.1 },
+                            soft: { _ in soft })
         let with = try bitmap(fresh, "check-fresh"), without = try bitmap(Artwork({ _ in sharp }), "check-sharp")
         let softOnly = try bitmap(Artwork({ _ in nil }, soft: { _ in soft }), "check-soft-only")
         // The covers' edges: each cover in one flat colour of its own, so every edge (to the
@@ -155,20 +159,106 @@ extension PocketSnapshotTests {
         // CI on 6b0d03a: 102,908 pixels changed, all in the reflections and the turned covers'
         // edges (the stacked copy doubled the reflection); not the copy alone (304,229 from it).
         // CI on 4532fed (one layer): 4,962 changed, all on the covers' 1 pixel edges, at most 55
-        // levels. KNOWN FAULT, not hidden: for the copy's 0.3 s (`CoverArt.softKept`) under a
-        // real cover that just came, a half-covered edge pixel gets the copy's coverage too, so
-        // the cover's edge shows up to ~55 levels stronger. Follow-up (build 123): the copy 1
-        // point past the cover, under the clip, so the edge has one coverage.
+        // levels: for the copy's 0.3 s (`CoverArt.softKept`) under a real cover that just came,
+        // a half-covered edge pixel got the copy's coverage too (CLA-371, set #1285: 4,950, worst
+        // 55). The copy is inset 1 pixel under a real cover, so the side edges have the real
+        // cover's coverage only. The top and bottom edge rows (1,694 pixels, worst 61, set #1314)
+        // came from the copy in the reflection; after `softKept` the copy is gone (CLA-371), so
+        // no edge pixel may change.
         let vsSoft = differs(with, softOnly)
         print("CLA-308 part 1: fresh vs sharp \(changed) changed off the edges, \(edges) on the edges (worst \(worst)); fresh vs copy only \(vsSoft.changed) (worst \(vsSoft.worst)) of \(w * h)")
         // CI on a57975a: 12 pixels off the map, 3-4 levels: the middle cover's reflection side
         // edges where the reflection fades out, so the flat map's step there is under 8 levels.
         // Off the map no pixel may change more than 4 levels.
         #expect(offWorst <= 4, "sharp: \(changed) pixels changed off the covers' edges, up to \(offWorst) levels")
-        #expect(edges * 1000 <= w * h * 4, "sharp: \(edges) edge pixels changed (at most 0.4 %)")
-        #expect(worst <= 60, "sharp: an edge pixel changed \(worst) levels (at most 60)")
+        #expect(edges == 0, "sharp: \(edges) edge pixels changed (CLA-371: none may)")
+        #expect(worst <= 4, "sharp: a pixel changed \(worst) levels (at most 4)")
         #expect(try bitmap(Artwork({ _ in nil }, soft: { _ in nil })).representation(using: .png, properties: [:])
                 == bitmap(Artwork({ _ in nil })).representation(using: .png, properties: [:]), "no copy: today's square")
+    }
+
+    /// CLA-371: inside the copy's 0.3 s (`softKept`) the strip draws as before this fix, byte
+    /// for byte: as a copy that never goes (no arrival time known, so no redraw is planned). The
+    /// edge rows drawn darker inside the fade stay as they were (Pro Max, 2x).
+    @Test func insideTheCopysTimeTheStripIsAsBefore() throws {
+        let sharp = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(sharp, CoverFlowTiny.side))
+        var s = flowLibrary()
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        s.top.sel = 2
+        func png(_ art: Artwork, _ name: String) throws -> Data? {
+            try renderDark(s, Self.phones[2], "cla371-\(name)", artwork: art).bitmap.representation(using: .png, properties: [:])
+        }
+        let inside = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate }, soft: { _ in soft })
+        let kept = Artwork({ _ in sharp }, loadedAt: { _ in nil }, soft: { _ in soft })
+        #expect(try png(inside, "inside") == png(kept, "kept"), "inside the copy's time: not as before")
+    }
+
+    /// CLA-371: a cover whose small copy goes gets exactly one redraw, at its arrival plus
+    /// `softKept`, and none after; with no end, or an end that has passed, none.
+    @Test func theCopysEndIsOneRedraw() {
+        let at = 1000.0
+        let before = Date(timeIntervalSinceReferenceDate: at - 0.2)
+        #expect(CoverSoftEnd(at: at).entries(from: before, mode: .normal) == [before, Date(timeIntervalSinceReferenceDate: at)])
+        let after = Date(timeIntervalSinceReferenceDate: at + 0.01)
+        #expect(CoverSoftEnd(at: at).entries(from: after, mode: .normal) == [after])
+        #expect(CoverSoftEnd(at: nil).entries(from: before, mode: .normal) == [before])
+    }
+
+    /// CLA-371: the end is the drawn picture's arrival plus `softKept`, and `soft` gives the copy
+    /// until then and nil from then on. A strip of 16 covers that all came at once plans one
+    /// redraw per cover, no more.
+    @Test func theCopyGoesAtItsEndAndEachCoverPlansOneRedraw() throws {
+        let big = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(big, CoverFlowTiny.side))
+        let real = try #require(Self.detailCover(300))
+        let came = 1000.0
+        let art = Artwork({ $0.hasPrefix("l") ? real : nil }, loadedAt: { $0.hasPrefix("l") ? came : nil }, soft: { _ in soft })
+        let end = try #require(CoverSize.softEnd("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: real, in: art))
+        #expect(end == came + CoverSize.softKept)
+        #expect(CoverSize.soft("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: real, in: art, now: end - 0.01) != nil)
+        #expect(CoverSize.soft("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: real, in: art, now: end) == nil)
+        #expect(CoverSize.softEnd("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: nil, in: art) == nil)
+        let albums = (0..<16).map { "a\($0)" }
+        let small = Dictionary(uniqueKeysWithValues: albums.map { ($0, "s" + $0) })
+        let large = Dictionary(uniqueKeysWithValues: albums.map { ($0, "l" + $0) })
+        let redraws = albums.map { id in
+            CoverSoftEnd(at: CoverSize.softEnd(id, small: small, large: large, pixels: 600, drawn: real, in: art))
+                .entries(from: Date(timeIntervalSinceReferenceDate: came), mode: .normal).count - 1
+        }
+        print("CLA-371: 16 covers that came at once plan \(redraws.reduce(0, +)) redraws, at most \(redraws.max() ?? 0) each")
+        #expect(redraws.allSatisfy { $0 == 1 })
+    }
+
+    /// CLA-371: the copy's inset is only under a real cover. With no real cover yet, the copy
+    /// draws as before the fix, byte for byte: `TodayCopyOnly` is that view as it was built
+    /// (main f9e01c2). Drawn at a size and place off the pixel grid, so its edges are soft.
+    @Test func theCopyOnlyLookIsAsBeforeTheEdgeFix() throws {
+        let sharp = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(sharp, CoverFlowTiny.side))
+        func png(_ view: some View, scale: CGFloat) throws -> Data {
+            let renderer = ImageRenderer(content: view.frame(width: 120.3, height: 120.3).padding(0.35).background(Color.white))
+            renderer.scale = scale
+            let image = try #require(renderer.cgImage)
+            return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        }
+        for scale in [1.0, 2, 3] {
+            let built = try png(CoverArt(image: nil, notesSize: 51, under: soft, softLayer: true), scale: scale)
+            let today = try png(TodayCopyOnly(under: soft), scale: scale)
+            #expect(built == today, "copy only at \(scale)x: not as before the fix")
+        }
+    }
+
+    /// The copy-only branch of `CoverArt.body` as built on main f9e01c2 (before CLA-371).
+    private struct TodayCopyOnly: View {
+        let under: CGImage
+        var body: some View {
+            ZStack {
+                Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+            }
+            .compositingGroup()
+            .transaction(value: Optional<ObjectIdentifier>.none) { $0.animation = CoverArt.softFade }
+        }
     }
 
     /// CTO review of #983: the small copy stays under a real cover only for its fade (`softKept`),

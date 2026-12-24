@@ -44,16 +44,42 @@ enum CoverSize {
                                 drawn: CGImage?, largeAsked: Bool = true, in artwork: Artwork,
                                 now: Double = Date.timeIntervalSinceReferenceDate) -> CGImage? {
         guard let key = CoverFlowTiny.key(small: small[album], large: large[album]), let soft = artwork.soft(key) else { return nil }
-        guard drawn != nil else { return soft }
+        if let end = softEnd(album, small: small, large: large, pixels: pixels, drawn: drawn, largeAsked: largeAsked, in: artwork),
+           now >= end { return nil }
+        return soft
+    }
+
+    /// CLA-371: when the small copy under the `drawn` real cover goes (`soft` gives nil from
+    /// then on): the drawn picture's arrival plus `softKept`. Nil while the copy stays for good:
+    /// no real cover drawn, no copy, or no arrival time known. The strip redraws a cover once at
+    /// this time (`CoverSoftEnd`), so at rest the copy does not stay until the next update.
+    @MainActor static func softEnd(_ album: String, small: [String: String], large: [String: String], pixels: CGFloat,
+                                   drawn: CGImage?, largeAsked: Bool = true, in artwork: Artwork) -> Double? {
+        guard drawn != nil, let key = CoverFlowTiny.key(small: small[album], large: large[album]), artwork.soft(key) != nil
+        else { return nil }
         // Codex on #983: the arrival time of the picture that is drawn, not of another size
         // (an old large cover's time would end the copy as a newer small one fades in).
         let drawnID = ids(small: small[album], large: largeAsked ? large[album] : nil, pixels: pixels).first { artwork.lookup($0) === drawn }
-        if let shownSince = drawnID.flatMap({ artwork.loadedAt($0) }), now - shownSince > softKept { return nil }
-        return soft
+        return drawnID.flatMap { artwork.loadedAt($0) }.map { $0 + softKept }
     }
 
     /// How long the small copy stays under a real cover that came: its 0.2 s fade, and a margin.
     static let softKept = 0.3
+}
+
+/// CLA-371: one redraw of a Cover Flow cover at `at` (`CoverSize.softEnd`), when its small copy
+/// goes, and none after. Without it the copy stayed under a cover that came at rest until the
+/// next update of the strip (a glide or another cover's arrival), and the cover's reflection drew
+/// its top and bottom edge rows up to 61 levels darker all that time. Nil, or a time that has
+/// passed: no redraw. A new `at` (the cover loads again) or the cover going away ends the old one.
+struct CoverSoftEnd: TimelineSchedule {
+    let at: Double?
+
+    func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
+        guard let at else { return [start] }
+        let end = Date(timeIntervalSinceReferenceDate: at)
+        return end > start ? [start, end] : [start]
+    }
 }
 
 /// A track's cover in Now Playing and the main menu: the loaded image, or else a blue-grey
@@ -74,6 +100,8 @@ struct CoverArt: View {
     /// keeps one structure whether its small copy is under it or not, so the copy can go once
     /// the real cover has faded in, with no change on screen. False: as before.
     var softLayer = false
+    /// CLA-371: one pixel, for the copy's inset under a real cover.
+    @Environment(\.displayScale) var displayScale
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
     /// (`PocketNowPlaying.coverFade`, 0.2 s).
@@ -106,7 +134,15 @@ struct CoverArt: View {
     var body: some View {
         if softLayer, under != nil || image != nil {
             ZStack {
-                if let under { Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill() }
+                if let under {
+                    // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
+                    // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
+                    // stronger for `softKept`). The copy is square, so it stays inside its inset
+                    // frame. With no real cover the inset is 0: the copy-only look as before.
+                    Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+                        .padding(image == nil ? 0 : 1 / displayScale)
+                        .animation(nil, value: image == nil)
+                }
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
                         .id(ObjectIdentifier(image))
