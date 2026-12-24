@@ -167,3 +167,74 @@ import Testing
         #expect(s.innerLook == .welcome)
     }
 }
+
+/// #1267 way B (Jason's Simulator run 18:27 JST 12-24): once turned, the turn never followed the
+/// window again. The tracker follows every turn of the device, with one log line each.
+@Suite struct InnerTurnTrackerTests {
+    @Test func theTurnFollowsWideTallWideTallWithOneLineEach() {
+        var t = InnerTurnTracker()
+        var lines: [String] = []
+        func see(_ w: Double, _ h: Double, _ way: InnerTurn = .none) {
+            if let line = t.update(width: w, height: h, displayShortSide: 669, turns: .wideOnly, wideWay: way) { lines.append(line) }
+        }
+        see(951, 669, .left)
+        #expect(t.turn == .none && t.lastWide == .left)
+        see(669, 951)
+        #expect(t.turn == .left)
+        see(951, 669, .left)
+        #expect(t.turn == .none)
+        see(669, 951)
+        #expect(t.turn == .left)
+        #expect(lines == ["inner turned: left, window 669 x 951", "inner turned: none, window 951 x 669",
+                          "inner turned: left, window 669 x 951"])
+    }
+
+    @Test func theSameSizeAgainChangesNothing() {
+        var t = InnerTurnTracker()
+        #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none) != nil)
+        for _ in 0..<50 {
+            #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none) == nil)
+        }
+        #expect(t.turn == .right)
+    }
+
+    @Test func aFirstUnfoldHeldTallSaysNoWideWayWasSeen() {
+        var t = InnerTurnTracker()
+        #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+                == "inner turned: right, window 669 x 951, no wide way seen yet")
+    }
+
+    @Test func theLastWideWayDecidesTheDirection() {
+        var t = InnerTurnTracker()
+        _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .right)
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+        #expect(t.turn == .right)
+        _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .left)
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+        #expect(t.turn == .left)
+    }
+
+    @Test func aTurnFromOneWideWayToTheOtherIsKeptAtTheSameSize() {
+        // Codex on #1329: landscapeLeft straight to landscapeRight keeps 951 x 669.
+        var t = InnerTurnTracker()
+        _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .left)
+        #expect(t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .right) == nil)
+        #expect(t.lastWide == .right)
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+        #expect(t.turn == .right)
+    }
+
+    @Test func aNewRuleOnTheSameWindowIsSeenAgain() {
+        var t = InnerTurnTracker()
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+        #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .upright, wideWay: .none) == "inner turned: none, window 669 x 951")
+        #expect(t.turn == .none)
+    }
+
+    @Test func aFoldToTheOuterDisplayEndsTheTurn() {
+        var t = InnerTurnTracker()
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+        _ = t.update(width: 466, height: 678, displayShortSide: 466, turns: .upright, wideWay: .none)
+        #expect(t.turn == .none)
+    }
+}

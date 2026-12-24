@@ -87,3 +87,41 @@ extension PhoneScreen {
         return sent(shape, displayShortSide: side, innerScreenShown: innerScreenShown)
     }
 }
+
+/// #1267 way B (Jason's Simulator run 18:27 JST 12-24): the turn kept from window size to window
+/// size. The last wide way comes from each wide window; the same size twice changes nothing.
+public struct InnerTurnTracker: Equatable, Sendable {
+    /// How the album screen is drawn now.
+    public private(set) var turn: InnerTurn = .none
+    /// The last wide way (`.left` for iOS `landscapeLeft`, `.right` for `landscapeRight`), `.none`
+    /// before the first wide window.
+    public private(set) var lastWide: InnerTurn = .none
+    /// The last size and rule seen, so a repeat is skipped.
+    private var last: Seen?
+
+    private struct Seen: Equatable, Sendable {
+        var width, height, side: Double
+        var turns: PhoneTurns
+    }
+
+    public init() {}
+
+    /// A window `width` x `height` on a display whose short side is `side`, with the rule `turns`
+    /// and, for a wide window, the way iOS shows it (`wideWay`: `.left`, `.right`, or `.none` when
+    /// not known). Returns the log line when the turn changes, else nil.
+    public mutating func update(width: Double, height: Double, displayShortSide side: Double,
+                                turns: PhoneTurns, wideWay: InnerTurn) -> String? {
+        // Codex on #1329: a turn from one wide way straight to the other keeps the size, so the
+        // way is kept before the repeat check.
+        if width > height, wideWay != .none { lastWide = wideWay }
+        let seen = Seen(width: width, height: height, side: side, turns: turns)
+        guard seen != last else { return nil }
+        last = seen
+        let new = InnerTurn.of(width: width, height: height, displayShortSide: side, turns: turns, lastWide: lastWide)
+        guard new != turn else { return nil }
+        turn = new
+        // #1267 (CTO): a first unfold held tall has no wide way yet and takes `.right`; the line
+        // says so, so a Simulator run shows whether that is 180 degrees off.
+        return new.line(width: width, height: height) + (new != .none && lastWide == .none ? ", no wide way seen yet" : "")
+    }
+}
