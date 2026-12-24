@@ -120,6 +120,8 @@ public struct InnerTurnTracker: Equatable, Sendable {
         let new = InnerTurn.of(width: width, height: height, displayShortSide: side, turns: turns, lastWide: lastWide)
         guard new != turn else { return nil }
         turn = new
-        return new.line(width: width, height: height)
+        // #1267 (CTO): a first unfold held tall has no wide way yet and takes `.right`; the line
+        // says so, so a Simulator run shows whether that is 180 degrees off.
+        return new.line(width: width, height: height) + (new != .none && lastWide == .none ? ", no wide way seen yet" : "")
     }
 }
