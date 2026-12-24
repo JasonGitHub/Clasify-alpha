@@ -773,8 +773,12 @@ public final class AppleMusicPlayer: Player {
     /// entry (a downloaded song) when there is one. False when there is none, or online: the
     /// caller then fails or ends as before.
     private func offlineSkip() -> Bool {
-        guard downloadedNow() != nil, offlineSet != nil, hasQueue, !stopped,
-              let index = currentIndex(player.queue), index < player.queue.entries.count - 1 else { return false }
+        guard downloadedNow() != nil, offlineSet != nil, hasQueue, !stopped, let index = currentIndex(player.queue) else { return false }
+        func step() -> QueueOrder.OfflineSkip {
+            QueueOrder.offlineSkip(index: index, entries: player.queue.entries.count, queued: queueQueued, count: queueOrder.count)
+        }
+        if step() == .topUpFirst { topUp(loadID, why: "offline skip") }  // #1286: the rows not queued yet
+        guard step() == .next else { return false }
         log.add("player offline skip: entry \(index + 1) of \(player.queue.entries.count) could not play, next entry")
         lastPlaying = false
         let id = loadID

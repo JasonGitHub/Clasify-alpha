@@ -24,12 +24,19 @@ public struct DownloadedSet: Equatable, Sendable {
 
     /// CLA-365 PR B: offline, the rows of a list that the player queues: the downloaded songs
     /// (by their ID or their catalog ID, as a playlist row can carry either) and the picked song,
-    /// in list order.
+    /// in list order. #1286 (Codex on #1153): the picked song by one row only, the one the load
+    /// starts from (the first with its ID, else its catalog ID): its other rows stay out when
+    /// they are not downloaded.
     public func queueRows(_ rows: [(id: String, catalog: String?)], picked: String) -> [Int] {
+        let row = rows.firstIndex { $0.id == picked } ?? rows.firstIndex { $0.catalog.map { Self.songPrefix + $0 } == picked }
+        return queueRows(rows, keeping: row)
+    }
+
+    /// The downloaded rows and row `keeping` (the song that plays), in list order.
+    func queueRows(_ rows: [(id: String, catalog: String?)], keeping: Int?) -> [Int] {
         rows.indices.filter { i in
-            let row = rows[i]
-            let catalog = row.catalog.map { Self.songPrefix + $0 }
-            return row.id == picked || catalog == picked || songs.contains(row.id) || catalog.map(songs.contains) == true
+            let catalog = rows[i].catalog.map { Self.songPrefix + $0 }
+            return i == keeping || songs.contains(rows[i].id) || catalog.map(songs.contains) == true
         }
     }
     /// CLA-396: a queue that started online, filtered in place when the phone goes offline (or
@@ -39,8 +46,7 @@ public struct DownloadedSet: Equatable, Sendable {
     /// the downloaded songs after it in the same order; with Repeat All the ones before it follow.
     /// The playing song is always kept, so its entry is never removed or started again.
     public func offlineQueue(_ rows: [(id: String, catalog: String?)], order: [Int], playing: Int, repeatAll: Bool) -> OfflineQueue {
-        let picked = rows.indices.contains(playing) ? rows[playing].id : ""
-        let rows = queueRows(rows, picked: picked)
+        let rows = queueRows(rows, keeping: playing)  // #1286: by its row, not its ID
         var new: [Int: Int] = [:]  // a whole-list row -> its row in the new list
         for (i, row) in rows.enumerated() { new[row] = i }
         let at = order.firstIndex(of: playing)
