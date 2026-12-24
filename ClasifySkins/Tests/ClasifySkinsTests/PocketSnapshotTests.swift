@@ -1677,7 +1677,9 @@ import Testing
         _ = try render(s, "activation-long")
     }
 
-    /// Card CX: on the phone, step 1 is the Report a Problem row, selected.
+    /// Card CX: on the phone, step 1 is the Report a Problem row, selected. #1312: in the new
+    /// iPhone About (`PhoneAbout`) on a 206 pt view it is the 8th row from 46, and step 1 scrolls
+    /// by whole rows (46) to show it whole: 160.3 to 183.2 pt down.
     @Test func phoneAboutReportAProblem() throws {
         var s = AppState(platform: .phone)
         s.deviceColor = .silver
@@ -1685,7 +1687,10 @@ import Testing
         s.stack[2].off = AppState.aboutStatusStep
         let top = Self.listTop, x = Self.screenLeft + 150
         let row = try render(s, "phone-about-report")
-        #expect(row.isBlue(x, top + 185) && row.isBlue(x, top + 204))
+        let layout = PhoneAbout.Layout(view: 206, founder: false)
+        #expect(abs(layout.report - layout.stop(AppState.aboutStatusStep) - 160.3) < 0.001)
+        #expect(row.isBlue(x, top + 163) && row.isBlue(x, top + 181))
+        #expect(!row.isBlue(x, top + 157) && !row.isBlue(x, top + 186))
     }
 
     /// Change 210: the capybara waves in the first second, then stands, then sleeps. Changes 209

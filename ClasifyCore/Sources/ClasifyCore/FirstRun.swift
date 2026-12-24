@@ -29,6 +29,12 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// The flow faded to the main menu before the first library read ended (the 12 s cap): that
     /// read's token, so its late answer still fills the library, with no error screen.
     public var lateRead: Int?
+    /// #1264: the read that a Center press on the built "Can’t reach" screen started after the
+    /// flow (the retry), while the main menu waits for it in its loading look.
+    public var retryRead: Int?
+    /// A retry ran (`firstRunRetry`): the main menu draws its rows with the list-loading look
+    /// for the rest of the session, so its rows can arrive when the read ends.
+    public var retried = false
     /// The first read failed (or the phone was offline): the flow fades out to the built error
     /// screen at the end of the writing, with no "You’re all set" (CTO, case 7).
     public var failedAt: Double?
@@ -300,6 +306,40 @@ extension ReducerRun {
         if s.setupDone, !s.tourOn, s.top.screen == .main, s.hintsDone.isDisjoint(with: steps) {
             s.tourOn = true; s.tourRestAt = now
         }
+    }
+
+    /// #1264 (Jason's OK 15:25 JST 12-24; spec design-review/iphone-cx/retry-cant-reach): Center
+    /// on the built "Can’t reach" screen after the flow (the retry). The iPhone shows the main
+    /// menu's places in the list-loading look at once, never the Mac's setup screen, while the
+    /// first read runs again. False where the built retry runs (the Mac, and before the flow ended).
+    @inline(never) mutating func firstRunRetry() -> Bool {
+        guard s.firstRunFade, top.screen == .yourMusic, top.error, !s.setupDone,
+            s.firstRunBox.value.startAt != nil, s.firstRunBox.value.exited
+        else { return false }
+        s.tok += 1
+        s.stack = [Frame(screen: .main, loading: true, token: s.tok)]
+        s.firstRunBox.value.retryRead = s.tok
+        s.firstRunBox.value.retried = true
+        fetch(.yourMusic)
+        return true
+    }
+
+    /// The retry's read (`firstRunRetry`) answered. It worked: setup is done and the menu's rows
+    /// arrive over the shapes; no "You’re all set", and the playlists are not waited for. It
+    /// failed, or the phone is offline: the built "Can’t reach" screen again.
+    @inline(never) mutating func firstRunRetryAnswered(ok: Bool) {
+        s.firstRunBox.value.retryRead = nil
+        guard ok && !s.offline else {
+            var frame = Frame(screen: .yourMusic, token: top.token)
+            frame.error = true
+            s.stack = [frame]
+            return
+        }
+        top.loading = false; top.error = false; top.failStatus = nil
+        s.setupDone = true
+        // The tour starts as the main menu opens from setup, as after the first run.
+        let steps: Set<Hint> = [.tourPlay, .tourNext, .tourMenu]
+        if !s.tourOn, s.hintsDone.isDisjoint(with: steps) { s.tourOn = true; s.tourRestAt = now }
     }
 
     /// The small covers read answered. Its covers come first: they lead the tiles.

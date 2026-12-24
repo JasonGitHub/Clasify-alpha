@@ -159,6 +159,9 @@ public struct Features: Equatable, Sendable {
     /// glide) takes its place from the same clock, with the same curves. Its own switch, so a
     /// strip fault never turns the screen moves' clock off. The phone only.
     public var clockStrip: Bool
+    /// #1312: the founder look on the iPhone About (`AppState.founderEdition`). Off for everyone
+    /// until Jason decides who is a founder; a code value only, never stored.
+    public var founderEdition: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -207,6 +210,7 @@ public struct Features: Equatable, Sendable {
         firstRunFade = !mac
         clockMoves = !mac
         clockStrip = !mac
+        founderEdition = false
     }
 
     public var serviceChoice: Bool { services.count > 1 }
