@@ -103,14 +103,20 @@ import Testing
         #expect(log.step(.libraryStale, from: AppState(platform: .phone), effects: [], now: 1000) == "library reread: 0 reads, changed no, 0 ms")
     }
 
-    /// A second notice while the reads run joins the same reread.
-    @Test func aSecondNoticeJoinsTheRunningReread() {
+    /// Codex on #1311: a second notice while the reads run joins the same reread, and its
+    /// answers then read their lists again (`readAgainIfOld`). The line waits for those reads,
+    /// and a change that only the second reads bring shows as a change.
+    @Test func aSecondNoticeWaitsForTheReadsItStartsAgain() {
         var s = Self.shown(), log = LibraryRereadLog()
         _ = step(&s, &log, .libraryStale, now: 1000)
         #expect(step(&s, &log, .libraryStale, now: 1000.5) == nil)
-        _ = step(&s, &log, .playlistsRefreshed(Self.lists), now: 1001)
-        let line = step(&s, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: 1002)
-        #expect(line == "library reread: 2 reads, 2 notices, playlists 2 -> 2, songs 5 -> 5, changed no, 2000 ms")
+        #expect(step(&s, &log, .playlistsRefreshed(Self.lists), now: 1001) == nil)  // read again
+        #expect(step(&s, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: 1002) == nil)  // read again
+        #expect(s.refreshing.contains(Self.all) && s.refreshing.contains(AppState.readKey(.playlists)))
+        #expect(step(&s, &log, .playlistsRefreshed(Self.lists), now: 1003) == nil)
+        let more = Self.songs + [Track(id: "applemusic:song:9", title: "Song 9", artist: "x", duration: 30)]
+        let line = step(&s, &log, .tracksRefreshed(playlist: Self.all, tracks: more), now: 1004)
+        #expect(line == "library reread: 4 reads, 2 notices, playlists 2 -> 2, songs 5 -> 6, changed yes, 4000 ms")
     }
 
     /// Answers that the notice did not ask for give no line.
