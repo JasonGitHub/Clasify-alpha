@@ -76,6 +76,8 @@ struct CoverArt: View {
     var softLayer = false
     /// CLA-371: a pixel, for the copy's inset under a real cover (2 pixels).
     @Environment(\.displayScale) var displayScale
+    /// DIAGNOSIS ONLY (do not merge).
+    @MainActor static var diag = 0
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
     /// (`PocketNowPlaying.coverFade`, 0.2 s).
@@ -116,7 +118,8 @@ struct CoverArt: View {
                     // square, so it stays inside its inset frame. With no real cover the inset is
                     // 0: the copy-only look as before.
                     Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
-                        .padding(image == nil ? 0 : 2 / displayScale)
+                        .padding(image == nil ? 0 : (Self.diag == 3 ? 20 : 2) / displayScale)
+                        .opacity(Self.diag == 2 ? 0 : 1)
                         .animation(nil, value: image == nil)
                 }
                 if let image {
@@ -128,10 +131,10 @@ struct CoverArt: View {
             // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
             // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
             // strong while the copy was under the real cover).
-            .compositingGroup()
+            .modifier(DiagGroup(on: Self.diag != 1))
             // Only over a small copy: with none under it, a change of picture keeps the
             // transaction it came in (as the plain branch below), so it draws as before.
-            .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
+            .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil && Self.diag != 4 { $0.animation = Self.softFade } }
         } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()
@@ -190,5 +193,13 @@ struct Tilt: GeometryEffect {
         t.m12 = 0.082418
         t.m13 = perspective
         return t
+    }
+}
+
+/// DIAGNOSIS ONLY (do not merge).
+struct DiagGroup: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.compositingGroup() } else { content }
     }
 }

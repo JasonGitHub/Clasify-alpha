@@ -598,10 +598,12 @@ struct FlatLayer: ViewModifier {
     var border: CGFloat
 
     func body(content: Content) -> some View {
+        if CoverArt.diag == 6 { content } else {
         content
             .padding(.vertical, border)
             .drawingGroup()
             .padding(.vertical, -border)
+        }
     }
 }
 

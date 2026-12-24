@@ -498,8 +498,9 @@ struct CoverFlowStrip: View, Animatable {
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-                .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
-            art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)  // #828
+                .overlay { Rectangle().strokeBorder(.black.opacity(CoverArt.diag == 5 ? 0 : 0.12), lineWidth: 0.5) }
+            art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
+                .opacity(CoverArt.diag == 7 ? 0 : 1)
         }
         .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
         // #824: one layer for `TurnY`, so no seam shows between cover and reflection. CLA-363:
