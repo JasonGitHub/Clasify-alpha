@@ -892,6 +892,7 @@ extension ReducerRun {
             s.lastInputAt = now  // MENU back gives a new full wait
         }
         // CLA-226: 20 s with no touch, the screen goes dark; it lights when it may no longer stay dark.
+        if case .tick = action { innerSongsLong(); innerEarlyRead() }  // #1259
         if case .tick = action {
             if s.darkDue(at: now) { s.backlightDark = true } else if s.litDue(at: now) { s.backlightDark = false }
         }
