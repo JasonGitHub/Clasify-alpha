@@ -49,6 +49,28 @@ import Testing
         if s.aboutCounts.songs != nil { #expect(s.aboutCounts.songs == songs) }
     }
 
+    /// CTO 12-24: a row that is no item never adds one; each count takes its own kind only.
+    @Test func onlyItemRowsCount() {
+        let rows: [Row] = [.shuffle, .shuffleSongs, .songs, .albums, .playlists, .likedSongs, .nowPlaying,
+                           .playlist(Playlist.likedSongsID), .playlist("p1"), .album("a1"), .track("t1"), .track("t2"), .artist("r1")]
+        #expect(AboutCounts.items(rows, .playlist) == 2)  // Favorite Songs is a playlist row, as on the screen
+        #expect(AboutCounts.items(rows, .album) == 1)
+        #expect(AboutCounts.items(rows, .song) == 2)
+        #expect(AboutCounts.items([], .song) == 0)
+    }
+
+    /// On Apple Music the Playlists screen shows Favorite Songs first; About counts it with the others.
+    @Test func favoriteSongsCountsAsAPlaylistAsTheScreenShowsIt() {
+        var s = Self.phoneMenu()
+        s.words = .appleMusic
+        send(&s, .wheel(1), .select)
+        send(&s, .playlistsLoaded(token: s.top.token, playlists: [focusInfo]))
+        #expect(s.top.screen == .playlists)
+        let rows = s.rows(for: s.top)
+        #expect(rows.first == .playlist(Playlist.likedSongsID))
+        #expect(s.aboutCounts.playlists == rows.count && rows.count == 2)
+    }
+
     @Test func openingAboutStartsNoRead() {
         var s = Self.phoneMenu()
         s.stack.append(Frame(screen: .settings))
