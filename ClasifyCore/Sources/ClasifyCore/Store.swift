@@ -275,6 +275,8 @@ public final class Store {
     @ObservationIgnored var firstListLogged = false
     /// CLA-334: the main menu cover sets' play log lines.
     @ObservationIgnored var artLog = MainArtLog()
+    /// CLA-381 (log only): one line per library change reread.
+    @ObservationIgnored var rereadLog = LibraryRereadLog()
     /// CLA-399 (log only): the half screens' cover times (`HalfCoverClock`). Tests give their own.
     @ObservationIgnored var halfCovers = HalfCoverClock.shared
     /// CLA-336: the play log line per Cover Flow finger gesture.

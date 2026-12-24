@@ -57,6 +57,7 @@ extension Store {
             }
         }
         logReads(action, from: before, effects: effects, to: log)
+        if let line = rereadLog.step(action, from: before, effects: effects, now: now) { log.add(line) }  // CLA-381
         if let line = Self.logHalfCovers(action, from: before, to: state, effects: effects, clock: halfCovers) { log.add(line) }  // CLA-399
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }
