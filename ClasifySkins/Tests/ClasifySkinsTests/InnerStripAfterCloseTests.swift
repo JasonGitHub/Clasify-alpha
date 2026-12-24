@@ -18,9 +18,9 @@ import Testing
     static func wait(_ seconds: Double) async throws { try await BrightnessFadeTests.wait(seconds) }
     static var now: Double { Date.timeIntervalSinceReferenceDate }
 
-    /// The middle album's own flat colour (`flatCover("c4")`), 0...255.
-    static let colour: (r: Int, g: Int, b: Int) = {
-        let cover = PocketSnapshotTests.flatCover("c4")!
+    /// An album's own flat colour (`flatCover(name)`), 0...255.
+    static func colour(_ name: String) -> (r: Int, g: Int, b: Int) {
+        let cover = PocketSnapshotTests.flatCover(name)!
         var px = [UInt8](repeating: 0, count: 4)
         px.withUnsafeMutableBytes { raw in
             let c = CGContext(data: raw.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
@@ -28,11 +28,11 @@ import Testing
             c?.draw(cover, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         }
         return (Int(px[0]), Int(px[1]), Int(px[2]))
-    }()
+    }
 
-    /// Where album 4's cover is drawn: the mean x, in window points, of the pixels in its own
-    /// colour, and how many there are.
-    static func coverX(_ rig: Rig) throws -> (x: Double, count: Int) {
+    /// Where an album's cover (album 4's unless named) is drawn: the mean x, in window points,
+    /// of the pixels in its own colour, and how many there are.
+    static func coverX(_ rig: Rig, _ name: String = "c4") throws -> (x: Double, count: Int) {
         let image = try #require(CoverEdgeTests.windowImage(rig.window), "no window picture")
         let w = image.width, h = image.height
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
@@ -41,7 +41,7 @@ import Testing
                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             c?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        let want = colour
+        let want = colour(name)
         var sum = 0, n = 0
         for y in stride(from: 0, to: h, by: 2) {
             for x in stride(from: 0, to: w, by: 2) {
@@ -137,5 +137,57 @@ import Testing
         rig.send(.albumClose)
         try await Self.wait(2)  // the close has rested
         Self.compare(try await Self.drag(rig, "long after close"), want, "long after close")
+    }
+
+    /// #1260 follow-up: a tap on a side cover glides the strip to it. The tap goes to album 6,
+    /// two albums away, so the glide spans several frame reads even on a loaded Mac (run
+    /// 51411080206 read one frame early in a one-album glide). For each frame read in the
+    /// glide's first 0.4 s: where album 6's cover is drawn, and how far (in albums) the strip's
+    /// place still is from album 6 just after the read. Then where the cover rests.
+    static func tapSix(_ rig: Rig, _ name: String) async throws -> (reads: [(x: Double, left: Double)], rest: Double) {
+        rig.send(.flowTap(index: 6))
+        let start = now
+        #expect(rig.model.state.inner.glide != nil, "\(name): the tap did not start a glide")
+        var reads: [(x: Double, left: Double)] = []
+        while now - start < 0.4 {
+            try await wait(1.0 / 60)
+            let (x, n) = try coverX(rig, "c6")
+            try #require(n > 50, "\(name): album 6's cover not found (\(n) pixels)")
+            reads.append((x, abs(rig.model.state.innerPlace(at: now) - 6)))
+        }
+        try await wait(2)  // the glide has rested
+        let (rest, n) = try coverX(rig, "c6")
+        try #require(n > 50, "\(name): album 6's cover not found at rest (\(n) pixels)")
+        print("Inner strip tap \(name): album 6 x \(reads.map { Int($0.x) }), albums left \(reads.map { String(format: "%.2f", $0.left) }), at rest \(Int(rest))")
+        return (reads, rest)
+    }
+
+    /// Each read while the strip is still more than half an album from album 6: the cover is
+    /// drawn at least 20 pt from its rest. A fixed bound, as the cover's mean x is not in step
+    /// with the place (side covers are packed and turned; run 51411080206 read 263 pt off at
+    /// 0.53 album left and 11 pt after a close). A window read can lag behind the state (runs
+    /// 51382011162, 51386534762), which only puts the cover farther, so this bound holds.
+    static func expectGlide(_ got: (reads: [(x: Double, left: Double)], rest: Double), _ name: String) {
+        let checked = got.reads.filter { $0.left > 0.5 }
+        #expect(!checked.isEmpty, "\(name): no frame was read early in the glide")
+        for (k, read) in checked.enumerated() {
+            let off = abs(read.x - got.rest)
+            #expect(off >= 20, "\(name) read \(k): album 6's cover is \(Int(off)) pt from its rest while the strip is \(String(format: "%.2f", read.left)) albums away: it jumped to the middle")
+        }
+    }
+
+    @Test func aTapOnASideCoverJustAfterACloseGlidesAsBeforeTheOpen() async throws {
+        let control = Rig(InnerFrameRateTests.resting())
+        try await Self.wait(0.5)
+        Self.expectGlide(try await Self.tapSix(control, "never opened"), "never opened")
+        control.close()
+
+        let rig = Rig(InnerFrameRateTests.resting())
+        defer { rig.close() }
+        try await Self.open(rig)
+        rig.send(.albumClose)
+        #expect(!rig.model.state.inner.open)
+        try await Self.wait(0.4)  // the cover looks closed; its spring has not rested yet
+        Self.expectGlide(try await Self.tapSix(rig, "after close"), "after close")
     }
 }
