@@ -274,6 +274,7 @@ extension ReducerRun {
                 return
             }
             if firstRunCoversError() { return }  // the iPhone's first run still writes over the error screen
+            if firstRunRetry() { return }  // #1264: the iPhone's retry after the first run
             if top.error {  // retry
                 s.tok += 1
                 if s.shuffleToken == top.token { s.shuffleToken = s.tok }  // a pending shuffle follows the retry
