@@ -55,7 +55,7 @@ struct InnerBackground: View {
             TimelineView(InnerGlideSchedule(until: until)) { context in
                 // Before the first aim (a picture of the screen, the first frame): the target at once.
                 let weights = ease.isEmpty ? target : ease.weights(at: context.date.timeIntervalSinceReferenceDate)
-                let _ = cache.countFrame()
+                let _ = cache.countFrame(at: context.date.timeIntervalSinceReferenceDate)
                 ZStack {
                     // Any fixed order shows the same blend; by ID, so each layer keeps its place.
                     ForEach(InnerBackdropEase.opacities(weights, order: weights.keys.sorted())) { layer in
@@ -112,12 +112,18 @@ struct InnerBackground: View {
     private(set) var ease = InnerBackdropEase()
     /// Frames the background's clock drew (tests: the clock stops at rest).
     @ObservationIgnored private(set) var frames = 0
+    /// #1270 (tests only): the time of the last frame the clock drew (its entry's date), so a
+    /// test reads the window only after the settled frame is drawn. Nothing drawn reads it.
+    @ObservationIgnored private(set) var lastFrameDate = 0.0
 
     init() {}
 
     func aim(_ target: [String: Double]) { ease.aim(target, at: Date.timeIntervalSinceReferenceDate) }
 
-    func countFrame() { frames += 1 }
+    func countFrame(at date: Double) {
+        frames += 1
+        lastFrameDate = date
+    }
 
     /// Keeps `picture` for `id`; the oldest picture not in `drawn` goes first.
     func add(_ picture: CGImage, tint: InnerBackdrop.RGB? = nil, for id: String, keeping drawn: [String]) {

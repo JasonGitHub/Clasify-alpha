@@ -58,6 +58,13 @@ import Testing
             TestWindow.show(window, Scene(model: model, state: state, cache: cache, art: art))
         }
 
+        /// Moves the strip to `place`; the time just before, for `rest(_:moved:)`.
+        func go(_ place: Double) -> Double {
+            let now = Date.timeIntervalSinceReferenceDate
+            model.place = place
+            return now
+        }
+
         func close() {
             reads.print("inner background glide")
             window.orderOut(nil)
@@ -138,11 +145,34 @@ import Testing
         }
     }
 
+    struct NoRest: Error {}
+
+    /// #1270: waits until the background shows its colour at rest: the ease aimed after
+    /// `moved` (the time `Rig.go` gave; nil when the place did not change), it has settled, and
+    /// the clock drew a frame at or after its settle time; then one more frame for the window
+    /// server. A fixed wait was not enough: on a slow CI Mac a 0.6 s wait took 4 s, and the read
+    /// ran before the late settled frame was drawn (run 51587443571). Fails after 5 s.
+    static func rest(_ rig: Rig, moved: Double?, _ what: String) async throws {
+        let start = CACurrentMediaTime()
+        while true {
+            try await wait(1.0 / 60)
+            let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
+            if !ease.isEmpty, moved.map({ ease.since >= $0 }) ?? true, ease.settled(at: now),
+               rig.cache.lastFrameDate >= ease.settleTime { break }
+            guard CACurrentMediaTime() - start < 5 else {
+                Issue.record("\(what): no settled frame drawn in 5 s (aimed after the move \(moved.map { ease.since >= $0 } ?? true), "
+                    + "settled \(ease.settled(at: now)), last frame \(String(format: "%.2f", ease.settleTime - rig.cache.lastFrameDate)) s before the settle)")
+                throw NoRest()
+            }
+        }
+        try await wait(1.0 / 60)
+    }
+
     /// The neutral dark at the point: the same view with no covers in memory.
     static func base() async throws -> RGB {
         let bare = Rig(state(), art: .none)
         defer { bare.close() }
-        try await wait(0.6)
+        try await rest(bare, moved: nil, "base")
         return try #require(bare.shown(), "no window picture")
     }
 
@@ -173,13 +203,11 @@ import Testing
     @Test func aSlowCrossingWithBothPicturesReadyNeverJumpsBack() async throws {
         let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [0, 1, 2, 3])
         defer { rig.close() }
-        rig.model.place = 1
-        try await Self.wait(0.6)
+        try await Self.rest(rig, moved: rig.go(1), "album 1")
         let one = try #require(rig.shown("a-rest-1"))
         let layerOne = rig.layerShown()
         let framesBefore = rig.cache.frames, moved = CACurrentMediaTime()
-        rig.model.place = 2
-        try await Self.wait(0.6)
+        try await Self.rest(rig, moved: rig.go(2), "album 2")
         let two = try #require(rig.shown("a-rest-2"))
         let layerTwo = rig.layerShown()
         print("Inner background glide a: album 1 \(one), album 2 \(two)")
@@ -232,8 +260,8 @@ import Testing
         defer { rig.close() }
         var rest: [RGB] = []
         for i in 0...6 {
-            rig.model.place = Double(i)
-            try await Self.wait(0.6)
+            let moved = rig.go(Double(i))
+            try await Self.rest(rig, moved: i == 0 ? nil : moved, "album \(i)")
             rest.append(try #require(rig.shown("c-rest-\(i)")))
         }
         let apart = zip(rest.dropFirst(), rest).map { Self.far($0, $1) }.max() ?? 0
@@ -300,21 +328,33 @@ import Testing
     @Test func aMoveMoreThanFiveSecondsAfterTheScreenOpensReachesTheNewColour() async throws {
         // Album 2's colour at rest, on a screen just opened.
         let fresh = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
-        fresh.model.place = 2
-        try await Self.wait(0.8)
+        try await Self.rest(fresh, moved: fresh.go(2), "fresh album 2")
         let want = try #require(fresh.shown("e-fresh-2"))
         fresh.close()
         let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
         defer { rig.close() }
-        rig.model.place = 1
-        try await Self.wait(0.6)
+        try await Self.rest(rig, moved: rig.go(1), "album 1")
         let first = try #require(rig.shown("e-rest-1"))
         try #require(Self.far(first, want) >= 20, "albums 1 and 2 too alike: \(first) \(want)")
         try await Self.wait(6)  // the screen stays open past 5 s
-        rig.model.place = 2
-        try await Self.wait(1.5)
+        try await Self.rest(rig, moved: rig.go(2), "album 2 after 6 s")
         let got = try #require(rig.shown("e-late-2"))
         print("Inner background glide e: album 1 \(first), album 2 fresh \(want), album 2 after 6 s \(got)")
         #expect(Self.far(got, want) <= 6, "6 s after the screen opened, the move to album 2 shows \(got), not \(want)")
+    }
+
+    /// #1270: the clock's last frame is drawn with the settled colour: after a move, a frame
+    /// comes whose date is at or after the ease's settle time (`rest` fails if none comes in
+    /// 5 s), and the ease is settled at that frame's date, so no frame after it is needed.
+    @Test func theClocksLastFrameIsTheSettledOne() async throws {
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
+        defer { rig.close() }
+        try await Self.rest(rig, moved: rig.go(1), "album 1")
+        let moved = rig.go(2), start = CACurrentMediaTime()
+        try await Self.rest(rig, moved: moved, "album 2")
+        let ease = rig.cache.ease, last = rig.cache.lastFrameDate
+        print("Inner background glide f: settled frame drawn \(String(format: "%.2f", CACurrentMediaTime() - start)) s after the move, "
+            + "\(String(format: "%.3f", last - ease.settleTime)) s after the settle time")
+        #expect(ease.since >= moved && last >= ease.settleTime && ease.settled(at: last))
     }
 }
