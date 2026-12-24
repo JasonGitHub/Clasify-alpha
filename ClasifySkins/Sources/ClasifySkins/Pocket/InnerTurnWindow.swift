@@ -47,7 +47,12 @@ public struct InnerTurnFrame: ViewModifier {
         content
             .frame(width: turned ? size.height : nil, height: turned ? size.width : nil)
             .rotationEffect(.degrees(turn.degrees))
-            .frame(maxWidth: turned ? .infinity : nil, maxHeight: turned ? .infinity : nil)
+            // F2 (macOS test InnerTurnWindowTests, run 51594436181: the reader beside read 951 x
+            // 951 in a 669 x 951 window): a flexible frame with no minimum is at least its child's
+            // layout size, and `rotationEffect` keeps the child's 951 x 669, so the stack grew to
+            // 951 x 951. With minimums of 0 the frame takes the offered size.
+            .frame(minWidth: turned ? 0 : nil, maxWidth: turned ? .infinity : nil,
+                   minHeight: turned ? 0 : nil, maxHeight: turned ? .infinity : nil)
             .ignoresSafeArea(turned ? .all : [])
     }
 }
