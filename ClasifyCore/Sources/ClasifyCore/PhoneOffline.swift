@@ -210,8 +210,8 @@ extension ReducerRun {
     /// On `.tick`: the 3 s rule both ways, with its toasts; the 10 s load limit.
     mutating func offlineTick() {
         guard s.features.offlineMode else { return }
-        if s.innerReadCut(at: now) { s.inner.load?.failed = true }  // #1170: Can't Reach, Try Again
-        if s.innerSongsCut(at: now) { s.inner.songs?.failed = true }  // its page: Can't Reach
+        if s.innerReadCut(at: now) { s.inner.load?.failed = true; s.inner.load?.cut = true }  // #1170: Can't Reach, Try Again
+        if s.innerSongsCut(at: now) { s.inner.songs?.failed = true; s.inner.songs?.cut = true }  // its page: Can't Reach
         let o = s.offlineBox.value
         if let path = o.path, now - o.pathAt >= AppState.offlineWait {
             if path {
