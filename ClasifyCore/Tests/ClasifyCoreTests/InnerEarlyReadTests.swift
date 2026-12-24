@@ -116,4 +116,37 @@ import Testing
         send(&s, .flowLift(velocity: 0), now: 202)
         #expect(beats(&s, from: 202, to: 202.25).isEmpty && beats(&s, from: 202.5, to: 202.5) == [s.coverFlowAlbums[0].id])
     }
+    // Codex on 7358760.
+
+    @Test func anEarlyAnswerLeavesAnotherScreensReadAlone() {
+        var s = strip()
+        let id = s.coverFlowAlbums[2].id
+        send(&s, .flowTap(index: 2), now: 200)
+        #expect(beats(&s, from: 201, to: 201) == [id])
+        let token = s.inner.early?.token ?? -1
+        let n = s.stack.count
+        s.stack[n - 1].loading = true  // another read runs for the screen on top, with its own token
+        s.stack[n - 1].token = token + 100
+        send(&s, .tracksLoaded(token: token, playlist: id, tracks: nil), now: 201.5)
+        #expect(s.inner.early == nil)
+        #expect(s.stack[n - 1].loading && !s.stack[n - 1].error)  // that read is not ended by the early answer
+    }
+
+    @Test func tryAgainAfterTheLimitCutAnAdoptedEarlyReadReadsAgain() {
+        var s = InnerSongReadTests().mixInTheMiddle()
+        let mix = InnerSongReadTests.mix
+        #expect(reads(send(&s, .tick, now: 103)) == [mix])  // the early read
+        let early = s.inner.early?.token ?? -1
+        let open = send(&s, InnerSongReadTests().tap(s), now: 103.2)
+        #expect(reads(open).isEmpty && s.inner.songs?.token == early)  // the open takes it
+        s.offlineBox.value.path = false  // the network goes
+        s.offlineBox.value.noNetwork = true
+        send(&s, .tick, now: 103.2 + AppState.loadLimit)
+        #expect(s.innerPage == .cantReach)
+        s.offlineBox.value.path = true  // it comes back
+        s.offlineBox.value.noNetwork = false
+        let fx = send(&s, .select, now: 120)  // the page's Try Again
+        let again = s.inner.songs?.token ?? -1
+        #expect(again != early && fx.contains(.fetchTracks(token: again, playlist: mix)))
+    }
 }
