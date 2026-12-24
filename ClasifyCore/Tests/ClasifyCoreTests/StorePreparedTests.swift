@@ -253,6 +253,24 @@ struct StorePreparedProgressTests {
         #expect(store.state.albumLists.warmed)  // the copy's lists came with it
     }
 
+    /// Signed in on the phone with 20,000 songs read (Albums, All and 10 playlists), their lists built.
+    nonisolated static func launchedAt20000Songs() -> (AppState, [Playlist]) {
+        var s = SavedListsStoreTests().launched()
+        let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
+        s.library = lists
+        s.loadedTracks = Set(lists.map(\.id))
+        for p in lists { s.readAt[p.id] = 100 }
+        s.warmLists()
+        return (s, lists)
+    }
+
+    /// Whether two field values are equal: `==` when the value is Equatable, else their descriptions.
+    static func same(_ a: Any, _ b: Any) -> Bool {
+        func equal<E: Equatable>(_ a: E, _ b: Any) -> Bool { (b as? E).map { a == $0 } ?? false }
+        if let a = a as? any Equatable { return equal(a, b) }
+        return String(describing: a) == String(describing: b)
+    }
+
     static func ms(since start: ContinuousClock.Instant) -> Double {
         let d = ContinuousClock.now - start
         return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
@@ -262,13 +280,9 @@ struct StorePreparedProgressTests {
     /// and 10 playlists read, their lists built, a read time per list). A no-op report through
     /// the store is not a write, and the compare after it stops at the shared storage. Printed
     /// next to a compare with an equal state built apart (no shared storage), the cost without it.
-    @Test func theCompareAfterANoOpProgressIsCheapAt20000Songs() {
-        var s = SavedListsStoreTests().launched()
-        let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
-        s.library = lists
-        s.loadedTracks = Set(lists.map(\.id))
-        for p in lists { s.readAt[p.id] = 100 }
-        s.warmLists()
+    @Test func theCompareAfterANoOpProgressIsCheapAt20000Songs() async {
+        // The 20,000-song state is built off the main actor: other tests' main-actor work goes on.
+        let (s, lists) = await Task.detached { Self.launchedAt20000Songs() }.value
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env, platform: .phone)
         let progress = Action.readProgress(lists[5].id, done: 1000, total: 1000, albums: 90)
         // The first send after the store starts writes the state once (a step after the action;
@@ -276,8 +290,11 @@ struct StorePreparedProgressTests {
         let first = store.state
         store.send(progress)
         let after = Array(Mirror(reflecting: store.state).children)
+        // Field by field with `==` where the field is Equatable (shared storage makes that cheap);
+        // a description only for the rest. Describing the whole 20,000-song state held the main
+        // actor about 10 s on Linux CI, past other tests' 10 s waits (set #1314).
         let changed = Array(Mirror(reflecting: first).children).enumerated().compactMap { i, child -> String? in
-            String(describing: child.value) == String(describing: after[i].value) ? nil : child.label
+            Self.same(child.value, after[i].value) ? nil : child.label
         }
         print("no-op progress, first send after the start changed: \(changed)")
         var times: [Double] = []
