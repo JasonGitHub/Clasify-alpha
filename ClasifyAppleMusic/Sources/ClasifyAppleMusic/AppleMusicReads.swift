@@ -428,7 +428,7 @@ public enum AppleMusicReads {
     /// later catalog read can't give the queue songs the screen doesn't show. nil when the All
     /// list can't be read.
     static func outsideAlbum(_ id: String) async -> [Song]? {
-        guard let all = await allSongs() else { return nil }
+        guard let all = await albumsAllSongs() else { return nil }
         // CLA-333: an ID of the form before it (title and artist line), saved in a resume spot
         // or open on screen, finds the songs of the album it moved to (`OutsideAlbum.songs`).
         var keys = all.map { track($0) }
@@ -461,6 +461,20 @@ public enum AppleMusicReads {
             }
         }
         return songs ?? withJoined
+    }
+
+    /// #1340: the songs that the albums from outside the library come from, as the store's
+    /// `albumsAllTracks`: the merged All list, then the Favorite Songs songs that it does not
+    /// have (same song ID = the same song). Favorite Songs is the shared playlist read. When it
+    /// can't be read: the All list alone, as before. nil when the All list can't be read.
+    private static func albumsAllSongs() async -> [Song]? {
+        guard let all = await allSongs() else { return nil }
+        guard let lists = try? await libraryPlaylists(), let favorites = FavoritesPlaylist.find(lists, name: \.name),
+              let songs = try? await self.songs(ofPlaylist: AppleMusicID.playlist(favorites.id), playlist: favorites),
+              !songs.isEmpty
+        else { return all }
+        let ids = Set(all.map(\.id))
+        return all + songs.filter { !ids.contains($0.id) }
     }
 
     /// The catalog albums read for `outsideAlbum`, by album ID. Memory only.

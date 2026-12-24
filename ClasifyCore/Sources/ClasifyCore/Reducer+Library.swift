@@ -438,7 +438,8 @@ extension ReducerRun {
             // The library's albums: each read album is its songs there, so it changes with them.
             // CLA-250: with the Library setting All, the All list holds the songs of the albums
             // that only playlist songs have, so they change with it.
-            let withAll = id == Playlist.allSongsID && s.albumsHaveAll
+            // #1340: Favorite Songs gives them the songs that only it has, so it changes them too.
+            let withAll = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll
             let albums = id == Playlist.libraryID || withAll ? s.library.map(\.id).filter(Album.isID) : []
             // CLA-250 step E: and the songs of the opened artists that only playlist songs have.
             let artists = withAll ? s.library.map(\.id).filter { Playlist.outsideArtistName($0) != nil } : []
@@ -448,7 +449,7 @@ extension ReducerRun {
             }
             let old = screens.map { s.rows(for: Frame(screen: $0)) }
             // CLA-250: the All list's albums show in Albums and Cover Flow too.
-            let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll && !screens.contains(.albums)
+            let oldAlbums = withAll && !screens.contains(.albums)
                 ? s.rows(for: Frame(screen: .albums)) : nil
             let oldArtists = withAll ? s.rows(for: Frame(screen: .artists)) : nil  // step E: and in Artists
             // The playing track left the list (or its album): keep its details for Now Playing.
@@ -522,7 +523,8 @@ extension ReducerRun {
             let oldSongs = file ? s.rows(for: Frame(screen: .tracks(playlist: id))) : nil
             if id == Playlist.allSongsID { firstRunSongCovers(read, all: true) }  // the All read at Allow: after the first read's
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
-            let albumsFrom = id == Playlist.allSongsID && s.albumsHaveAll || file && id == Playlist.libraryID
+            let albumsFrom = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll  // #1340
+                || file && id == Playlist.libraryID
             let oldAlbums = albumsFrom ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
             // Kept like an open's read, so opening the playlist later needs no read.

@@ -2151,7 +2151,21 @@ public struct AppState: Equatable, Sendable {
     /// The All list's songs whose album is not a library album (before any join).
     private var playlistOnlyTracks: [Track] {
         let ids = Set(allTracks(in: albumsList).compactMap { $0.album?.id })
-        return allTracks(in: Playlist.allSongsID).filter { $0.album.map { !ids.contains($0.id) } ?? false }
+        return albumsAllTracks.filter { $0.album.map { !ids.contains($0.id) } ?? false }
+    }
+
+    /// #1340 (Jason, 23:02 and 23:05 JST 12-24): the songs that Albums and Cover Flow group into
+    /// the albums from outside the library: the All list, then the Favorite Songs songs that it
+    /// does not have (Favorite Songs stays out of the All list, CLA-200). A song in Favorite Songs
+    /// and in the library or another playlist has the same ID there, so it is never a second
+    /// copy. Only for the albums: Songs, Shuffle Songs, Artists and the queues read the All list.
+    /// None before the All list is read, as the playlist songs.
+    var albumsAllTracks: [Track] {
+        let all = allTracks(in: Playlist.allSongsID)
+        let favorites = allTracks(in: Playlist.likedSongsID)
+        guard !all.isEmpty, !favorites.isEmpty else { return all }
+        let ids = Set(all.map(\.id))
+        return all + favorites.filter { !ids.contains($0.id) }
     }
 
     /// CLA-250: the songs of the All list (`Playlist.allSongsID`) whose album is not a library
@@ -2170,7 +2184,7 @@ public struct AppState: Equatable, Sendable {
         albumLists.outsideByAlbum { Dictionary(grouping: outsideTracks.filter { $0.album != nil }) { $0.album?.id ?? "" } }
     }
     private func makeOutsideTracks() -> [Track] {
-        let all = allTracks(in: Playlist.allSongsID)
+        let all = albumsAllTracks  // #1340: with the Favorite Songs songs that All does not have
         guard !all.isEmpty else { return [] }
         let library = allTracks(in: albumsList)
         let ids = Set(library.compactMap { $0.album?.id })
