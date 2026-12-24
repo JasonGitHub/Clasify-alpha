@@ -29,13 +29,6 @@ final class CoverFlowSpinModel {
     /// #1114: a fresh install: no cover is on disk, each load fetches for this many seconds.
     let network: Double?
     var netSlots = 32
-    /// #1114 way A (a proposal, not built): the line's own limit for network fetches, in
-    /// place of `CoverFlowLoads.inFlight`. Nil: today's line.
-    var netLineLimit: Int?
-    /// Way A's line loads that run now, by kind (Codex on #1301): network fetches up to
-    /// `netLineLimit`, disk reads (covers fetched before) up to `CoverFlowLoads.inFlight`.
-    private var lineFetching: Set<String> = []
-    private var lineReading: Set<String> = []
     /// #1114: every fetch started (the data used).
     private(set) var fetches = 0
     /// #1114 (Codex on #1301): the covers fetched so far. The phone saves each fetched cover to
@@ -96,8 +89,12 @@ final class CoverFlowSpinModel {
     /// The model's names: `count` albums, about the same number for each letter A to Z.
     /// Album i is "<letter> album i", with the small cover "c<i>" and the large one "L<i>".
     /// `playing`: the album number whose first song plays; Cover Flow then opens on it.
-    init(albums count: Int = 600, at letter: String = "T", playing: Int? = nil, network: Double? = nil) {
+    /// `fetchLimit`: the line's `CoverFlowLoads.fetchLimit`, set before Cover Flow opens (Codex
+    /// on #1301); `CoverFlowLoads.inFlight` is the line before #1114 (one limit of 6).
+    init(albums count: Int = 600, at letter: String = "T", playing: Int? = nil, network: Double? = nil,
+         fetchLimit: Int = CoverFlowLoads.fetchesInFlight) {
         self.network = network
+        flow.fetchLimit = fetchLimit
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         var s = withCoverFlow((0..<count).map { "\(letters[$0 * 26 / count]) album \($0)" })
         s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
@@ -183,29 +180,18 @@ final class CoverFlowSpinModel {
     }
 
     private func startLine() {
-        for id in flow.line where !lineFull {
-            guard !flow.lineLoads(id), !loading.contains(id), !cached(id), !lineFull(for: id) else { continue }
+        for id in flow.line where !flow.lineFull {
+            guard !flow.lineLoads(id), !loading.contains(id), !cached(id) else { continue }
             if load(id) {
                 flow.lineStarted(id)
-                if wayA { if onDisk(id) { lineReading.insert(id) } else { lineFetching.insert(id) } }
+                // As `ArtworkLoader`: a disk miss turns the line's load into a fetch (#1114). The
+                // model's disk miss takes no time.
+                if !onDisk(id) { _ = flow.lineFetches(id) }
             }
         }
     }
 
-    private var wayA: Bool { network != nil && netLineLimit != nil }
     private func onDisk(_ id: String) -> Bool { network == nil || fetched.contains(id) }
-
-    /// No load of any kind can start.
-    private var lineFull: Bool {
-        guard wayA, let netLineLimit else { return flow.lineFull }
-        return lineFetching.count >= netLineLimit && lineReading.count >= CoverFlowLoads.inFlight
-    }
-
-    /// The load of `id` cannot start: its kind's line is full (way A), or the whole line is.
-    private func lineFull(for id: String) -> Bool {
-        guard wayA, let netLineLimit else { return flow.lineFull }
-        return onDisk(id) ? lineReading.count >= CoverFlowLoads.inFlight : lineFetching.count >= netLineLimit
-    }
 
     @discardableResult
     private func load(_ id: String) -> Bool {
@@ -232,8 +218,6 @@ final class CoverFlowSpinModel {
         arrivedAt[id] = t
         flow.arrived(id, now: t)
         loading.remove(id)
-        lineFetching.remove(id)
-        lineReading.remove(id)
         if flow.loadEnded(id) { startLine() }
     }
 
