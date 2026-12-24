@@ -59,6 +59,8 @@ final class PhoneModel {
     @ObservationIgnored private var downloadedSession = DownloadedLines.SessionRead()
     /// #1292 (log only): one line each time a Can't Reach look first shows.
     @ObservationIgnored private var cantReachLog = CantReachLog()
+    /// #1292 (log only): the Simulator's walk or hand mode runs a fake library (set at the start).
+    @ObservationIgnored private var fakeLibrary = false
     /// #1340 (log only): one line per song whose Now Playing cover takes no tap.
     @ObservationIgnored private var coverTapMissLog = CoverTapMissLog()
     /// CLA-365: the Cover Flow item count the launch read waits on (it may stay 0), and since when it holds.
@@ -294,12 +296,7 @@ final class PhoneModel {
     /// #1292 (log only): a line each time a Can't Reach look first shows. The library is fake in
     /// the Simulator's walk and hand mode.
     private func cantReach(_ state: AppState) {
-        #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
-        let fake = SimWalk.fake
-        #else
-        let fake = false
-        #endif
-        for line in cantReachLog.lines(for: state, now: Dependencies.live.now(), fake: fake) { PlayLog.shared.add(line) }
+        for line in cantReachLog.lines(for: state, now: Dependencies.live.now(), fake: fakeLibrary) { PlayLog.shared.add(line) }
     }
 
     /// #1340 (log only): why Now Playing's cover takes no tap, once per song.
@@ -577,6 +574,7 @@ final class PhoneModel {
         accountWatch.onLibraryChange = { [weak self] in self?.readDownloadedAgain(.libraryChange) }  // CLA-365 PR B
         #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
         // The walk's fake account must not meet the real (empty) one: no account watch.
+        fakeLibrary = SimWalk.fake  // #1292 (log only)
         if SimWalk.on { SimWalkRun.start(store: store, finger: { [weak self] in self?.walkFinger($0) }); return }
         if SimWalk.hand { PlayLog.shared.add("hand mode: fake music"); return }
         #endif

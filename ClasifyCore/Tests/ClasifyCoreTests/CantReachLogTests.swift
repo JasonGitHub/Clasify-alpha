@@ -32,6 +32,7 @@ import Testing
         #expect(s.innerLook == .cantReach)
         #expect(log.lines(for: s, now: 102, fake: false) == ["cant reach: Duo albums, read failed, network path not known, library real"])
         #expect(log.lines(for: s, now: 103, fake: false).isEmpty)
+        log = CantReachLog()  // another app run: its read has the same token
         var (t, _) = InnerAlbumReadTests().unfoldedUnread()
         t.offlineBox.value.path = false
         t.offlineBox.value.noNetwork = true
@@ -48,6 +49,7 @@ import Testing
         send(&s, .tracksLoaded(token: s.inner.songs?.token ?? -1, playlist: InnerSongReadTests.mix, tracks: nil), now: 104)
         #expect(s.innerPage == .cantReach)
         #expect(log.lines(for: s, now: 104, fake: false) == ["cant reach: Duo song page, read failed, network path not known, library real"])
+        log = CantReachLog()  // another app run: its read has the same token
         var t = page.mixInTheMiddle()
         t.offlineBox.value.path = false
         t.offlineBox.value.noNetwork = true
