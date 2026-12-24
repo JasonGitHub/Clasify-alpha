@@ -1,0 +1,169 @@
+import Testing
+@testable import ClasifyCore
+
+/// #1267 (Jason's Simulator log 18:12 JST 12-24, after he turned the open Duo): the rule asks
+/// wide only and the mask is landscape ("mask landscape (display 669 pt)"), but iOS gives a tall
+/// 669 x 951 window ("shape tall sent") and the upright player shows. The approved behavior is
+/// that the open Duo always shows the album screen. Way B: the tall inner window is sent as
+/// `.wide` and the album screen is drawn turned (`InnerTurn`).
+@Suite struct DuoTallInnerWindowTests {
+    /// The inner display's short side and its tall window, from the log.
+    static let side = 669.0, width = 669.0, height = 951.0
+
+    @Test func theOpenDuoShowsTheAlbumsInATallInnerWindow() {
+        let r = Self.tallInnerWindow()
+        #expect(r.turns == .wideOnly, "the rule asks wide only, as the log says")
+        #expect(r.look == .albums, "the open Duo shows the album screen (log: shape tall sent, upright player)")
+    }
+
+    @inline(never) static func tallInnerWindow() -> (turns: PhoneTurns, look: InnerLook) {
+        var s = InnerAlbumsTests.wide()
+        let turns = PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: side)
+        send(&s, .screenShape(PhoneScreen.sent(PhoneScreen.shape(width: width, height: height), displayShortSide: side, turns: turns)))
+        return (turns, s.innerLook)
+    }
+
+    @Test func onlyATallWindowOnTheInnerDisplayThatTurnsWideOnlyIsSentWide() {
+        #expect(PhoneScreen.sent(.tall, displayShortSide: 669, turns: .wideOnly) == .wide)
+        #expect(PhoneScreen.sent(.wide, displayShortSide: 669, turns: .wideOnly) == .wide)
+        // The album screen may not show here: upright as before.
+        #expect(PhoneScreen.sent(.tall, displayShortSide: 669, turns: .upright) == .tall)
+        // Phones (on their side or not), the outer display and iPads are as before.
+        #expect(PhoneScreen.sent(.tall, displayShortSide: 440, turns: .any) == .tall)
+        #expect(PhoneScreen.sent(.wide, displayShortSide: 440, turns: .any) == .wide)
+        #expect(PhoneScreen.sent(.short, displayShortSide: 466, turns: .upright) == .short)
+        #expect(PhoneScreen.sent(.wide, displayShortSide: 466, turns: .upright) == .short)
+        #expect(PhoneScreen.sent(.tall, displayShortSide: 744, turns: .any) == .tall)
+        #expect(PhoneScreen.sent(.tall, displayShortSide: 669, turns: .wideOnly, innerScreenShown: false) == .tall)
+    }
+
+    @Test func theTurnFollowsTheLastWideWayOnlyInATallInnerWindow() {
+        func turn(_ w: Double, _ h: Double, side: Double = 669, turns: PhoneTurns = .wideOnly, last: InnerTurn) -> InnerTurn {
+            InnerTurn.of(width: w, height: h, displayShortSide: side, turns: turns, lastWide: last)
+        }
+        #expect(turn(669, 951, last: .left) == .left)
+        #expect(turn(669, 951, last: .right) == .right)
+        #expect(turn(669, 951, last: .none) == .right)  // never wide yet
+        #expect(turn(951, 669, last: .left) == .none)  // held wide: drawn as it is
+        #expect(turn(669, 951, turns: .upright, last: .left) == .none)
+        #expect(turn(669, 951, turns: .any, last: .left) == .none)
+        #expect(turn(440, 956, side: 440, turns: .any, last: .left) == .none)  // a phone
+        #expect(turn(466, 678, side: 466, turns: .upright, last: .left) == .none)  // the outer display
+        #expect(turn(744, 1133, side: 744, turns: .any, last: .left) == .none)  // an iPad mini
+        #expect(InnerTurn.none.degrees == 0 && InnerTurn.left.degrees == -90 && InnerTurn.right.degrees == 90)
+    }
+
+    @Test func theTurnedScreenIsLaidOutAtTheWideSize() {
+        for turn in [InnerTurn.left, .right] {
+            let size = turn.contentSize(width: Self.width, height: Self.height)
+            #expect(size.width == 951 && size.height == 669, "\(turn)")
+        }
+        let same = InnerTurn.none.contentSize(width: 951, height: 669)
+        #expect(same.width == 951 && same.height == 669)
+    }
+
+    @Test func aTouchLandsWhereItIsOnTheTurnedScreen() {
+        let w = Self.width, h = Self.height
+        // Turned right: the screen's top is at the window's right edge.
+        let right = InnerTurn.right
+        #expect(right.contentPoint(x: w, y: 0, width: w, height: h) == (0, 0))  // its top left
+        #expect(right.contentPoint(x: 0, y: h, width: w, height: h) == (h, w))  // its bottom right
+        #expect(right.contentPoint(x: w, y: h, width: w, height: h) == (h, 0))  // its top right
+        // Turned left: the screen's top is at the window's left edge.
+        let left = InnerTurn.left
+        #expect(left.contentPoint(x: 0, y: h, width: w, height: h) == (0, 0))
+        #expect(left.contentPoint(x: w, y: 0, width: w, height: h) == (h, w))
+        #expect(left.contentPoint(x: 0, y: 0, width: w, height: h) == (h, 0))
+        // The window's middle is the screen's middle; not turned, a point stays.
+        for turn in [InnerTurn.left, .right] {
+            #expect(turn.contentPoint(x: w / 2, y: h / 2, width: w, height: h) == (h / 2, w / 2))
+        }
+        #expect(InnerTurn.none.contentPoint(x: 10, y: 20, width: 951, height: 669) == (10, 20))
+    }
+
+    @Test func aFingersMoveIsTheSameMoveOnTheTurnedScreen() {
+        let w = Self.width, h = Self.height
+        for turn in [InnerTurn.none, .left, .right] {
+            let a = turn.contentPoint(x: 100, y: 300, width: w, height: h)
+            let b = turn.contentPoint(x: 160, y: 220, width: w, height: h)
+            let move = turn.contentVector(dx: 60, dy: -80)
+            #expect(move.dx == b.x - a.x && move.dy == b.y - a.y, "\(turn)")
+        }
+        // A swipe along the strip (the screen's width): down the window when turned right.
+        #expect(InnerTurn.right.contentVector(dx: 0, dy: 100) == (100, 0))
+        #expect(InnerTurn.left.contentVector(dx: 0, dy: -100) == (100, 0))
+    }
+
+    @Test func theFoldStaysInTheScreensMiddleAndTheSidesTurnWithIt() {
+        let w = Self.width, h = Self.height
+        // The Duo's fold crosses the tall window at half its height; on the turned screen it is
+        // again the line at half its width, as held wide.
+        for turn in [InnerTurn.left, .right] {
+            for x in [0.0, 200, w] {
+                #expect(turn.contentPoint(x: x, y: h / 2, width: w, height: h).x == h / 2, "\(turn)")
+            }
+        }
+        #expect(InnerTurn.right.contentInsets(top: 1, left: 2, bottom: 3, right: 4) == (4, 1, 2, 3))
+        #expect(InnerTurn.left.contentInsets(top: 1, left: 2, bottom: 3, right: 4) == (2, 3, 4, 1))
+        #expect(InnerTurn.none.contentInsets(top: 1, left: 2, bottom: 3, right: 4) == (1, 2, 3, 4))
+    }
+
+    @Test func theLogLineNamesTheTurnAndTheWindow() {
+        #expect(InnerTurn.left.line(width: 669, height: 951) == "inner turned: left, window 669 x 951")
+        #expect(InnerTurn.none.line(width: 951, height: 669.4) == "inner turned: none, window 951 x 669")
+    }
+
+    /// The shape the app sends for a window on a display, with the state's own turning rule.
+    static func sent(_ s: AppState, width: Double, height: Double, side: Double) -> PhoneScreen {
+        let turns = PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: side)
+        return PhoneScreen.sent(PhoneScreen.shape(width: width, height: height), displayShortSide: side, turns: turns)
+    }
+
+    @Test func turningTheOpenDuoUprightKeepsAnOpenAlbumOpen() {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .flowTap(index: 5), now: 100)
+        send(&s, .flowTap(index: 5), now: 110)
+        #expect(s.inner.open)
+        send(&s, .screenShape(Self.sent(s, width: 669, height: 951, side: 669)), now: 111)
+        #expect(s.phoneScreen == .wide && s.inner.open && s.innerLook == .albums)
+    }
+
+    @Test func aFoldAndUnfoldWhileTurnedFollowThePlan() {
+        // F4: an album open at the fold is in the middle again, closed, after an unfold that
+        // comes as a tall inner window.
+        var s = InnerAlbumsTests.wide()
+        send(&s, .flowTap(index: 5), now: 100)
+        send(&s, .flowTap(index: 5), now: 110)
+        send(&s, .screenShape(Self.sent(s, width: 669, height: 951, side: 669)), now: 111)  // turned
+        send(&s, .screenShape(Self.sent(s, width: 466, height: 678, side: 466)), now: 112)  // folded
+        #expect(s.phoneScreen == .short && !s.inner.open && s.inner.keepMiddle)
+        send(&s, .screenShape(Self.sent(s, width: 669, height: 951, side: 669)), now: 113)  // unfolded, tall
+        #expect(s.phoneScreen == .wide && !s.inner.open && !s.inner.keepMiddle && s.inner.middle == s.coverFlowAlbums[5].id)
+    }
+
+    @Test func aFoldMidSwipeWhileTurnedStopsTheStripAndTheUnfoldStartsAsF1() {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .screenShape(Self.sent(s, width: 669, height: 951, side: 669)), now: 99)  // turned
+        send(&s, .flowDrag(travel: -3.4), now: 100)
+        send(&s, .screenShape(Self.sent(s, width: 466, height: 678, side: 466)), now: 100)  // F5
+        #expect(s.inner.drag == nil && s.inner.glide == nil && s.inner.middle == s.coverFlowAlbums[3].id)
+        send(&s, .screenShape(Self.sent(s, width: 669, height: 951, side: 669)), now: 101)
+        #expect(s.innerShows && s.inner.middle == nil && s.innerIndex == 0)  // F1: nothing played
+    }
+
+    @Test func anIPhoneTurnedUprightStillLeavesTheAlbumScreen() {
+        // F7 on a phone: as before, a tall window there is today's screen.
+        var s = InnerAlbumsTests.wide()
+        #expect(Self.sent(s, width: 440, height: 956, side: 440) == .tall)
+        send(&s, .screenShape(Self.sent(s, width: 440, height: 956, side: 440)), now: 100)
+        #expect(!s.innerShows && s.top.screen == .main)
+    }
+
+    @Test func theInnerDisplaysOwnLooksStayInATallWindowToo() {
+        // #1265: before setup is done the inner display holds its welcome look wide only.
+        var s = InnerAlbumsTests.apple()
+        s.setupDone = false
+        send(&s, .screenShape(Self.sent(s, width: 669, height: 951, side: 669)))
+        #expect(s.innerLook == .welcome)
+    }
+}
