@@ -39,17 +39,12 @@ extension ReducerRun {
             }
             if top.screen == .about {
                 // Change 210: a turn wakes a sleeping capybara with a wave, and does not scroll.
-                // #1312 (Jason, card 18:06 JST 12-24, "Yes, always move"): on the iPhone, where
-                // Cappy sits at the end of About, the step also selects or scrolls at once.
                 let pose = s.aboutPose(at: now)
-                let wakes = pose.pose == .sleep
-                if wakes { s.aboutWaveAt = now }
-                if wakes && s.platform != .phone { return }
+                if pose.pose == .sleep { s.aboutWaveAt = now; return }
                 // Card BF, change 207: one step a turn, however fast. A step that moves shows
                 // the scroll bar for 1.5 s.
                 let off = clamp(top.off + d.signum(), 0, s.aboutLastStep)
                 if off != top.off { top.off = off; s.scrollUntil = now + scrollBarTime }
-                if wakes { return }  // the wave runs; the idle clock starts after it, as on the Mac
                 if pose.pose != .wave { s.aboutIdleAt = now; s.aboutIdleHold = pose }  // any turn restarts the idle clock
                 return
             }
