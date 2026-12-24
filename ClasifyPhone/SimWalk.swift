@@ -309,6 +309,8 @@ actor SimWalkCovers {
         step("now playing over the panel", await until(4) { self.s.top.screen == .now && self.s.nowOverPanel })
         await shot("now-over-panel")
         await still(3.5)
+        // #1293 (CTO 12-24, film for Designer 2): only when the workflow asks (label "simwalk-film").
+        if CommandLine.arguments.contains("-SimWalkFilm") { await film() }
 
         // MENU: fly back to the panel, flip to Cover Flow. Play there: Now Playing over the covers.
         send(.menu)
@@ -423,6 +425,39 @@ actor SimWalkCovers {
         step("side back to main", await backToMain())
         send(.play)  // the walk below starts its own songs
         await wait(0.5)
+    }
+
+    /// #1293 (CTO 12-24): a film of the standard turn, for Designer 2's mock. Now Playing with a
+    /// song, upright; the workflow starts `simctl io recordVideo`; the phone turns on its side,
+    /// holds 2 s, turns back; the workflow stops the film. Each line gives its time from the
+    /// moment the workflow said the film runs, so the turns can be found in the film.
+    private func film() async {
+        guard await filmSignal("start") else { return }
+        let start = Date()
+        func at() -> String { String(format: "%.2f s", Date().timeIntervalSince(start)) }
+        await wait(1)
+        PlayLog.shared.add("simwalk film: turn sideways asked at \(at())")
+        let side = await turn(.landscapeRight) { self.s.phoneScreen == .wide }
+        PlayLog.shared.add("simwalk film: sideways \(side ? "seen" : "not seen") at \(at())")
+        await wait(2)
+        PlayLog.shared.add("simwalk film: turn upright asked at \(at())")
+        let up = await turn(.portrait) { self.s.phoneScreen != .wide }
+        PlayLog.shared.add("simwalk film: upright \(up ? "seen" : "not seen") at \(at())")
+        await wait(1.5)
+        PlayLog.shared.add("simwalk film: end at \(at())")
+        _ = await filmSignal("stop")
+        step("film turn and back", side && up && s.top.screen == .now)
+    }
+
+    /// Asks the workflow to start or stop the film (phone.yml watches for "simwalk film: <word>")
+    /// and waits until it says done: the file "simwalk-film-<word>" in the tmp folder. At most 30 s.
+    private func filmSignal(_ word: String) async -> Bool {
+        let done = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("simwalk-film-\(word)")
+        try? FileManager.default.removeItem(at: done)
+        PlayLog.shared.add("simwalk film: \(word)")
+        let ok = await until(30) { FileManager.default.fileExists(atPath: done.path) }
+        PlayLog.shared.add("simwalk film \(word): " + (ok ? "done" : "no answer in 30 s"))
+        return ok
     }
 
     /// #1228 sound checks: runs `act` (a finger's actions), then logs and checks its click sounds
