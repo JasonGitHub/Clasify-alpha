@@ -122,6 +122,9 @@ final class PhoneModel {
         let handPlayer = SimWalk.hand ? SimHandPlayer() : nil
         let storePlayer: any Player = if let walkPlayer { walkPlayer } else if let handPlayer { handPlayer } else { player }
         let storeLibrary: any Library = if SimWalk.on { SimWalkLibrary() } else if SimWalk.hand { SimHandLibrary() } else { library }
+        // #1292: hand mode's downloaded songs are its own fixed set, never the Simulator's real
+        // (empty) library. The walk keeps the real read, as before.
+        if SimWalk.hand { DownloadedRead.shared.stand = { SimHandLibrary.downloaded } }
         #else
         let (storePlayer, storeLibrary): (any Player, any Library) = (player, library)
         #endif

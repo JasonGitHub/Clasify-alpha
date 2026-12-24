@@ -66,8 +66,10 @@ extension ReducerRun {
         }
     }
     /// Cover Flow opens on the playing album, else on the album it showed last, else on the
-    /// middle album (card AE).
-    mutating func placeCoverFlow() {
+    /// middle album (card AE). `frame`: the Cover Flow frame's place in the stack, the top by
+    /// default (CLA-398: a held open can end under Now Playing).
+    mutating func placeCoverFlow(at frame: Int? = nil) {
+        let i = frame ?? s.stack.count - 1
         let albums = s.coverFlowAlbums
         let playing = s.current.flatMap { s.track($0)?.album?.id }
         func index(_ id: String?) -> Int? {
@@ -76,9 +78,9 @@ extension ReducerRun {
         }
         // CLA-220: a playing playlist that Cover Flow shows comes first, as a playing album does.
         let list = s.current.map(\.playlist).flatMap { Album.isID($0) ? nil : $0 }
-        top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
-        top.off = 0
-        if albums.indices.contains(top.sel) { s.coverFlowAlbum = albums[top.sel].id }
+        s.stack[i].sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
+        s.stack[i].off = 0
+        if albums.indices.contains(s.stack[i].sel) { s.coverFlowAlbum = albums[s.stack[i].sel].id }
     }
     /// Moves Cover Flow by `d` albums, or by `d` letters while the big letter shows. A wheel
     /// step counts toward a fast spin; the ⏮ ⏭ buttons always move one album.
@@ -129,6 +131,7 @@ extension ReducerRun {
             // CLA-331: the last run's song is not loaded: ⏮ goes back to its start, ⏭ does nothing,
             // and neither starts it. Play does.
             if s.resumePick != nil { if !forward { s.t = 0 }; return }
+            if s.oldSongUnloaded { return }  // CLA-323: no queue to skip in; Play retries the failed pick
             // Paid flow: the stopped song plays again after the unlock (⏮ too, as a Repeat One loop).
             if s.payGated { return payWall(resume: s.current) }
             if forward {
@@ -349,6 +352,7 @@ extension ReducerRun {
             // Same playlist. A track that is not in our copy of it still shows as current, by ID.
             guard s.current != nil, gen == s.playGen else { return }
             s.isPlaying = playing; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil  // the load plays
+            s.failStopped = false  // CLA-323: a queue plays again
             if let ref = s.current, ref.track != id, s.payGated { return payWall(resume: TrackRef(playlist: ref.playlist, track: id)) }  // paid flow: another song came
             if s.current?.track != id {
                 // CLA-170: an unknown song keeps the last known words (fast Next: still the first one's).
@@ -439,7 +443,7 @@ extension ReducerRun {
             s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.startAskedAt = nil  // the load, if any, has ended
             if top.screen != .spotifyApp { toast(msg) }  // card BB says it there
 
-        case .loadFailed(let msg, let gen):
+        case .loadFailed(let msg, let gen, let stopped):
             guard s.current != nil, gen == s.playGen else { return }
             // CLA-331 (CTO on #895): the last run's song stays on screen, paused at its place, and
             // Play loads it again, on any service.
@@ -451,10 +455,14 @@ extension ReducerRun {
                 return
             }
             s.failedPick = s.service == .appleMusic && s.beforeLoad != nil ? s.current : nil
+            // CLA-323 (Codex on #1307): a retry that fails before its queue loads nothing either, so
+            // the old song stays unloaded until a load plays (`.trackChanged`) or a stop.
+            s.failStopped = stopped || s.failStopped
             // Show what really plays: the track from before the load, or nothing. If Spotify
-            // does not play it as shown, the engine's next report corrects it.
+            // does not play it as shown, the engine's next report corrects it. CLA-323: a load
+            // that had replaced the old queue stopped it, so the old song shows paused.
             if let before = s.beforeLoad {
-                s.current = before.current; s.t = before.t; s.isPlaying = before.isPlaying
+                s.current = before.current; s.t = before.t; s.isPlaying = before.isPlaying && !stopped
                 // CLA-331 (Codex on #895): the restored song comes back as it was, not loaded.
                 if before.current == s.resumeBox.value.parked { s.resumeBox.value.pick = before.current; s.failedPick = nil }
             } else {

@@ -188,7 +188,10 @@ public enum Action: Equatable, Sendable {
     case playbackFailed(String, generation: Int)
     /// The load with this `generation`, which `.select` started, did not start to play.
     /// Clasify shows again what it showed before the load, or nothing. The message is a toast.
-    case loadFailed(String, generation: Int)
+    /// CLA-323: `stopped` is true when the failed load had already replaced the old queue, so
+    /// the old song no longer plays (`LoadFailure.oldSongStopped`); it then shows paused.
+    /// Only Apple Music sends true.
+    case loadFailed(String, generation: Int, stopped: Bool = false)
     /// The active service's library names its lists with these words (after `.setService`).
     case libraryWords(LibraryWords)
     /// CLA-259: the login or restore with this token found whether the account can play catalog
@@ -701,9 +704,12 @@ extension ReducerRun {
     /// the wait (Codex on #753): only the playlist list, which is extra, did not come.
     /// CLA-335: the open waits for the playlist list and the All list; the first answer does not
     /// end it while the other read still runs. `atLimit`: the wait's time is up.
+    /// CLA-398: the held frame is the Cover Flow frame wherever it is in the stack: another
+    /// screen (Now Playing) can open over it while it holds, and MENU comes back to it.
     mutating func endCoverFlowHold(atLimit: Bool = false) {
         guard s.coverFlowHoldAt != nil else { return }
-        if !atLimit, top.screen == .coverFlow {
+        let held = s.stack.lastIndex { $0.screen == .coverFlow }
+        if !atLimit, held != nil {
             let all = Playlist.allSongsID
             let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
                 && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
@@ -711,9 +717,9 @@ extension ReducerRun {
             if forList || forAll { return }
         }
         s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
-        guard top.screen == .coverFlow, top.loading, s.isLoaded(.coverFlow) else { return }
-        top.loading = false; top.error = false; top.failStatus = nil
-        placeCoverFlow()
+        guard let i = held, s.stack[i].loading, s.isLoaded(.coverFlow) else { return }
+        s.stack[i].loading = false; s.stack[i].error = false; s.stack[i].failStatus = nil
+        placeCoverFlow(at: i)
     }
     mutating func toggleShuffle() { s.shuffle.toggle(); fx.append(.setShuffle(s.shuffle)) }
     mutating func setRepeat(_ mode: RepeatMode) {
@@ -892,6 +898,7 @@ extension ReducerRun {
             s.lastInputAt = now  // MENU back gives a new full wait
         }
         // CLA-226: 20 s with no touch, the screen goes dark; it lights when it may no longer stay dark.
+        if case .tick = action { innerSongsLong(); innerEarlyRead() }  // #1259
         if case .tick = action {
             if s.darkDue(at: now) { s.backlightDark = true } else if s.litDue(at: now) { s.backlightDark = false }
         }

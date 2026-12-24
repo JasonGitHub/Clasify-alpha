@@ -11,7 +11,7 @@ extension Store {
         switch action {
         case .trackChanged(let id, let playing, let gen): log.add("engine track \(id) playing \(playing) gen \(gen)")
         case .trackEnded(let gen): log.add("engine ended gen \(gen)")
-        case .loadFailed(let message, let gen): log.add("load failed gen \(gen): \(message)")
+        case .loadFailed(let message, let gen, let stopped): log.add("load failed gen \(gen)\(stopped ? ", old song stopped" : ""): \(message)")
         case .playbackFailed(let message, let gen): log.add("play failed gen \(gen): \(message)")
         case .readFailed(let token, let status): log.add("read failed token \(token) status \(status.map(String.init) ?? "-")")
         case .tick where state.top.screen == .now && before.top.screen != .now && state.stack.count == before.stack.count + 1:
@@ -29,6 +29,10 @@ extension Store {
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
+        }
+        // #1259 way B: an album that rested in the middle reads its songs early (no IDs).
+        if before.inner.early == nil, state.inner.early != nil {
+            log.add("album screen: songs read early, \(Int(((now - state.inner.movedAt) * 1000).rounded())) ms after the last strip move")
         }
         if state.savedListsDropped > before.savedListsDropped { log.add("saved lists: dropped, another account") }
         if case .launch = action { launchedAt = now; firstListLogged = false }
@@ -53,6 +57,7 @@ extension Store {
             }
         }
         logReads(action, from: before, effects: effects, to: log)
+        if let line = rereadLog.step(action, from: before, effects: effects, now: now) { log.add(line) }  // CLA-381
         if let line = Self.logHalfCovers(action, from: before, to: state, effects: effects, clock: halfCovers) { log.add(line) }  // CLA-399
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }

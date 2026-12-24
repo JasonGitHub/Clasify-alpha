@@ -39,6 +39,45 @@ import Testing
         #expect(f.way == -1 && f.sel == 49)
     }
 
+    /// #1114 way A: a line load that fetches frees its disk read place; at most 6 disk reads and
+    /// at most 16 line loads in all, so at most 16 fetches. The close lines get a fourth line with
+    /// the most at once (counts only). With `fetchLimit` 6 the line is as before #1114.
+    @Test func fetchesLeaveTheSixDiskReadsUpToSixteenLoads() {
+        var f = open()
+        f.fetchLimit = CoverFlowLoads(phone: true).fetchLimit
+        f.setLine((0..<30).map { "c\($0)" }, idle: { _ in true })
+        for i in 0..<6 { f.lineStarted("c\(i)") }
+        #expect(f.lineFull)  // 6 disk reads
+        #expect(f.lineFetches("c0") && !f.lineFull)  // c0 was not on disk: it fetches now
+        #expect(!f.lineFetches("c0") && !f.lineFetches("x"))  // once, and only the line's loads
+        var started = 6
+        while !f.lineFull {
+            f.lineStarted("c\(started)")
+            if started % 2 == 0 { _ = f.lineFetches("c\(started)") }
+            started += 1
+            for i in 1..<started where !f.lineFull { _ = f.lineFetches("c\(i)") }
+        }
+        #expect(started == CoverFlowLoads.fetchesInFlight && f.mostFetches <= 16 && f.mostReads <= 6)
+        #expect(f.loadEnded("c0") && !f.lineFull)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 3)
+        #expect(lines.count == 4)
+        #expect(lines[3].hasPrefix("cover flow line: most ") && lines[3].hasSuffix("disk reads at once (limit 6)"))
+        #expect(lines[3].contains("fetches at once (limit 16)"))
+
+        var old = open()  // the Mac's default
+        old.setLine((0..<10).map { "c\($0)" }, idle: { _ in true })
+        for i in 0..<6 { old.lineStarted("c\(i)"); _ = old.lineFetches("c\(i)") }
+        #expect(old.lineFull)  // before #1114: 6 loads, fetching or not
+    }
+
+    /// #1114: Jason's yes was for the iPhone only. The phone's line runs up to 16 loads, the
+    /// Mac's (and the default) stays at 6.
+    @Test func theLimitOfSixteenIsThePhonesOnly() {
+        #expect(CoverFlowLoads(phone: true).fetchLimit == 16)
+        #expect(CoverFlowLoads(phone: false).fetchLimit == 6 && CoverFlowLoads().fetchLimit == 6)
+        #expect(CoverFlowLoads.inFlight == 6 && CoverFlowLoads.fetchesInFlight == 16)
+    }
+
     @Test func aDrawnCoverWaitsInTheLineOrLoadsNow() {
         var f = open()
         f.setLine(["d0", "d1"], idle: { _ in true })

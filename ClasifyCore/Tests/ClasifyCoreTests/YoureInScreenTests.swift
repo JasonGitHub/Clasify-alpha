@@ -26,13 +26,15 @@ import Testing
         #expect(s.signedIn && s.top.screen == .yourMusic && s.top.loading && s.beatUntil == 0)
     }
 
-    @Test func aLaterPhoneLoginGoesStraightToTheMainMenu() {
+    /// #1289: a set-up phone whose restore fails (never asked for access) plays the first run
+    /// again: Hello, then straight to "Getting your music", with no "You're in" beat.
+    @Test func aLaterPhoneLoginGoesStraightToGettingYourMusic() {
         var s = phone(setupDone: true)
         send(&s, .launch, .restored(token: 1, ok: false), now: 100)
-        #expect(s.top.screen == s.promptScreen || s.top.screen == .login)
+        #expect(s.top.screen == .hello && !s.setupDone)
         send(&s, .select, now: 100)
         send(&s, .authDone(token: s.top.token, ok: true), now: 101)
-        #expect(s.signedIn && s.stack.map(\.screen) == [.main] && s.beatUntil == 0)
+        #expect(s.signedIn && s.top.screen == .yourMusic && s.top.loading && s.beatUntil == 0)
     }
 
     @Test func theMacKeepsTheBeat() {

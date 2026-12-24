@@ -31,6 +31,12 @@ public struct InnerAlbums: Equatable, Sendable {
     public internal(set) var songs: InnerSongRead?
     /// #1256: a finger on the bar's progress line.
     public internal(set) var line: InnerLineDrag?
+    /// #1259 way B: the songs read of the album that rested in the middle, before it opened.
+    public internal(set) var early: InnerSongRead?
+    /// #1259 way B: the entries read early this session (once each, also after a failure).
+    public internal(set) var earlyTried: Set<String> = []
+    /// #1259 way B: the strip's last finger action or middle change: its rest counts from here.
+    public internal(set) var movedAt = 0.0
 
     public init() {}
 }
@@ -62,6 +68,9 @@ public struct InnerSongRead: Equatable, Sendable {
     public var plays = false
     /// When the read started: with no network, Can't Reach after `AppState.loadLimit`.
     public var since = 0.0
+    /// #1259: the read ran `AppState.loadLimit` with the network: the page shows the songs known
+    /// so far (its late answer still fills it).
+    public var long = false
 }
 
 /// What the open entry's song page shows.
@@ -106,6 +115,9 @@ public enum InnerStripPhysics {
     public static let lead = 0.3
     /// The glide: a critically damped spring, w 12 per second.
     public static let glideResponse = 2 * Double.pi / 12
+    /// #1259 way B: the rest before an album in the middle reads its songs, and the glide's time
+    /// to come to rest (w 12: under 2 % of one cover left after 0.5 s).
+    public static let restRead = 0.3, glideSettle = 0.5
     /// The album's opening and closing: w 10.5 per second.
     public static let openResponse = 2 * Double.pi / 10.5
     /// Points of finger travel for one cover, and for the whole fold of the song page.
@@ -186,6 +198,7 @@ extension AppState {
         // #1265: the Duo's inner display never draws the front screen before setup is done, nor
         // its Access Is Off screen (the album screen's own looks; the mask holds them wide).
         if platform == .phone && !setupDone { return .welcome }
+        if innerNeverAsked { return .welcome }  // #1287: as at first run, the outer asks
         if innerAccessOff { return .accessOff }
         if innerChecking { return .loading }  // #1278: the album screen's loading look, no read yet
         guard sidewaysAllowed else { return .today }
@@ -214,7 +227,17 @@ extension AppState {
     /// #1265: the inner display shows a look of its own though the album screen may not show
     /// (welcome before setup is done, Access Is Off after it), so the app turns only wide there
     /// too (`PhoneScreen.turning(holdsWide:)`). Phones stay upright in these states.
-    public var innerHoldsWide: Bool { platform == .phone && (!setupDone || innerAccessOff || innerChecking) }
+    public var innerHoldsWide: Bool {
+        platform == .phone && (!setupDone || innerAccessOff || innerChecking || innerNeverAsked)
+    }
+
+    /// #1287 (Jason's OK 15:24 JST 12-24): set up, but this iPhone was never asked for Apple Music
+    /// access (a new phone). The launch's restore never asks and fails, so the login screen is at
+    /// the bottom (`.restored` ok false); on the phone a refused access goes to Access Is Off
+    /// instead. The open Duo shows the welcome look; the login on the outer display asks.
+    var innerNeverAsked: Bool {
+        platform == .phone && setupDone && !restoring && !signedIn && stack.first?.screen == .login
+    }
 
     /// #1278: set up, the stored login is checked behind the main menu (at launch, CLA-120, and
     /// after `.accountChanged`): not signed in until `.restored`, which can wait on the network.
@@ -253,9 +276,35 @@ extension AppState {
     /// The middle entry's song page: its songs, or the wait for them, or a failed read.
     public var innerPage: InnerPageLook {
         guard let id = innerAlbum?.id, let read = inner.songs, read.list == id else { return .songs }
-        // Codex on the Core set: songs read since (the outer's panel, after a fold) beat an old failure.
-        if read.failed { return isLoaded(.albumPanel(album: id)) ? .songs : .cantReach }
-        return tracks(in: id).isEmpty ? .loading : .songs
+        // #1259 (Jason's BUILD OK 15:57 JST 12-24): while the whole list is read, the wait shows,
+        // also when some of its songs are in the library, so the rows do not grow under the eye.
+        // Offline, after a failed read, or after 10 s, the songs known so far show; Can't Reach
+        // only when none is known. Codex on the Core set: songs read since (the outer's panel,
+        // after a fold) beat an old failure.
+        // Codex on 7952133: the whole list came another way (the outer's panel) while this read runs.
+        if isLoaded(.albumPanel(album: id)) { return .songs }
+        let known = !tracks(in: id).isEmpty
+        if read.failed { return known ? .songs : .cantReach }
+        return known && (read.long || offline || isOffline) ? .songs : .loading
+    }
+
+    /// #1259 way B (the CTO's call): the album in the middle has rested `InnerStripPhysics.restRead`
+    /// (no finger, its glide over) and its songs were never read, nor tried early: the next tick
+    /// reads them (`ReducerRun.innerEarlyRead`). One read at a time (also the open's own, unless it failed), online
+    /// only, never on an open album.
+    func innerEarlyReadDue(at now: Double) -> Bool {
+        guard innerShows, innerLook == .albums, signedIn, !inner.open, inner.drag == nil,
+            inner.early == nil, inner.songs?.failed ?? true, !offline, !isOffline, offlineBox.value.path != false,
+            let id = innerAlbum?.id, !inner.earlyTried.contains(id), !isLoaded(.albumPanel(album: id)) else { return false }
+        let rest = inner.movedAt + (inner.glide == nil ? 0 : InnerStripPhysics.glideSettle)
+        return now - rest >= InnerStripPhysics.restRead
+    }
+
+    /// #1259: the open album's songs read has run `loadLimit` with the network, and some of its
+    /// songs are known: the next tick shows them (`ReducerRun.innerSongsLong`).
+    func innerSongsLongDue(at now: Double) -> Bool {
+        guard let read = inner.songs, !read.failed, !read.long, now - read.since >= Self.loadLimit else { return false }
+        return !tracks(in: read.list).isEmpty
     }
 
     /// The open album's fold at time `t`: 0 closed, 1 open (the sleeve and the song page).

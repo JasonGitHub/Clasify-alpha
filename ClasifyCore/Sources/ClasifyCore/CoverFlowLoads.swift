@@ -6,6 +6,15 @@
 public struct CoverFlowLoads: Sendable {
     /// At most this many Cover Flow covers load at a time (CLA-308; plan 2: all of them, not only the ring).
     public static let inFlight = 6
+    /// #1114 way A (Jason "yes" 17:11 JST 12-24): a line load that must fetch its cover from the
+    /// network leaves the disk reads' `inFlight` and waits on the round trip, not on the phone.
+    /// At most this many line loads run at a time, fetches and disk reads together, so at most
+    /// this many fetch. On a fresh install the 16 covers a person sees then come in one round.
+    public static let fetchesInFlight = 16
+    /// The line's limit for fetches and reads together: `fetchesInFlight` on the phone (Jason's
+    /// yes was for the iPhone only), `inFlight` elsewhere: one limit of 6 for every load, as
+    /// before #1114.
+    public var fetchLimit = Self.inFlight
 
     /// Every Cover Flow load waits in this line, in `AppState.coverFlowLoadOrder` order (drawn
     /// small covers, large covers, the ring), and at most `inFlight` run at a time. Build 90 had
@@ -13,8 +22,13 @@ public struct CoverFlowLoads: Sendable {
     /// wait in it. Empty while Cover Flow is closed.
     public private(set) var line: [String] = []
     private var lineSet: Set<String> = []
-    /// The line's loads that run now: at most `inFlight`.
+    /// The line's loads that run now: at most `fetchLimit`, at most `inFlight` of them disk reads.
     private var lineLoading: Set<String> = []
+    /// #1114: the line's loads that fetch from the network now (the others read the disk).
+    private var lineFetching: Set<String> = []
+    /// #1114 (log only): the most line fetches and disk reads at once in this visit.
+    private(set) var mostFetches = 0
+    private(set) var mostReads = 0
     /// Covers drawn empty that wait in the line, for the visit log's "taken off the line".
     private var lineAsked: Set<String> = []
     /// After a memory warning, until Cover Flow closes: no ring.
@@ -60,7 +74,11 @@ public struct CoverFlowLoads: Sendable {
     /// The middle is at rest this long after its last move: the strip's 0.3 s glide, with a margin.
     public static let restAfter = 0.35
 
-    public init() {}
+    /// `phone`: the iPhone's loader (`ArtworkLoader` with a Cover Flow ring), with way A's
+    /// `fetchesInFlight` (#1114). The Mac keeps `inFlight`.
+    public init(phone: Bool = false) {
+        fetchLimit = phone ? Self.fetchesInFlight : Self.inFlight
+    }
 
     /// Cover Flow shows, so the visit log counts.
     public var inVisit: Bool { sel != nil }
@@ -68,8 +86,12 @@ public struct CoverFlowLoads: Sendable {
     /// The cover waits its turn in the line.
     public func inLine(_ coverID: String) -> Bool { lineSet.contains(coverID) }
 
-    /// The line runs `inFlight` loads: no more start.
-    public var lineFull: Bool { lineLoading.count >= Self.inFlight }
+    /// No line load can start: `inFlight` disk reads run, or `fetchLimit` loads in all. A load
+    /// starts as a disk read, so a free read place is needed; it becomes a fetch on a disk miss
+    /// (`lineFetches`), so the fetches never pass `fetchLimit`.
+    public var lineFull: Bool { lineReads >= Self.inFlight || lineLoading.count >= fetchLimit }
+
+    private var lineReads: Int { lineLoading.count - lineFetching.count }
 
     /// The line's load of the cover runs.
     public func lineLoads(_ coverID: String) -> Bool { lineLoading.contains(coverID) }
@@ -79,7 +101,7 @@ public struct CoverFlowLoads: Sendable {
     /// the large covers around the middle (`coverFlowCovers(large: true)`), the small covers a
     /// person sees at rest (`coverFlowVisibleCovers`), all read only when it shows, and the loads
     /// that run now. Returns the play log lines to write: three when Cover
-    /// Flow closed, else none.
+    /// Flow closed (four when the line fetched, #1114), else none.
     public mutating func look(
         sel new: Int?, drawn newDrawn: () -> Set<String>, around newAround: () -> Set<String>,
         visible newVisible: () -> [String: String], noCover newNoCover: () -> Set<String> = { [] },
@@ -87,10 +109,11 @@ public struct CoverFlowLoads: Sendable {
     ) -> [String] {
         guard let new else {
             if sel != nil { endStop(at: now) }
-            let lines = sel == nil ? []
+            var lines: [String] = sel == nil ? []
                 : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty"
                     + (softCount > 0 ? ", \(softCount) with a soft copy" : "")
                     + (noCoverCount > 0 ? ", no cover ID \(noCoverCount)" : ""), visit.line(), visit.restLine()]
+            if sel != nil, mostFetches > 0 { lines.append(lineLog) }
             visit = CoverFlowVisitLog()
             seen = []
             missAt = [:]
@@ -108,6 +131,8 @@ public struct CoverFlowLoads: Sendable {
             noCover = []
             noCoverCount = 0
             ringPaused = false
+            mostFetches = 0
+            mostReads = 0
             movedAt = 0
             stopBlank = false
             passedSince = []
@@ -229,10 +254,29 @@ public struct CoverFlowLoads: Sendable {
     public mutating func lineStarted(_ coverID: String) {
         lineLoading.insert(coverID)
         lineAsked.remove(coverID)
+        if inVisit { mostReads = max(mostReads, lineReads) }
+    }
+
+    /// #1114: the cover was not on disk, so its load fetches it from the network now. True when
+    /// it is the line's load: its disk read place is free, so the loader starts the line.
+    public mutating func lineFetches(_ coverID: String) -> Bool {
+        guard lineLoading.contains(coverID), lineFetching.insert(coverID).inserted else { return false }
+        if inVisit { mostFetches = max(mostFetches, lineFetching.count) }
+        return true
     }
 
     /// A load ended. True when it was the line's, so the loader starts the next one.
-    public mutating func loadEnded(_ coverID: String) -> Bool { lineLoading.remove(coverID) != nil }
+    public mutating func loadEnded(_ coverID: String) -> Bool {
+        lineFetching.remove(coverID)
+        return lineLoading.remove(coverID) != nil
+    }
+
+    /// #1114 (log only), a fourth close line when the visit fetched: "cover flow line: most 16
+    /// fetches at once (limit 16), most 6 disk reads at once (limit 6)". Counts only, no IDs.
+    var lineLog: String {
+        "cover flow line: most \(mostFetches) fetches at once (limit \(fetchLimit)), "
+            + "most \(mostReads) disk reads at once (limit \(Self.inFlight))"
+    }
 
     /// A load started; `loading` loads run now (all covers, not only Cover Flow's).
     public mutating func started(loading: Int) {

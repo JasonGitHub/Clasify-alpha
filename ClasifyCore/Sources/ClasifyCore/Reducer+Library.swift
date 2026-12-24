@@ -43,6 +43,7 @@ extension ReducerRun {
     }
     mutating func seek(_ t: Double) {  // callbacks from before the seek go stale
         if s.resumePick != nil { return }  // CLA-331: not loaded; Play starts it at `s.t`
+        if s.oldSongUnloaded { return }  // CLA-323: not loaded either; Play retries the failed pick
         s.failedPick = nil  // a seek (or Prev's restart) acts on the song on screen
         s.playGen += 1
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
@@ -187,6 +188,7 @@ extension ReducerRun {
     mutating func stop() {
         if s.current != nil { fx.append(.stop) }
         s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil; s.startAskedAt = nil
+        s.failStopped = false  // CLA-323
         s.resumeBox.value.pick = nil  // CLA-331
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,
@@ -341,7 +343,13 @@ extension ReducerRun {
             let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
             // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
             let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
-            guard onCovers || underNow || late || inner || innerSongs || (top.loading && top.token == token) else { return }  // stale load
+            // #1259 way B: the early read of an album that rested in the middle, kept also when
+            // the strip moved on, so it is never read for nothing.
+            let innerEarly = s.inner.early?.token == token && !(top.loading && top.token == token)
+            // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
+            let onTop = top.loading && top.token == token
+            let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
+            guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 // Saved lists: the file came in while this read ran (Codex on #1080).
@@ -358,6 +366,11 @@ extension ReducerRun {
                 s.readAt[id] = now
                 noteSavedListRead(id, read)  // saved lists
             }
+            if innerEarly {
+                s.inner.early = nil
+                // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
+                if !innerSongs { return }
+            }
             if late { return firstRunLateRead(ok: tracks != nil) }
             if inner { return innerReadAnswered(ok: tracks != nil) }
             if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
@@ -370,6 +383,13 @@ extension ReducerRun {
                 }
                 s.panelSong = nil
                 if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
+                return
+            }
+            if let i = flowUnder {
+                if tracks != nil, s.coverFlowHoldAt != nil { return }  // the hold's end opens it
+                s.stack[i].loading = false
+                s.stack[i].error = s.offline || tracks == nil
+                if !s.stack[i].error { placeCoverFlow(at: i) }
                 return
             }
             // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.

@@ -61,6 +61,13 @@ import Testing
         return wide(s)
     }
 
+    /// #1287: set up, but this iPhone was never asked for access: the login at the bottom.
+    static func neverAsked() -> AppState {
+        var s = InnerAlbumScreenSnapshotTests.albums()
+        s.signedIn = false; s.stack = [Frame(screen: .login)]
+        return wide(s)
+    }
+
     static func accessOff() -> AppState {
         var s = InnerAlbumScreenSnapshotTests.albums()
         s.signedIn = false; s.stack = [Frame(screen: .accessOff)]
@@ -100,6 +107,7 @@ import Testing
     @Test func theFirstRunAndAccessOffLooksAreTheReducers() {
         #expect(Self.welcome().innerLook == .welcome && Self.welcome(.accessOff).innerLook == .welcome)
         #expect(Self.accessOff().innerLook == .accessOff)
+        #expect(Self.neverAsked().innerLook == .welcome && Self.neverAsked().innerBar == nil)  // #1287
         #expect(Self.welcome().innerBar == nil && Self.accessOff().innerBar == nil, "no bar")
         var off = Self.accessOff()
         #expect(reduce(&off, InnerStates.message(.accessOff)!.action!, Self.at(103)) == [.openPrivacy])
@@ -233,6 +241,7 @@ import Testing
         let m = InnerMeasures.duo
         let cases: [(AppState, String, Bool)] = [(Self.welcome(), "welcome", false),
                                                  (Self.welcome(.accessOff), "welcome-access-refused", false),
+                                                 (Self.neverAsked(), "welcome-never-asked", false),
                                                  (Self.accessOff(), "access-off", true)]
         for (state, what, button) in cases {
             let shot = try render(state, what)

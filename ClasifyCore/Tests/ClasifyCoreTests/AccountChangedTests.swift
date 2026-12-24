@@ -31,11 +31,13 @@ import Testing
         #expect(s.signedIn && !s.restoring && s.top.screen == .main)
     }
 
-    @Test func aFailedRestoreShowsTheLoginScreen() {
+    /// #1289: on the phone a failed restore is an account never asked for access: the first-run
+    /// Hello plays again (the Mac keeps the login screen, `NeverAskedHelloTests`).
+    @Test func aFailedRestoreShowsTheFirstRunHello() {
         var s = playingAppleMusic(on: .phone)
         send(&s, .accountChanged)
         send(&s, .restored(token: s.authAttempt, ok: false))
-        #expect(!s.signedIn && s.top.screen == .login)
+        #expect(!s.signedIn && s.stack.map(\.screen) == [.hello] && !s.setupDone)
     }
 
     @Test func theMacDoesNothing() {

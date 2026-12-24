@@ -223,10 +223,12 @@ import Testing
         #expect(s.inner.open)
         var reset = s
         send(&reset, .reset)
-        #expect(reset.inner == InnerAlbums() && reset.phoneScreen == .wide && reset.innerLook == .today)
+        // #1287: both leave a set-up phone signed out on the login screen, which shows the welcome
+        // (on the phone that is the never-asked state: the phone app sends neither action).
+        #expect(reset.inner == InnerAlbums() && reset.phoneScreen == .wide && reset.innerLook == .welcome)
         var out = s
         send(&out, .expire)  // the session ends: signed out, the login screen
-        #expect(out.inner == InnerAlbums() && out.innerLook == .today)
+        #expect(out.inner == InnerAlbums() && out.innerLook == .welcome)
     }
 
     @Test func theInnerStripFollowsTheCoverFlowSettingAsTheFrontDoes() {

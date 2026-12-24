@@ -35,12 +35,13 @@ import Testing
     func render(_ s: AppState, place: Double, size: CGSize = duo, backdrops: [String: CGImage] = [:],
                 art: Artwork = InnerAlbumScreenSnapshotTests.art, fade: InnerFadeMode = .asOne, fold: Double = 0,
                 openFade: InnerOpenFade = .asOne, time: Double? = nil, reduceMotion: Bool? = nil,
-                _ what: String) throws -> NSBitmapImageRep {
+                loadAge: Double? = nil, _ what: String) throws -> NSBitmapImageRep {
         let view = InnerAlbumFrame(state: s, place: place, size: size, given: backdrops, fadeMode: fade, fold: fold,
                                    openFade: openFade, scrolls: false)
             .environment(\.artwork, art)
             .environment(\.animationTime, time)  // #1252: the roll's clock (nil: at its start)
             .environment(\.reduceMotionOverride, reduceMotion)
+            .environment(\.loadEndAge, loadAge)  // #1259: one known frame of the rows' arrival
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(Self.scale)
         let image = try #require(renderer.cgImage, "\(what): no picture")

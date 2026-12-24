@@ -162,7 +162,16 @@ extension ReducerRun {
             // login screen shows, as before.
             let onMain = !s.signedIn && s.setupDone && s.stack.first?.screen == .main
             guard ok else {
-                if onMain { s.stack = [Frame(screen: .login)] }
+                if onMain && s.platform == .phone && s.service == .appleMusic {
+                    // #1289 (Jason's OK 16:27 JST 12-24): on the phone this is an iPhone never
+                    // asked for access (refused access is `.accessDenied`). The built first run
+                    // plays again: Hello, whose press asks, then "Music" to the main menu. Only
+                    // `setupDone` changes (saved, true again at the end of Music).
+                    s.setupDone = false
+                    s.stack = [Frame(screen: .hello)]; s.helloAt = now; firstRunOpens()
+                } else if onMain {
+                    s.stack = [Frame(screen: .login)]
+                }
                 s.savedListsBox.value.pending = nil  // saved lists: no account, nothing shows (the app removes the file)
                 return
             }

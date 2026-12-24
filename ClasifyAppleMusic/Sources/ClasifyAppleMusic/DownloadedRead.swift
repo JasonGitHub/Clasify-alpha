@@ -21,6 +21,11 @@ import os
     /// A read asked for while one ran (Codex on #980: the network went during the launch read).
     /// It runs once that read ends; a later ask takes its place.
     private var waiting: (why: DownloadedLines.Why, network: Bool?, session: Int)?
+    /// #1292: the Simulator's fake music mode (`-FakeMusic`) only: a fixed set that stands in
+    /// for the MusicKit read, so the real (empty) Simulator library never filters the fake
+    /// lists. Set by `PhoneModel` in a Debug Simulator build in hand mode; nil in every other
+    /// build and mode. Memory only, as the real read.
+    public var stand: (@MainActor () -> DownloadedSet)?
 
     /// Starts one read off the main actor. While one runs, the ask waits and runs after it. It
     /// gives up after `DownloadedLines.timeout`; a read that ends later is not used.
@@ -32,7 +37,8 @@ import os
         running = true
         let started = ContinuousClock.now
         Task {
-            let outcome = await Self.readWithLimit()
+            let outcome: Outcome
+            if let stand { outcome = .stood(stand()) } else { outcome = await Self.readWithLimit() }
             if let set = outcome.set { songs = set.songs }
             PlayLog.shared.add(DownloadedLines.counts(songs: outcome.songs, albums: outcome.albums, playlists: outcome.playlists,
                                                       ms: PlayLog.ms(since: started), result: outcome.result,
@@ -60,6 +66,10 @@ import os
         var set: DownloadedSet?
         var result: DownloadedLines.Result
         static func ended(_ result: DownloadedLines.Result) -> Outcome { Outcome(result: result) }
+        /// The stand-in set (`stand`), counted as a read that ended well.
+        static func stood(_ set: DownloadedSet) -> Outcome {
+            Outcome(songs: set.songs.count, playlists: set.playlists.count, artists: set.artists.count, set: set, result: .ok)
+        }
     }
 
     /// The read, or "timed out" when the limit comes first. MusicKit may not stop on a cancel, so
