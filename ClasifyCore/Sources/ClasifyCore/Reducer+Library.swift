@@ -43,6 +43,7 @@ extension ReducerRun {
     }
     mutating func seek(_ t: Double) {  // callbacks from before the seek go stale
         if s.resumePick != nil { return }  // CLA-331: not loaded; Play starts it at `s.t`
+        if s.oldSongUnloaded { return }  // CLA-323: not loaded either; Play retries the failed pick
         s.failedPick = nil  // a seek (or Prev's restart) acts on the song on screen
         s.playGen += 1
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
@@ -187,6 +188,7 @@ extension ReducerRun {
     mutating func stop() {
         if s.current != nil { fx.append(.stop) }
         s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil; s.startAskedAt = nil
+        s.failStopped = false  // CLA-323
         s.resumeBox.value.pick = nil  // CLA-331
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,

@@ -188,7 +188,10 @@ public enum Action: Equatable, Sendable {
     case playbackFailed(String, generation: Int)
     /// The load with this `generation`, which `.select` started, did not start to play.
     /// Clasify shows again what it showed before the load, or nothing. The message is a toast.
-    case loadFailed(String, generation: Int)
+    /// CLA-323: `stopped` is true when the failed load had already replaced the old queue, so
+    /// the old song no longer plays (`LoadFailure.oldSongStopped`); it then shows paused.
+    /// Only Apple Music sends true.
+    case loadFailed(String, generation: Int, stopped: Bool = false)
     /// The active service's library names its lists with these words (after `.setService`).
     case libraryWords(LibraryWords)
     /// CLA-259: the login or restore with this token found whether the account can play catalog
