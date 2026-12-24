@@ -20,6 +20,7 @@ struct PhoneDevice: View {
         PocketSkin(phoneState: store.state) { send($0) }
             .environment(\.artwork, artwork)
             .environment(\.wheelFeel, feel)
+            .modifier(InnerTurnFrame(turn: InnerTurnState.shared.turn, size: InnerTurnState.shared.size))  // #1267 way B
             .background(Color.black.ignoresSafeArea())
             .background {
                 // iPhone Duo outer display: the whole window's size, safe area included, gives its
@@ -54,7 +55,12 @@ struct PhoneDevice: View {
         // #1184: a fold moves the window to the other display: iOS asks again which ways it may turn.
         PhoneOrientation.update(instant: covered)
         // The outer display's wide window (on the way to the background) is sent as short.
-        let shape = PhoneScreen.sent(seen, displayShortSide: side)
+        // #1267 way B: a tall window on the inner display that turns wide only is sent as wide,
+        // and the album screen is drawn turned (`InnerTurnState`).
+        let turns = PhoneOrientation.turning(scene)
+        lastSize = size
+        InnerTurnState.shared.update(size: size, scene: scene, turns: turns, displayShortSide: side)
+        let shape = PhoneScreen.sent(seen, displayShortSide: side, turns: turns)
         // #1267 (CTO): each new window size, with its display, so a Simulator run shows the
         // moment at an unfold before iOS turns the window (log only, sizes only).
         PlayLog.shared.add("window: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt, "
@@ -68,6 +74,16 @@ struct PhoneDevice: View {
         PlayLog.shared.add("screen shape: \(shape) sent" + (seen == shape ? "" : ", \(seen) seen")
                            + " (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
         send(.screenShape(shape))
+    }
+
+    /// #1267 way B: the window's last size, so a new turning rule is checked again with no new size.
+    @MainActor static var lastSize: CGSize = .zero
+
+    /// #1267 way B: the turning rule changed (the album screen may show, or not): the same window
+    /// is sent again, as it may now be drawn turned, or no longer.
+    @MainActor static func reshape(store: Store, send: (Action) -> Void) {
+        guard lastSize != .zero else { return }
+        shape(lastSize, store: store, send: send)
     }
 
     /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first
