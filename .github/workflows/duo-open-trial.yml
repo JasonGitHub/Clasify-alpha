@@ -90,13 +90,15 @@ jobs:
           if [ -n "$hub" ]; then open "$hub" --args -CurrentDeviceUDID "$udid"; else open -a Simulator --args -CurrentDeviceUDID "$udid"; fi
           sleep 20
           xcrun simctl install "$udid" "$app"
+          # Run 1 showed the first-run Hello: start set up, as on Jason's phone (album screen path).
+          xcrun simctl spawn "$udid" defaults write com.cappyai.mypod setup.done -bool true
           xcrun simctl launch --terminate-running-process --stdout="$out/app-stdout.txt" --stderr="$out/app-stderr.txt" \
             "$udid" "$id" -FakeMusic | tee -a "$out/step4.txt"
           xcrun simctl io "$udid" enumerate > "$out/io-enumerate.txt" 2>&1 || true
           # Pictures after each step: the test writes a marker; also a picture every 15 s.
           marks="/tmp/duo-marks"; mkdir -p "$marks" "$out/shots"
           shoot() {
-            xcrun simctl io "$udid" screenshot "$out/shots/$1-default.png" > /dev/null 2>&1 || true
+            xcrun simctl io "$udid" screenshot --display=primary "$out/shots/$1-outer.png" > /dev/null 2>&1 || true
             xcrun simctl io "$udid" screenshot --display=primary-1 "$out/shots/$1-inner.png" > /dev/null 2>&1 || true
             xcrun devicectl device info displays --device "$udid" --json-output "$out/shots/$1-displays.json" > /dev/null 2>&1 || true
           }
@@ -122,8 +124,9 @@ jobs:
           grep -i "error\|fail\|unsupported" "$out/test.log" | head -20 | tee -a "$out/steps.txt"
           mkdir -p "$out/attachments"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/duo.xcresult" --output-path "$out/attachments" > "$out/attachments.log" 2>&1 || true
+          true  # the test's result is in the files; way 2 runs after it either way
       - name: "Step 5: way 2, Device Hub buttons and menus through osascript (no permission work-around)"
-        if: steps.duo.outputs.udid != ''
+        if: always() && steps.duo.outputs.udid != ''
         env:
           DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
           UDID: ${{ steps.duo.outputs.udid }}
@@ -131,7 +134,7 @@ jobs:
           set -uo pipefail
           out="$PWD/duo-trial"; mkdir -p "$out/way2"
           shoot() {
-            xcrun simctl io "$UDID" screenshot "$out/way2/$1-default.png" > /dev/null 2>&1 || true
+            xcrun simctl io "$UDID" screenshot --display=primary "$out/way2/$1-outer.png" > /dev/null 2>&1 || true
             xcrun simctl io "$UDID" screenshot --display=primary-1 "$out/way2/$1-inner.png" > /dev/null 2>&1 || true
             xcrun devicectl device info displays --device "$UDID" --json-output "$out/way2/$1-displays.json" > /dev/null 2>&1 || true
             screencapture -x "$out/way2/$1-mac-screen.png" 2>/dev/null || true

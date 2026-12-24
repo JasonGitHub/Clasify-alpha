@@ -43,12 +43,12 @@ final class DuoFoldTests: XCTestCase {
         print("duo step: \(name) at \(Int(Date().timeIntervalSince1970)): hinge \(angle) rad, "
               + "window \(Int(frame.width)) x \(Int(frame.height)) pt, orientation \(XCUIDevice.shared.orientation.rawValue), "
               + "screens \(XCUIScreen.screens.count), app state \(app.state.rawValue)")
-        for (i, screen) in XCUIScreen.screens.enumerated() {
-            let shot = XCTAttachment(screenshot: screen.screenshot())
-            shot.name = "\(name)-screen\(i)"
-            shot.lifetime = .keepAlways
-            add(shot)
-        }
+        // Run 1: a picture of the display that is off fails the test ("Cannot screenshot inactive
+        // display"), so only the lit one (`XCUIScreen.main`).
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "\(name)-lit"
+        shot.lifetime = .keepAlways
+        add(shot)
         // The workflow's picture loop waits for this file (the test runner sees the Mac's /tmp).
         if let dir = env["DUO_MARK_DIR"] {
             try? Data().write(to: URL(fileURLWithPath: dir).appendingPathComponent("step-\(name)"))
