@@ -26,9 +26,13 @@ struct PhoneApp: App {
                     PhoneOrientation.store = model.store
                     PhoneOrientation.update()
                     PhoneFoldCover.shared.watchScenes()  // #1293
+                    PhoneDevice.reshape(store: model.store) { model.send($0) }  // #1267 way B
                 }
                 // #1265: setup ends or access goes off: the inner display's own looks hold it wide.
-                .onChange(of: model.store.state.innerHoldsWide) { _, _ in PhoneOrientation.update() }
+                .onChange(of: model.store.state.innerHoldsWide) { _, _ in
+                    PhoneOrientation.update()
+                    PhoneDevice.reshape(store: model.store) { model.send($0) }  // #1267 way B
+                }
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
         .onChange(of: phase) { _, new in
