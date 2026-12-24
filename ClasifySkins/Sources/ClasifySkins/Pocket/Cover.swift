@@ -74,7 +74,7 @@ struct CoverArt: View {
     /// keeps one structure whether its small copy is under it or not, so the copy can go once
     /// the real cover has faded in, with no change on screen. False: as before.
     var softLayer = false
-    /// CLA-371: one pixel, for the copy's inset under a real cover.
+    /// CLA-371: a pixel, for the copy's inset under a real cover (2 pixels).
     @Environment(\.displayScale) var displayScale
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
@@ -109,12 +109,14 @@ struct CoverArt: View {
         if softLayer, under != nil || image != nil {
             ZStack {
                 if let under {
-                    // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
-                    // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
-                    // stronger for `softKept`). The copy is square, so it stays inside its inset
-                    // frame. With no real cover the inset is 0: the copy-only look as before.
+                    // CLA-371: under a real cover the copy is inset 2 pixels, so it never adds its
+                    // coverage to the cover's soft edge (that edge drew up to 55 levels stronger
+                    // for `softKept`). Set #1314: with 1 pixel, the middle cover's top and bottom
+                    // edges, soft over 2 rows, still changed (1,694 pixels, worst 61). The copy is
+                    // square, so it stays inside its inset frame. With no real cover the inset is
+                    // 0: the copy-only look as before.
                     Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
-                        .padding(image == nil ? 0 : 1 / displayScale)
+                        .padding(image == nil ? 0 : 2 / displayScale)
                         .animation(nil, value: image == nil)
                 }
                 if let image {
