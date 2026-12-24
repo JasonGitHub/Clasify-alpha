@@ -14,6 +14,27 @@ import Testing
         #expect(r.phone == .upright, "never asked: phone turning \(r.phone)")
     }
 
+    /// The person presses Log In on the outer display: Apple's question shows over the login
+    /// (`.auth` on top), and the welcome stays. The folded Duo shows today's screen.
+    @Test func theQuestionAndTheFoldKeepTheirLooks() {
+        #expect(Self.asking() == .welcome)
+        #expect(Self.folded() == .today)
+    }
+
+    /// The same check after `.accountChanged` to an account this iPhone never asked about.
+    @Test func neverAskedAfterAnAccountChangeShowsTheWelcome() {
+        let r = Self.neverAskedAfterAccountChange()
+        #expect(r.onLogin && r.look == .welcome && r.duo == .wideOnly && r.phone == .upright)
+    }
+
+    /// Refused access still shows Access Is Off; a phone that signs in is unchanged (albums).
+    @Test func deniedAndSignedInAreUnchanged() {
+        let denied = Self.denied()
+        #expect(denied.look == .accessOff && denied.duo == .wideOnly && denied.phone == .upright)
+        let signedIn = Self.signedIn()
+        #expect(signedIn.look == .loading && signedIn.duo == .wideOnly && signedIn.phone == .any)
+    }
+
     typealias Result = (onLogin: Bool, look: InnerLook, duo: PhoneTurns, phone: PhoneTurns)
 
     // Each state in its own frame (macOS test thread stack: SidewaysTests).
@@ -30,5 +51,53 @@ import Testing
                 s.innerLook,
                 PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 669),
                 PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 440))
+    }
+
+    @inline(never) static func values(_ s: AppState) -> Result {
+        (s.stack.first == Frame(screen: .login) && !s.signedIn && !s.restoring && s.setupDone,
+         s.innerLook,
+         PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 669),
+         PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 440))
+    }
+
+    @inline(never) static func launched() -> AppState {
+        var s = InnerAlbumsTests.wide()
+        s.signedIn = false; s.stack = [Frame(screen: .login)]
+        s.library = []; s.loadedTracks = []
+        send(&s, .launch)
+        return s
+    }
+
+    @inline(never) static func asking() -> InnerLook {
+        var s = launched()
+        send(&s, .restored(token: s.authAttempt, ok: false))
+        s.stack.append(Frame(screen: .auth, token: s.authAttempt))
+        return s.innerLook
+    }
+
+    @inline(never) static func folded() -> InnerLook {
+        var s = launched()
+        send(&s, .restored(token: s.authAttempt, ok: false))
+        send(&s, .screenShape(.short))
+        return s.innerLook
+    }
+
+    @inline(never) static func neverAskedAfterAccountChange() -> Result {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .accountChanged)
+        send(&s, .restored(token: s.authAttempt, ok: false))
+        return values(s)
+    }
+
+    @inline(never) static func denied() -> Result {
+        var s = launched()
+        send(&s, .accessDenied(token: s.authAttempt))
+        return values(s)
+    }
+
+    @inline(never) static func signedIn() -> Result {
+        var s = launched()
+        send(&s, .restored(token: s.authAttempt, ok: true))
+        return values(s)
     }
 }

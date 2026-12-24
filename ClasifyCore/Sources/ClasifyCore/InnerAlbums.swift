@@ -186,6 +186,7 @@ extension AppState {
         // #1265: the Duo's inner display never draws the front screen before setup is done, nor
         // its Access Is Off screen (the album screen's own looks; the mask holds them wide).
         if platform == .phone && !setupDone { return .welcome }
+        if innerNeverAsked { return .welcome }  // #1287: as at first run, the outer asks
         if innerAccessOff { return .accessOff }
         if innerChecking { return .loading }  // #1278: the album screen's loading look, no read yet
         guard sidewaysAllowed else { return .today }
@@ -214,7 +215,17 @@ extension AppState {
     /// #1265: the inner display shows a look of its own though the album screen may not show
     /// (welcome before setup is done, Access Is Off after it), so the app turns only wide there
     /// too (`PhoneScreen.turning(holdsWide:)`). Phones stay upright in these states.
-    public var innerHoldsWide: Bool { platform == .phone && (!setupDone || innerAccessOff || innerChecking) }
+    public var innerHoldsWide: Bool {
+        platform == .phone && (!setupDone || innerAccessOff || innerChecking || innerNeverAsked)
+    }
+
+    /// #1287 (Jason's OK 15:24 JST 12-24): set up, but this iPhone was never asked for Apple Music
+    /// access (a new phone). The launch's restore never asks and fails, so the login screen is at
+    /// the bottom (`.restored` ok false); on the phone a refused access goes to Access Is Off
+    /// instead. The open Duo shows the welcome look; the login on the outer display asks.
+    var innerNeverAsked: Bool {
+        platform == .phone && setupDone && !restoring && !signedIn && stack.first?.screen == .login
+    }
 
     /// #1278: set up, the stored login is checked behind the main menu (at launch, CLA-120, and
     /// after `.accountChanged`): not signed in until `.restored`, which can wait on the network.
