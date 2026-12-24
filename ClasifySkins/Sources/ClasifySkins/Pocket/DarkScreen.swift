@@ -36,7 +36,10 @@ struct DarkScreen<Content: View>: View {
     /// alone would be stretched. The copy is drawn that far in, then laid that far back.
     static func grid(_ global: CGRect, size: CGSize, scale: CGFloat) -> (pixels: CGFloat, phase: CGPoint) {
         guard scale > 0, size.width > 0, global.width > 0 else { return (max(scale, 1), .zero) }
-        let pixels = scale * global.width / size.width
+        // #1267 way B: the album screen drawn a quarter turn (`InnerTurnFrame`) has a global box
+        // with its sides swapped (669 x 951 for a 951 x 669 screen); the area ratio gives the
+        // same scale for a turned screen as for an upright one.
+        let pixels = scale * ((global.width * global.height) / (size.width * size.height)).squareRoot()
         func part(_ v: CGFloat) -> CGFloat { (v * scale - (v * scale).rounded(.down)) / pixels }
         return (pixels, CGPoint(x: part(global.minX), y: part(global.minY)))
     }

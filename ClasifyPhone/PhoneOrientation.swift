@@ -74,4 +74,15 @@ import UIKit
             if instant { UIView.performWithoutAnimation(ask) } else { ask() }
         }
     }
+
+    /// #1267 way A, tried and removed (Simulator 18:27 JST 12-24: `requestGeometryUpdate` with
+    /// landscape on the inner display was "refused, code 101", and the scene never said locked).
+    /// The lock state stays in the "scene geometry" lines.
+    /// "locked" or "not locked" (iOS 26 and later), "lock not known" before.
+    static func lockWord(_ scene: UIWindowScene) -> String {
+        if #available(iOS 26.0, *) {
+            return scene.effectiveGeometry.isInterfaceOrientationLocked ? "locked" : "not locked"
+        }
+        return "lock not known"
+    }
 }

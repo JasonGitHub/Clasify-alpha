@@ -117,9 +117,13 @@ import UIKit
         let side = PhoneOrientation.displayShortSide(scene)
         let inFront = scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive
         PlayLog.shared.add("scene geometry: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt"
-                           + (inFront ? "" : ", not in front"))
+                           + ", \(PhoneOrientation.lockWord(scene)), \(InnerTurnState.wayWord(scene))" + (inFront ? "" : ", not in front"))  // #1267: lock state and iOS's way
         let covered = shared.update(size: size, displayShortSide: side, inFront: inFront)
         PhoneOrientation.update(instant: covered)
+        // Codex on #1329: a turn from one wide way to the other keeps the window's size, so the
+        // window's size reader does not fire; the scene's geometry gives the new way.
+        InnerTurnState.shared.update(size: size, scene: scene, turns: PhoneOrientation.turning(scene), displayShortSide: side)
+        PhoneDevice.sceneChanged()  // #1267 way B: the shape from the scene's size, with no layout read
     }
 
     /// Whether an iOS turn animation runs on a window of the app (its layer or its root view's).
