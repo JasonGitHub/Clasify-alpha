@@ -13,7 +13,9 @@ import Foundation
 /// - the decode (off the main actor): `decodeSlots` at a time, `decode` seconds each;
 /// - memory: `kept` as the loader's, and the NSCache as a store of `CoverMemory.phoneBytes`
 ///   bytes that drops the cover used longest ago first.
-/// Time goes in steps of 1 ms. Every cover is on disk.
+/// Time goes in steps of 1 ms. Every cover is on disk, unless `network` is set (#1114: a fresh
+/// install, no cover on disk yet): then each load is a fetch of `network` seconds, `netSlots` at
+/// a time (URLSession over HTTP/2 runs many at once), before its decode.
 final class CoverFlowSpinModel {
     static let smallCost = CoverMemory.cost(bytesPerRow: 300 * 4, height: 300)
     static let largeCost = CoverMemory.cost(bytesPerRow: 640 * 4, height: 640)
@@ -24,9 +26,17 @@ final class CoverFlowSpinModel {
     /// The wait for the main actor at the end of a load (it draws 60 frames a second).
     var hop = 0.010
     var memoryBytes = CoverMemory.phoneBytes
+    /// #1114: a fresh install: no cover is on disk, each load fetches for this many seconds.
+    let network: Double?
+    var netSlots = 32
+    /// #1114: every fetch started (the data used).
+    private(set) var fetches = 0
+    /// #1114 (Codex on #1301): the covers fetched so far. The phone saves each fetched cover to
+    /// disk (`ArtworkLoader.load`, `CoverDisk`), so a later load of one reads the disk.
+    private var fetched: Set<String> = []
 
     private(set) var s: AppState
-    private(set) var flow = CoverFlowLoads()
+    private(set) var flow = CoverFlowLoads(phone: true)  // the model is the phone's loader
     /// The play log lines that the loader wrote.
     private(set) var log: [String] = []
     private(set) var t = 0.0
@@ -44,6 +54,10 @@ final class CoverFlowSpinModel {
     private var diskLine: [String] = []
     private var diskBusy: (id: String, until: Double)?
     private var decodeLine: [(id: String, diskDone: Double)] = []
+    private var netLine: [String] = []
+    private var fetching: [(id: String, until: Double)] = []
+    /// #1114: the most fetches that ran at the same time.
+    private(set) var mostFetching = 0
     private var decoding: [(id: String, diskDone: Double, until: Double)] = []
     private var hopping: [(id: String, diskDone: Double, until: Double)] = []
     private var nextTick = 0.0
@@ -75,7 +89,12 @@ final class CoverFlowSpinModel {
     /// The model's names: `count` albums, about the same number for each letter A to Z.
     /// Album i is "<letter> album i", with the small cover "c<i>" and the large one "L<i>".
     /// `playing`: the album number whose first song plays; Cover Flow then opens on it.
-    init(albums count: Int = 600, at letter: String = "T", playing: Int? = nil) {
+    /// `fetchLimit`: the line's `CoverFlowLoads.fetchLimit`, set before Cover Flow opens (Codex
+    /// on #1301); `CoverFlowLoads.inFlight` is the line before #1114 (one limit of 6).
+    init(albums count: Int = 600, at letter: String = "T", playing: Int? = nil, network: Double? = nil,
+         fetchLimit: Int = CoverFlowLoads.fetchesInFlight) {
+        self.network = network
+        flow.fetchLimit = fetchLimit
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         var s = withCoverFlow((0..<count).map { "\(letters[$0 * 26 / count]) album \($0)" })
         s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
@@ -163,9 +182,16 @@ final class CoverFlowSpinModel {
     private func startLine() {
         for id in flow.line where !flow.lineFull {
             guard !flow.lineLoads(id), !loading.contains(id), !cached(id) else { continue }
-            if load(id) { flow.lineStarted(id) }
+            if load(id) {
+                flow.lineStarted(id)
+                // As `ArtworkLoader`: a disk miss turns the line's load into a fetch (#1114). The
+                // model's disk miss takes no time.
+                if !onDisk(id) { _ = flow.lineFetches(id) }
+            }
         }
     }
+
+    private func onDisk(_ id: String) -> Bool { network == nil || fetched.contains(id) }
 
     @discardableResult
     private func load(_ id: String) -> Bool {
@@ -173,7 +199,7 @@ final class CoverFlowSpinModel {
         loading.insert(id)
         flow.started(loading: loading.count)
         started[id] = t
-        diskLine.append(id)
+        if onDisk(id) { diskLine.append(id) } else { netLine.append(id); fetches += 1 }
         return true
     }
 
@@ -228,6 +254,14 @@ final class CoverFlowSpinModel {
                 decodeLine.append((busy.id, t))
             }
             if diskBusy == nil, !diskLine.isEmpty { diskBusy = (diskLine.removeFirst(), t + diskRead) }
+            if let network {  // #1114: the fetches, then the decode
+                let landed = fetching.filter { $0.until <= t + 1e-9 }
+                fetched.formUnion(landed.map(\.id))
+                decodeLine += landed.map { ($0.id, t) }
+                fetching.removeAll { $0.until <= t + 1e-9 }
+                while fetching.count < netSlots, !netLine.isEmpty { fetching.append((netLine.removeFirst(), t + network)) }
+                mostFetching = max(mostFetching, fetching.count)
+            }
             hopping += decoding.filter { $0.until <= t + 1e-9 }.map { ($0.id, $0.diskDone, t + hop) }
             decoding.removeAll { $0.until <= t + 1e-9 }
             let done = hopping.filter { $0.until <= t + 1e-9 }
