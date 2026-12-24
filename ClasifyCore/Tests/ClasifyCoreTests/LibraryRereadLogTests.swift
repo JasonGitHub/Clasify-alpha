@@ -97,14 +97,10 @@ import Testing
         #expect(line == "library reread: 2 reads, playlists 2 -> 2, songs 5 -> 5, 1 failed, changed no, 200 ms")
     }
 
-    /// Nothing read yet (no list shown): a notice reads nothing, and the line says so at once.
-    @Test func aNoticeWithNoListReadGivesALineAtOnce() {
-        var s = AppState(platform: .phone)
-        s.setupDone = true; s.signedIn = true
-        s.service = .appleMusic; s.words = .appleMusic
-        s.stack = [Frame(screen: .main)]
+    /// A notice that started no read (no list read yet): the line comes at once.
+    @Test func aNoticeWithNoReadGivesALineAtOnce() {
         var log = LibraryRereadLog()
-        #expect(step(&s, &log, .libraryStale, now: 1000) == "library reread: 0 reads, changed no, 0 ms")
+        #expect(log.step(.libraryStale, from: AppState(platform: .phone), effects: [], now: 1000) == "library reread: 0 reads, changed no, 0 ms")
     }
 
     /// A second notice while the reads run joins the same reread.
