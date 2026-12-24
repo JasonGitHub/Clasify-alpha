@@ -104,6 +104,7 @@ import Testing
         let clock = Clock()
         let store: Store
         var faults: [String] = []
+        var cpu = 0.0, sends = 0
 
         init(_ saved: Saved) {
             let settings = FakeSettings()
@@ -120,17 +121,23 @@ import Testing
         /// `seconds` of app time in 0.1 s ticks; the library's answers land between them.
         func run(_ seconds: Double = 15, _ step: String) async {
             for _ in 0..<Int(seconds * 10) {
+                let c0 = threadCPU()
                 clock.wait(0.1)
                 store.send(.tick)
+                cpu += threadCPU() - c0; sends += 1
                 for _ in 0..<4 { await Task.yield() }
+                let c1 = threadCPU()
                 look(step)
+                cpu += threadCPU() - c1
             }
         }
 
         func send(_ action: Action, _ step: String) async {
             clock.wait(0.5)
+            let c0 = threadCPU()
             store.send(action)
             look(step)
+            cpu += threadCPU() - c0; sends += 1
             await run(3, step)
         }
 
@@ -148,6 +155,7 @@ import Testing
 
     @MainActor @Test(arguments: cases) func handModeNeverShowsCantReachOnSavedState(_ saved: Saved) async {
         let p = Phone(saved)
+        defer { print("CPU-DIAG hand mode \(saved.name): main-thread cpu \(String(format: "%.2f", p.cpu)) s in \(p.sends) sends") }
         await p.run(15, "launch")
         let setupDone = saved.values["setup.done"] == "true"
         if !setupDone {

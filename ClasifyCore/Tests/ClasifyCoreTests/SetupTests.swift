@@ -382,10 +382,13 @@ import Testing
 /// sends `.tick` meanwhile, as the app's ticker does, so timed holds can end.
 @MainActor func waitFor(_ store: Store, tick: Bool = false, until done: (AppState) -> Bool) async {
     let deadline = ContinuousClock.now + .seconds(10)
+    var turns = 0, longest = Duration.zero, last = ContinuousClock.now
     while !done(store.state) && ContinuousClock.now < deadline {
         if tick { store.send(.tick) }
         try? await Task.sleep(for: .milliseconds(10))
+        turns += 1; longest = max(longest, ContinuousClock.now - last); last = ContinuousClock.now
     }
+    print("CPU-DIAG waitFor: \(turns) turns, longest turn \(longest), done \(done(store.state))")
 }
 
 @MainActor @Test func storeSavesTheEndOfSetup() async {

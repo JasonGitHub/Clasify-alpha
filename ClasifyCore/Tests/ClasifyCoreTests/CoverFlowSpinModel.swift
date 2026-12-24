@@ -246,7 +246,10 @@ final class CoverFlowSpinModel {
     }
 
     /// Runs the model until `end` seconds.
+    var cpu = 0.0
+    deinit { print("CPU-DIAG spin model \(network.map { "net \($0)" } ?? "disk"): cpu \(String(format: "%.2f", cpu)) s") }
     func run(until end: Double) {
+        let c0 = threadCPU(); defer { cpu += threadCPU() - c0 }
         while t < end - 1e-9 {
             t = ((t + 0.001) * 1000).rounded() / 1000
             if let busy = diskBusy, busy.until <= t + 1e-9 {
