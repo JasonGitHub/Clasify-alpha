@@ -378,11 +378,13 @@ import Testing
     }
 }
 
-/// Waits until `done` is true, for at most 10 s, so a test cannot loop forever. With `tick`, it
-/// sends `.tick` meanwhile, as the app's ticker does, so timed holds can end.
+/// Waits until `done` is true, for at most 1000 turns of a 10 ms sleep (10 s on a free machine),
+/// so a test cannot loop forever. It counts its own turns, not the wall clock: a turn that comes
+/// late while another test holds the main actor only delays the test (set #1314). With `tick`,
+/// it sends `.tick` each turn, as the app's ticker does, so timed holds can end.
 @MainActor func waitFor(_ store: Store, tick: Bool = false, until done: (AppState) -> Bool) async {
-    let deadline = ContinuousClock.now + .seconds(10)
-    while !done(store.state) && ContinuousClock.now < deadline {
+    for _ in 0..<1000 {
+        if done(store.state) { return }
         if tick { store.send(.tick) }
         try? await Task.sleep(for: .milliseconds(10))
     }
