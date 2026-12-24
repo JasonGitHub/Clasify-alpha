@@ -383,10 +383,16 @@ import Testing
 /// late while another test holds the main actor only delays the test (set #1314). With `tick`,
 /// it sends `.tick` each turn, as the app's ticker does, so timed holds can end.
 @MainActor func waitFor(_ store: Store, tick: Bool = false, until done: (AppState) -> Bool) async {
+    var first = Duration.zero, longest = Duration.zero, turns = 0  // TEMP diagnostic, never merge
+    defer { print("WAITFOR-DIAG run 2 of 3 first turn \(first), longest \(longest), turns \(turns), done \(done(store.state))") }
     for _ in 0..<1000 {
         if done(store.state) { return }
         if tick { store.send(.tick) }
+        let at = ContinuousClock.now
         try? await Task.sleep(for: .milliseconds(10))
+        let d = ContinuousClock.now - at
+        if turns == 0 { first = d }
+        longest = max(longest, d); turns += 1
     }
 }
 
