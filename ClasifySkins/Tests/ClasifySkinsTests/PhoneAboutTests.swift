@@ -64,11 +64,13 @@ extension PocketSnapshotTests {
     }
 
     /// The phone at `scale`, as the person sees it; the PNG goes to `SNAPSHOT_DIR`.
-    func renderAbout(_ state: AppState, _ phone: Phone, _ name: String, scale: Int, fade: Double? = nil) throws -> NSBitmapImageRep {
+    func renderAbout(_ state: AppState, _ phone: Phone, _ name: String, scale: Int, fade: Double? = nil,
+                     barReady: Bool? = nil) throws -> NSBitmapImageRep {
         let skin = PocketSkin(state: state, interactive: false, phone: true)
             .environment(\.phoneSafeArea, phone.safe)
             .environment(\.animationTime, 1)
             .environment(\.aboutCountsFade, fade)
+            .environment(\.aboutBarReady, barReady)
             .frame(width: phone.size.width, height: phone.size.height)
         let renderer = ImageRenderer(content: skin)
         renderer.scale = CGFloat(scale)
@@ -125,6 +127,40 @@ extension PocketSnapshotTests {
                 if probe { #expect(blue(still) > 0 && shape(still) == 0, "\(g) \(scale)x: Version does not fade") }
             }
         }
+    }
+
+    /// Designer 3's check: the scroll bar shows on About. A wheel step on the iPhone About sets
+    /// `scrollUntil` (the reducer), so the bar shows at the report and the end stops; it is hidden
+    /// at rest (`scrollUntil` back to 0) and before the 0.3 s wait after open.
+    @Test func theIPhoneAboutScrollBarShowsOnAStepAndHidesAtRest() throws {
+        let promax = try #require(Self.phones.last)
+        let look = PhoneLook(size: promax.size, safe: promax.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let unit = look.screen.width / 300
+        func barPixels(_ b: NSBitmapImageRep) -> Int {
+            let xs = stride(from: look.screen.minX + 295.5 * unit, to: look.screen.minX + 298.5 * unit, by: 1)
+            let ys = stride(from: look.screen.minY + 21 * unit, to: look.screen.maxY - 2 * unit, by: 1)
+            return xs.flatMap { x in ys.map { y in (x, y) } }.filter { x, y in
+                let c = b.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB) ?? .clear
+                return abs(c.redComponent * 255 - 0x5d) < 12 && abs(c.greenComponent * 255 - 0x67) < 12
+                    && abs(c.blueComponent * 255 - 0x72) < 12
+            }.count
+        }
+        let deps = Dependencies(now: { 2000 }, random: { _ in 0 })
+        var s = aboutState()
+        _ = reduce(&s, .wheel(1), deps)
+        #expect(s.top.off == AppState.aboutStatusStep && s.scrollUntil > 2000)
+        _ = try renderAbout(s, promax, "report-bar-white", scale: 2, barReady: true)
+        let report = try renderAbout(s, promax, "report-bar-white", scale: 1, barReady: true)
+        _ = reduce(&s, .wheel(1), deps)
+        #expect(s.top.off == s.aboutLastStep && s.scrollUntil > 2000)
+        _ = try renderAbout(s, promax, "end-bar-white", scale: 2, barReady: true)
+        let end = try renderAbout(s, promax, "end-bar-white", scale: 1, barReady: true)
+        let early = try renderAbout(s, promax, "end-bar-early-white", scale: 1, barReady: false)
+        s.scrollUntil = 0
+        let rest = try renderAbout(s, promax, "end-rest-white", scale: 1, barReady: true)
+        #expect(barPixels(report) > 0 && barPixels(end) > 0)
+        #expect(barPixels(early) == 0 && barPixels(rest) == 0)
+        #expect(!PhoneAbout.barShows(ready: true, scrollUntil: 0) && !PhoneAbout.barShows(ready: false, scrollUntil: 9))
     }
 
     /// The Duo front screen (206 pt view): open, Report a Problem selected, and the end.

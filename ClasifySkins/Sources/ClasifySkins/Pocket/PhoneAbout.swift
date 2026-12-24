@@ -11,6 +11,7 @@ struct PhoneAbout: View {
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     @Environment(\.aboutCountsFade) private var countsFade
+    @Environment(\.aboutBarReady) private var barReadyOverride
     let state: AppState
     @State private var barReady = false
 
@@ -100,6 +101,10 @@ struct PhoneAbout: View {
         }
     }
 
+    /// The built auto-hide: the bar shows 0.3 s after About opens, while a step's 1.5 s
+    /// (`scrollUntil`) runs; the reducer sets `scrollUntil` back to 0 after it.
+    nonisolated static func barShows(ready: Bool, scrollUntil: Double) -> Bool { ready && scrollUntil > 0 }
+
     /// The built scroll bar: 3 wide, its part of the 4 pt shorter track as the view over the page.
     private func scrollBar(_ layout: Layout, _ off: Int) -> some View {
         GeometryReader { geo in
@@ -113,8 +118,8 @@ struct PhoneAbout: View {
         .padding(.vertical, 2)
         .padding(.trailing, 1.5)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .opacity(barReady && state.scrollUntil > 0 ? 1 : 0)
-        .animation(.easeInOut(duration: 0.4), value: barReady && state.scrollUntil > 0)
+        .opacity(Self.barShows(ready: barReadyOverride ?? barReady, scrollUntil: state.scrollUntil) ? 1 : 0)
+        .animation(.easeInOut(duration: 0.4), value: Self.barShows(ready: barReadyOverride ?? barReady, scrollUntil: state.scrollUntil))
         .accessibilityHidden(true)
     }
 }
@@ -123,4 +128,7 @@ extension EnvironmentValues {
     /// Snapshot tests only (#1312): how far About's counts have faded in over their shapes, 0 to
     /// 1, for a still of the crossfade. Nil in the app: the shapes and numbers follow the counts.
     @Entry var aboutCountsFade: Double? = nil
+    /// Snapshot tests only (#1312): About's scroll bar as if its 0.3 s wait after open had passed,
+    /// for a still of the bar (an `ImageRenderer` runs no task). Nil in the app.
+    @Entry var aboutBarReady: Bool? = nil
 }
