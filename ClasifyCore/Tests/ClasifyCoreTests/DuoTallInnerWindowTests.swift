@@ -208,6 +208,16 @@ import Testing
         #expect(t.turn == .left)
     }
 
+    @Test func aTurnFromOneWideWayToTheOtherIsKeptAtTheSameSize() {
+        // Codex on #1329: landscapeLeft straight to landscapeRight keeps 951 x 669.
+        var t = InnerTurnTracker()
+        _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .left)
+        #expect(t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .right) == nil)
+        #expect(t.lastWide == .right)
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
+        #expect(t.turn == .right)
+    }
+
     @Test func aNewRuleOnTheSameWindowIsSeenAgain() {
         var t = InnerTurnTracker()
         _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
