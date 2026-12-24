@@ -72,6 +72,37 @@ import UIKit
                 }
             }
             if instant { UIView.performWithoutAnimation(ask) } else { ask() }
+            if turns == .wideOnly { askLock(scene, now) }
         }
+    }
+
+    /// #1267 way A (CTO GO 19:20 JST 12-24): on the Duo's inner display, a tall window can come
+    /// although the mask is landscape only (Jason's log: "mask landscape (display 669 pt)", then a
+    /// 669 x 951 window). The mask alone is a preference there (TN3192), so the app also asks the
+    /// scene for the wide ways (`requestGeometryUpdate`, iOS 16). One log line says that the lock
+    /// was asked, whether iOS holds the orientation now (`isInterfaceOrientationLocked`, iOS 26)
+    /// and the window size; the "scene geometry" lines then show the window size that follows.
+    /// Note: `prefersInterfaceOrientationLocked` (iOS 26) is read from the scene's root view
+    /// controller, which SwiftUI's `WindowGroup` owns; this app cannot set it without its own root.
+    static func askLock(_ scene: UIWindowScene, _ mask: PhoneMask) {
+        let ways: UIInterfaceOrientationMask = switch mask {
+        case .portrait: .portrait
+        case .landscape: .landscape
+        case .allButUpsideDown: .allButUpsideDown
+        }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: ways)) { error in
+            let code = (error as NSError).code
+            Task { @MainActor in PlayLog.shared.add("inner lock: refused, code \(code)") }
+        }
+        let size = scene.coordinateSpace.bounds.size
+        PlayLog.shared.add("inner lock: asked \(mask.rawValue), \(lockWord(scene)), window \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt")
+    }
+
+    /// "locked" or "not locked" (iOS 26 and later), "lock not known" before.
+    static func lockWord(_ scene: UIWindowScene) -> String {
+        if #available(iOS 26.0, *) {
+            return scene.effectiveGeometry.isInterfaceOrientationLocked ? "locked" : "not locked"
+        }
+        return "lock not known"
     }
 }
