@@ -26,6 +26,28 @@ import Testing
         #expect(s.stack == [Frame(screen: .main)])
     }
 
+    /// #1260: a drag on the strip just after a close ends the close's spring, so the screen
+    /// draws the strip's own middle cover, not the sleeve, under the finger.
+    @Test func aDragOnTheStripJustAfterACloseEndsTheClose() {
+        var s = openAlbum()
+        send(&s, .albumClose, now: 102)
+        #expect(!s.inner.open && s.inner.move?.target == 0 && s.innerFold(at: 102.5) > 0.0005)
+        send(&s, .flowDrag(travel: -0.1), now: 102.5)
+        #expect(s.inner.move == nil && s.innerFold(at: 102.5) == 0)
+        #expect(s.inner.drag != nil && abs(s.innerPlace(at: 102.5) - 0.1) < 1e-9)
+    }
+
+    @Test func aTapOnASideCoverJustAfterACloseEndsTheCloseAndAMiddleTapReopens() {
+        var s = openAlbum()
+        send(&s, .albumClose, now: 102)
+        send(&s, .flowTap(index: 1), now: 102.3)  // a side cover: the strip glides, the close ends
+        #expect(s.inner.move == nil && s.innerFold(at: 102.3) == 0 && s.inner.glide?.target == 1 && !s.inner.open)
+        var t = openAlbum()
+        send(&t, .albumClose, now: 102)
+        send(&t, .flowTap(index: 0), now: 102.3)  // the middle one opens again from where its close is
+        #expect(t.inner.open && t.inner.move?.target == 1 && t.innerFold(at: 102.3) > 0.0005)
+    }
+
     @Test func thePageFollowsTheFingerAndALiftClosesOrGoesBackOpen() {
         var s = openAlbum()
         send(&s, .pageDrag(progress: 0.7), now: 103)

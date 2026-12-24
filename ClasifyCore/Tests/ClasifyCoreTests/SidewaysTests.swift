@@ -51,6 +51,8 @@ import Testing
             ("first run", wide { $0.setupDone = false }),
             ("signed out", wide { $0.signedIn = false }),
             ("settings", wide { $0.stack.append(Frame(screen: .settings)) }),
+            // #1265: setup done, access turned off (`.accessDenied` signs out, the stack starts there).
+            ("access off", wide { $0.signedIn = false; $0.stack = [Frame(screen: .accessOff)] }),
         ]
         for screen in [Screen.hello, .color, .yourMusic, .login] {
             list.append(("first run \(screen)", wide { $0.setupDone = false; $0.stack = [Frame(screen: screen)] }))
@@ -65,8 +67,13 @@ import Testing
     /// that says no always means today's screen), and whether the app may turn.
     static func rule(_ make: () -> AppState) -> (agree: Bool, allowed: Bool) {
         let s = make()
-        let agree = s.sidewaysAllowed == (s.innerLook != .today)
-            && (SidewaysMask.allows(s.sidewaysAllowed, displayShortSide: 440) || s.innerLook == .today)
+        // #1265: on the Duo's inner display the app turns (wide only) exactly when the screen is
+        // the album screen's (its albums, or its welcome and Access Is Off looks); on a phone it
+        // turns only for the album screen itself.
+        let duo = PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 669)
+        let phone = PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 440)
+        let agree = (duo != .upright) == (s.innerLook != .today) && (phone == .any) == s.sidewaysAllowed
+            && (s.innerLook == .welcome) == (s.innerHoldsWide && !s.setupDone)
         return (agree, s.sidewaysAllowed)
     }
 

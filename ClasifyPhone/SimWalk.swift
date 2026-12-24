@@ -1,4 +1,6 @@
-#if SIM_WALK
+// Hand mode (SimHand.swift): also in every Debug build for the Simulator, never on a device.
+// TestFlight archives Release and the store build has STORE, not DEBUG: compiled out there.
+#if SIM_WALK || (DEBUG && targetEnvironment(simulator))
 import ClasifyCore
 import ClasifyShell
 import CoreGraphics
@@ -16,6 +18,11 @@ import UniformTypeIdentifiers
 /// `store.send`. scripts/simwalk/check.py reads that output.
 enum SimWalk {
     static let on = ProcessInfo.processInfo.arguments.contains("-SimWalk")
+    /// Hand mode (scheme "myPod iPhone (fake music)"): the fake library, player and covers of
+    /// `SimHand`, and the person drives the app. Never together with the walk.
+    static let hand = !on && ProcessInfo.processInfo.arguments.contains("-FakeMusic")
+    /// The walk or hand mode: fake music, no Apple Music account.
+    static let fake = on || hand
 
     /// The play log's copy of each line to stdout, which `simctl launch --console-pty` keeps on
     /// the runner. Nothing is written on the simulated phone.
@@ -373,6 +380,14 @@ actor SimWalkCovers {
         step("side bar shows it", await until(2) { self.s.innerBar?.track == song?.id })
         let t0 = s.t
         step("side ring moves", await until(4) { self.s.t >= t0 + 2 })
+        // #1283: a drag on the bar's progress line moves in the song with no click and no tap.
+        step("side line can drag", s.innerLineCanDrag)
+        let t1 = s.t
+        await sounds("line drag", clicks: 0, taps: 0) {
+            for f in stride(from: 0.05, through: 0.2, by: 0.05) { self.finger(.lineDrag(fraction: f)); await self.wait(0.03) }
+            self.finger(.lineLift)
+        }
+        step("side line drag moved the song", await until(2) { self.s.t > t1 + 1 })
         await shot("side-g-playing")
 
         // Shuffle and Repeat in the song page header change the settings.

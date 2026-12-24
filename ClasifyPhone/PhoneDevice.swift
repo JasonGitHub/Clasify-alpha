@@ -49,6 +49,10 @@ struct PhoneDevice: View {
         let side = PhoneOrientation.displayShortSide(scene)
         // The outer display's wide window (on the way to the background) is sent as short.
         let shape = PhoneScreen.sent(seen, displayShortSide: side)
+        // #1267 (CTO): each new window size, with its display, so a Simulator run shows the
+        // moment at an unfold before iOS turns the window (log only, sizes only).
+        PlayLog.shared.add("window: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt, "
+                           + "mask \(PhoneOrientation.mask(scene).rawValue), shape \(seen)")
         // #1184 (CTO): a window wider than high on the Duo's outer display, which never turns, for
         // Jason's hand test (log only, sizes only).
         if size.width > size.height && side >= PhoneScreen.phoneMaxSide && side < PhoneScreen.innerMinSide {

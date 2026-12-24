@@ -19,6 +19,10 @@ extension ReducerRun {
             // that gives the shown place, so the end's give is not applied twice.
             let start = s.inner.drag?.start ?? InnerStripPhysics.unGiven(s.innerPlace(at: now), count: count)
             s.inner.glide = nil
+            // #1260: a finger on the strip ends the cover's close (its spring's last part): while
+            // it ran, the screen drew the middle cover as the sleeve, still in the middle, so the
+            // strip moved but its middle cover jumped when the spring rested.
+            s.inner.move = nil
             s.inner.drag = InnerDrag(start: start, travel: travel)
             middle(Int(InnerStripPhysics.pos(start: start, travel: travel, count: count).rounded()))
         case .flowLift(let velocity):
@@ -48,6 +52,9 @@ extension ReducerRun {
                 middle(index)
                 innerOpen(true)
             } else {
+                // #1260: a tap on a side cover ends the cover's close too (see `.flowDrag`): while
+                // it ran, the screen drew the tapped album as the sleeve, fixed in the middle.
+                s.inner.move = nil
                 s.inner.glide = CoverFlowSpring(at: place, speed: speed, target: Double(index), now: now,
                                                 response: InnerStripPhysics.glideResponse)
             }
@@ -60,6 +67,10 @@ extension ReducerRun {
     @inline(never) mutating func applyInnerAlbum() {
         if action == .openMusicApp {  // No Albums Yet's button
             if s.innerLook == .noAlbums || s.innerLook == .noDownloads { fx.append(.openMusicApp) }
+            return
+        }
+        if action == .openSettings {  // #1265: Access Is Off's button, as the outer screen's row
+            if s.innerLook == .accessOff { fx.append(.openPrivacy) }
             return
         }
         guard s.innerLook == .albums, let album = s.innerAlbum else { return }
@@ -112,7 +123,9 @@ extension ReducerRun {
     /// the front's Cover Flow does (`fetch`), with its own token in `inner.load` (CTO point 1 of
     /// 01:20 JST 12-23: the same read and answers, no frame on the stack).
     @inline(never) mutating func innerReadIfNeeded() {
-        guard s.innerLook == .loading, s.inner.load == nil else { return }
+        // #1278: during the login check (signed out) nothing reads; `.restored` signs in, and the
+        // read starts after that action.
+        guard s.innerLook == .loading, s.signedIn, s.inner.load == nil else { return }
         s.tok += 1
         s.inner.load = InnerLoad(token: s.tok, since: now)
         fetch(.coverFlow)

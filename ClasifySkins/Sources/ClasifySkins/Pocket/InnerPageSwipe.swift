@@ -25,8 +25,10 @@ struct InnerPageSwipe: Equatable {
         self.start = start
         let page = CGRect(x: m.spine, y: m.pagesTop, width: m.songPage, height: m.pageSide)
         let bar = CGRect(x: m.barLeft, y: m.barTop, width: m.barWidth, height: m.barHeight)
-        outside = !page.contains(point) && !bar.contains(point)
-        onBar = bar.contains(point)
+        let line = m.lineTouch  // #1256: the progress line's area reaches below the bar
+        let onLine = CGRect(x: line.left, y: line.top, width: line.width, height: line.height).contains(point)
+        outside = !page.contains(point) && !bar.contains(point) && !onLine
+        onBar = bar.contains(point) || onLine
     }
 
     /// The finger moved by `dx`, `dy` from where it went down: the fold to show, or nil.

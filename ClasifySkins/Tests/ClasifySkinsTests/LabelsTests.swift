@@ -83,6 +83,13 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(Labels.message(for: s.top, in: s)?.body == "Favorite songs in Apple Music to see their albums. Press MENU to go back.")
     }
 
+    /// #1269 (Jason's OK 02:39 JST 12-24): the iPhone's app is Settings; the Mac keeps System Settings.
+    @Test func accessIsOffNamesEachDevicesSettingsApp() {
+        let words = { (p: Platform) in Labels.setupWords(for: Frame(screen: .accessOff), in: sampleState(platform: p))?.line }
+        #expect(words(.phone) == "Turn it on in Settings.")
+        #expect(words(.mac) == "Turn it on in System Settings.")
+    }
+
     /// Card BM: the titles, rows and words of Pick Your Music, Access is off and Not subscribed.
     @Test func appleMusicSetupScreensUseTheCardWords() {
         var s = sampleState()
@@ -482,6 +489,16 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(!PocketSkin.clicks(.pageLift(velocity: -2)))
         #expect(PocketSkin.clicks(.albumClose) && PocketSkin.clicks(.songTap(row: 1)))
         #expect(PocketSkin.clicks(.barPlay) && PocketSkin.clicks(.barSongTap))
+    }
+
+    /// #1283 (Jason 04:14 JST 12-24, build 179: dragging the bar's progress line clicks): the
+    /// line's finger moves, its lift and its cancel make no click sound, as the page swipe's
+    /// (#1228). A tap on the line with no move is a tap on the bar's song: a press, it clicks.
+    @Test func theProgressLineDragDoesNotClick() {
+        #expect(!PocketSkin.clicks(.lineDrag(fraction: 0.2)))
+        #expect(!PocketSkin.clicks(.lineLift))
+        #expect(!PocketSkin.clicks(.lineCancel))
+        #expect(PocketSkin.clicks(.barSongTap))
     }
 
     /// CLA-183, card CS: on Search, the keys type; ←/→, S, R and Space are no shortcuts there.

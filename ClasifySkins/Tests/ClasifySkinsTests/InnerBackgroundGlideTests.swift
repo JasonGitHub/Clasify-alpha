@@ -18,7 +18,7 @@ import Testing
 /// to it in about 0.25 s, however fast the strip moves; a picture not ready keeps the last
 /// ready colour; the neutral dark never shows between two albums that have covers.
 /// With `SNAPSHOT_DIR` set, every frame read is saved under `inner-bg-glide/` for the design check.
-@MainActor @Suite(.serialized) struct InnerBackgroundGlideTests {
+@MainActor @Suite(.serialized, .windowTurn) struct InnerBackgroundGlideTests {
     final class Model: ObservableObject {
         @Published var place: Double
         init(place: Double) { self.place = place }
@@ -44,11 +44,10 @@ import Testing
         let model = Model(place: 0)
         let cache = InnerBackdropCache()
         let window: NSWindow
+        let reads = TestWindow.Reads()
 
         init(_ state: AppState, art: Artwork, ready: [Int] = []) {
-            window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: InnerBackgroundGlideTests.size),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
+            window = TestWindow.make(size: InnerBackgroundGlideTests.size)
             // The background pictures of albums `ready`, made before the window shows.
             let albums = state.coverFlowAlbums
             for i in ready {
@@ -56,17 +55,18 @@ import Testing
                       let p = InnerBackdropSource.picture(of: cover) else { continue }
                 cache.add(p.image, tint: p.tint, for: albums[i].id, keeping: albums.map(\.id))
             }
-            window.contentView = NSHostingView(rootView: Scene(model: model, state: state, cache: cache, art: art))
-            window.orderFrontRegardless()
+            TestWindow.show(window, Scene(model: model, state: state, cache: cache, art: art))
         }
 
         func close() {
+            reads.print("inner background glide")
             window.orderOut(nil)
             window.close()
         }
 
         /// The colour shown at `point` now, 0...255; the window's picture is saved as `name`.
         func shown(_ name: String? = nil) -> (r: Int, g: Int, b: Int)? {
+            reads.record(window)
             guard let image = CoverEdgeTests.windowImage(window) else { return nil }
             if let name { InnerBackgroundGlideTests.save(image, name) }
             let w = image.width, h = image.height
@@ -154,6 +154,13 @@ import Testing
         try await Self.wait(0.6)
         let two = try #require(rig.shown("a-rest-2"))
         print("Inner background glide a: album 1 \(one), album 2 \(two)")
+        // #1270 (log only): run 51391865540 read album 1's colour here once. The ease's state
+        // and a second read 1.4 s later tell a screen that stayed old from a stale window read.
+        let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
+        print("Inner background glide a: ease target \(ease.target), \(String(format: "%.2f", now - ease.since)) s since its start, settled \(ease.settled(at: now)), weights now \(ease.weights(at: now))")
+        try await Self.wait(1.4)
+        let later = try #require(rig.shown("a-rest-2-later"))
+        print("Inner background glide a: album 2 again 2 s after the move \(later)")
         // The two albums' colours differ enough that a jump back would show.
         try #require(Self.far(one, two) >= 20, "albums 1 and 2 too alike: \(one) \(two)")
         let frames = try await Self.move(rig, from: 1.7, to: 2.3, step: 0.02, "a-drag")
@@ -244,5 +251,29 @@ import Testing
         print("Inner background glide d: frames at rest \(before) then \(after), stopped within \(waited) s")
         #expect(after == before, "the background drew \(after - before) frames at rest")
         #expect(before > 10, "the clock drew only \(before) frames during the drag")
+    }
+
+    /// #1270: the background's clock (`InnerGlideSchedule`, at most 600 frames, 5 s) must count
+    /// from the ease's start, not from when the screen appeared: with the screen open longer
+    /// than 5 s, a move to another album must still reach that album's colour.
+    @Test func aMoveMoreThanFiveSecondsAfterTheScreenOpensReachesTheNewColour() async throws {
+        // Album 2's colour at rest, on a screen just opened.
+        let fresh = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
+        fresh.model.place = 2
+        try await Self.wait(0.8)
+        let want = try #require(fresh.shown("e-fresh-2"))
+        fresh.close()
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
+        defer { rig.close() }
+        rig.model.place = 1
+        try await Self.wait(0.6)
+        let first = try #require(rig.shown("e-rest-1"))
+        try #require(Self.far(first, want) >= 20, "albums 1 and 2 too alike: \(first) \(want)")
+        try await Self.wait(6)  // the screen stays open past 5 s
+        rig.model.place = 2
+        try await Self.wait(1.5)
+        let got = try #require(rig.shown("e-late-2"))
+        print("Inner background glide e: album 1 \(first), album 2 fresh \(want), album 2 after 6 s \(got)")
+        #expect(Self.far(got, want) <= 6, "6 s after the screen opened, the move to album 2 shows \(got), not \(want)")
     }
 }

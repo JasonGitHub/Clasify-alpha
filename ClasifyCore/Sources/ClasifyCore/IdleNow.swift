@@ -43,7 +43,8 @@ extension Action {
     public var isUserInput: Bool {
         switch self {
         case .wheel, .select, .menu, .holdHome, .holdCenter, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp,
+            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp, .openSettings,
+            .lineDrag, .lineLift,
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
@@ -53,7 +54,7 @@ extension Action {
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
-            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .flowStep:
+            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .flowStep, .lineCancel:
             return false
         }
     }

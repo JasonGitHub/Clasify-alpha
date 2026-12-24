@@ -26,6 +26,8 @@ struct PhoneApp: App {
                     PhoneOrientation.store = model.store
                     PhoneOrientation.update()
                 }
+                // #1265: setup ends or access goes off: the inner display's own looks hold it wide.
+                .onChange(of: model.store.state.innerHoldsWide) { _, _ in PhoneOrientation.update() }
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
         .onChange(of: phase) { _, new in
