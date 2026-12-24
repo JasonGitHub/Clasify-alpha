@@ -74,6 +74,28 @@ import Testing
         #expect(q.order.map { q.rows[$0] } == [2, 3])
     }
 
+    /// #1286 (Codex on #1153): the playing song is kept by its row, not by its ID. Rows
+    /// [a, b, a, c], only b and c downloaded, row 0 plays: the a at row 2 is not downloaded, so it
+    /// is not queued (it could not play offline).
+    @Test func onlyThePlayingOccurrenceOfASongThatIsNotDownloadedIsKept() {
+        let rows: [(id: String, catalog: String?)] = ["a", "b", "a", "c"].map { ("applemusic:song:\($0)", nil) }
+        let set = DownloadedSet(songs: ["applemusic:song:b", "applemusic:song:c"])
+        let q = set.offlineQueue(rows, order: [0, 1, 2, 3], playing: 0, repeatAll: false)
+        #expect(q.rows == [0, 1, 3])
+        #expect(q.order.map { q.rows[$0] } == [0, 1, 3] && q.first == 0)
+        // A load offline (picked by its ID) keeps the occurrence it starts from only: the first.
+        #expect(set.queueRows(rows, picked: "applemusic:song:a") == [0, 1, 3])
+    }
+
+    /// #1286 (Codex on #1153): the offline skip at the last queued entry, while the order holds
+    /// rows not queued yet, tops up first and goes on; it ends only when the whole order is in.
+    @Test func theOfflineSkipTopsUpBeforeItEnds() {
+        #expect(QueueOrder.offlineSkip(index: 3, entries: 10, queued: 10, count: 40) == .next)
+        #expect(QueueOrder.offlineSkip(index: 9, entries: 10, queued: 10, count: 40) == .topUpFirst)
+        #expect(QueueOrder.offlineSkip(index: 9, entries: 10, queued: 10, count: 10) == .end)
+        #expect(QueueOrder.offlineSkip(index: 0, entries: 1, queued: 1, count: 1) == .end)
+    }
+
     @Test func thePlayingSongAloneWhenNothingElseIsDownloaded() {
         let q = DownloadedSet(songs: []).offlineQueue(Self.rows, order: Array(0..<8), playing: 4, repeatAll: true)
         #expect(q.rows == [4] && q.order == [0] && q.first == 0)
