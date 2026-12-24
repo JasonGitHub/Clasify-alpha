@@ -238,3 +238,44 @@ import Testing
         #expect(t.turn == .none)
     }
 }
+
+/// #1267 way B (Builder 5's Duo run 51587941163, iOS 27.3): once turned, the layout read went
+/// 669 x 951, 951 x 951, 669 x 951, ... every 5-20 ms (4,784 lines). The scene's window stays
+/// 669 x 951, and the turn follows the scene.
+@Suite struct WindowSizeTests {
+    @Test func layoutReadsWhileTurnedDoNotEndTheTurn() {
+        var t = InnerTurnTracker()
+        var lines: [String] = []
+        func see(scene: (Double, Double), layout: (Double, Double), way: InnerTurn = .none) {
+            let size = WindowSize.pick(scene: (scene.0, scene.1), layout: (layout.0, layout.1))
+            if let line = t.update(width: size.width, height: size.height, displayShortSide: 669, turns: .wideOnly, wideWay: way) {
+                lines.append(line)
+            }
+        }
+        see(scene: (951, 669), layout: (951, 669), way: .left)
+        for i in 0..<200 {
+            see(scene: (669, 951), layout: i.isMultiple(of: 2) ? (669, 951) : (951, 951))
+        }
+        #expect(lines == ["inner turned: left, window 669 x 951"])
+        #expect(t.turn == .left)
+    }
+
+    @Test func theFirstLayoutBeforeTheWindowHasAScene() {
+        let size = WindowSize.pick(scene: nil, layout: (440, 956))
+        #expect(size.width == 440 && size.height == 956)
+        let empty = WindowSize.pick(scene: (0, 0), layout: (440, 956))
+        #expect(empty.width == 440 && empty.height == 956)
+    }
+
+    @Test func theClosedDuoUsesItsOuterWindow() {
+        let size = WindowSize.pick(scene: (466, 678), layout: (669, 951))
+        #expect(size.width == 466 && size.height == 678)
+        #expect(PhoneScreen.sent(PhoneScreen.shape(width: size.width, height: size.height), displayShortSide: 466, turns: .upright) == .short)
+    }
+
+    @Test func anIPadWindowInSplitViewUsesItsOwnSize() {
+        // Split View or Stage Manager: the scene's window, not the screen (744 x 1133 iPad mini).
+        let size = WindowSize.pick(scene: (320, 1133), layout: (744, 1133))
+        #expect(size.width == 320 && size.height == 1133)
+    }
+}

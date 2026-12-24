@@ -125,3 +125,15 @@ public struct InnerTurnTracker: Equatable, Sendable {
         return new.line(width: width, height: height) + (new != .none && lastWide == .none ? ", no wide way seen yet" : "")
     }
 }
+
+/// #1267 way B (Builder 5's Duo run 51587941163): the window's size for the shape and the turn
+/// comes from the scene (its window's bounds), never from a SwiftUI layout read, which the turned
+/// frame can change (669 x 951 and 951 x 951 in turn, 4,784 lines).
+public enum WindowSize {
+    /// The size to use: the scene's window size when it is known and not empty, else the layout
+    /// read (only before the window has a scene).
+    public static func pick(scene: (width: Double, height: Double)?,
+                            layout: (width: Double, height: Double)) -> (width: Double, height: Double) {
+        layout  // RED STUB: today's path, the layout read
+    }
+}
