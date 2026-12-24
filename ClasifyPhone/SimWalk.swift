@@ -432,7 +432,7 @@ actor SimWalkCovers {
     /// holds 2 s, turns back; the workflow stops the film. Each line gives its time from the
     /// moment the workflow said the film runs, so the turns can be found in the film.
     private func film() async {
-        guard await filmSignal("start") else { return }
+        guard await filmSignal("start") else { return step("film turn and back", false) }
         let start = Date()
         func at() -> String { String(format: "%.2f s", Date().timeIntervalSince(start)) }
         await wait(1)
@@ -445,8 +445,8 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk film: upright \(up ? "seen" : "not seen") at \(at())")
         await wait(1.5)
         PlayLog.shared.add("simwalk film: end at \(at())")
-        _ = await filmSignal("stop")
-        step("film turn and back", side && up && s.top.screen == .now)
+        let written = await filmSignal("stop")
+        step("film turn and back", side && up && written && s.top.screen == .now)
     }
 
     /// Asks the workflow to start or stop the film (phone.yml watches for "simwalk film: <word>")
