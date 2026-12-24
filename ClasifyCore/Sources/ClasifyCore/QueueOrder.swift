@@ -106,6 +106,7 @@ public enum QueueOrder {
 
     /// CLA-396: the offline skip's step for the entry that cannot play.
     public static func offlineSkip(index: Int, entries: Int, queued: Int, count: Int) -> OfflineSkip {
-        index < entries - 1 ? .next : .end
+        if index < entries - 1 { return .next }
+        return queued < count ? .topUpFirst : .end  // #1286: the rows not queued yet come first
     }
 }
