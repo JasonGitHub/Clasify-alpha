@@ -57,6 +57,8 @@ public struct InnerLoad: Equatable, Sendable {
     /// When the read started: with no network it shows Can't Reach after `AppState.loadLimit`,
     /// as the front's lists do (CLA-365).
     public var since = 0.0
+    /// #1292 (log only): the 10 s load limit cut it (`AppState.innerReadCut`), not a failed answer.
+    public var cut = false
 }
 
 /// The songs read of one entry (`InnerAlbums.songs`): the entry, the read's token, its failure,
@@ -71,6 +73,8 @@ public struct InnerSongRead: Equatable, Sendable {
     /// #1259: the read ran `AppState.loadLimit` with the network: the page shows the songs known
     /// so far (its late answer still fills it).
     public var long = false
+    /// #1292 (log only): the 10 s load limit cut it (`AppState.innerSongsCut`).
+    public var cut = false
 }
 
 /// What the open entry's song page shows.
