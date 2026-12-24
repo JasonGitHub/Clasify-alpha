@@ -45,7 +45,7 @@ struct PhoneAbout: View {
     }
 
     /// "2,481", as the mock: grouped with commas, whatever the phone's language.
-    static func number(_ n: Int) -> String {
+    nonisolated static func number(_ n: Int) -> String {
         n.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
     }
 
