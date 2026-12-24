@@ -169,6 +169,7 @@ extension ReducerRun {
         // #1259 way B: its early read runs: the page waits for that one, with no second read.
         if let early = s.inner.early, early.list == id {
             s.inner.songs = InnerSongRead(list: id, token: early.token, plays: plays, since: now)
+            s.inner.early = nil  // Codex on 7358760: the token is the open's now; a cut read is not taken again
             return true
         }
         s.tok += 1

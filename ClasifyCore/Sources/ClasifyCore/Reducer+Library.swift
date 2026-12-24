@@ -361,7 +361,11 @@ extension ReducerRun {
                 s.readAt[id] = now
                 noteSavedListRead(id, read)  // saved lists
             }
-            if innerEarly { s.inner.early = nil }
+            if innerEarly {
+                s.inner.early = nil
+                // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
+                if !innerSongs { return }
+            }
             if late { return firstRunLateRead(ok: tracks != nil) }
             if inner { return innerReadAnswered(ok: tracks != nil) }
             if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
