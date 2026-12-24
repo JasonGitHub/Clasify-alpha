@@ -111,21 +111,21 @@ struct PhoneAbout: View {
     nonisolated static func barShows(ready: Bool, scrollUntil: Double) -> Bool { ready && scrollUntil > 0 }
 
     /// The built scroll bar: 3 wide, its part of the 4 pt shorter track as the view over the page.
+    /// The track is the view's height less 4, not a GeometryReader's: in the ZStack beside the
+    /// taller page, a reader got the page's height (the bar filled the view, Designer 3's check).
     private func scrollBar(_ layout: Layout, _ off: Int) -> some View {
-        GeometryReader { geo in
-            let track = geo.size.height, part = layout.view / layout.page
-            Capsule().fill(Color(hex: 0x5d6772))
-                .frame(height: track * part)
-                .offset(y: track * (1 - part) * layout.stop(off) / max(layout.stop(state.aboutLastStep), 1))
-                .animation(.easeOut(duration: 0.15), value: off)
-        }
-        .frame(width: 3)
-        .padding(.vertical, 2)
-        .padding(.trailing, 1.5)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .opacity(Self.barShows(ready: barReadyOverride ?? barReady, scrollUntil: state.scrollUntil) ? 1 : 0)
-        .animation(.easeInOut(duration: 0.4), value: Self.barShows(ready: barReadyOverride ?? barReady, scrollUntil: state.scrollUntil))
-        .accessibilityHidden(true)
+        let track = layout.view - 4, part = layout.view / layout.page
+        return Capsule().fill(Color(hex: 0x5d6772))
+            .frame(width: 3, height: track * part)
+            .offset(y: track * (1 - part) * layout.stop(off) / max(layout.stop(state.aboutLastStep), 1))
+            .animation(.easeOut(duration: 0.15), value: off)
+            .frame(width: 3, height: track, alignment: .top)
+            .padding(.vertical, 2)
+            .padding(.trailing, 1.5)
+            .frame(maxWidth: .infinity, alignment: .topTrailing)
+            .opacity(Self.barShows(ready: barReadyOverride ?? barReady, scrollUntil: state.scrollUntil) ? 1 : 0)
+            .animation(.easeInOut(duration: 0.4), value: Self.barShows(ready: barReadyOverride ?? barReady, scrollUntil: state.scrollUntil))
+            .accessibilityHidden(true)
     }
 }
 
