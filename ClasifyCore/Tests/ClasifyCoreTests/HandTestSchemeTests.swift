@@ -67,4 +67,40 @@ import Testing
         #expect(text.contains(#"("Pell", "Odo", nil, ["#))
         #expect(text.contains(#"("Her Majesty (2019 Mix)", 25)"#))
     }
+
+    /// #1292: hand mode's downloaded songs are a fixed set (`DownloadedRead.stand`), never the
+    /// Simulator's real library. The one place that sets it is inside the Debug-Simulator
+    /// condition and only for hand mode: a Release, TestFlight or store build and the walk
+    /// (`-SimWalk`) keep the real read.
+    @Test func theHandDownloadedSetIsSetOnlyInHandMode() throws {
+        var setters: [(file: String, line: Int)] = []
+        let skip = ["/.build/", "/Tests/", "/vendor/", "/.git/", "/node_modules/"]
+        let files = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)
+        while let url = files?.nextObject() as? URL {
+            guard url.pathExtension == "swift", !skip.contains(where: { url.path.contains($0) }) else { continue }
+            let lines = try Self.read(url).split(separator: "\n", omittingEmptySubsequences: false)
+            for (n, line) in lines.enumerated() where line.contains(".stand =") { setters.append((url.lastPathComponent, n)) }
+        }
+        #expect(setters.map(\.file) == ["PhoneModel.swift"])
+        let model = try Self.read(Self.root.appendingPathComponent("ClasifyPhone/PhoneModel.swift"))
+            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let at = setters.first?.line else { return }
+        #expect(model[at].contains("if SimWalk.hand {"))
+        let directive = model[..<at].last { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+        #expect(directive?.trimmingCharacters(in: .whitespaces) == Self.condition)
+        // The default is no stand-in: the real read.
+        let read = try Self.read(Self.root.appendingPathComponent("ClasifyAppleMusic/Sources/ClasifyAppleMusic/DownloadedRead.swift"))
+        #expect(read.contains("public var stand: (@MainActor () -> DownloadedSet)?\n"))
+    }
+
+    /// #1292: the stand-in set is memory only. The downloaded read and the hand library write
+    /// nothing to disk (no file, no defaults), so hand mode adds nothing stored.
+    @Test func theHandDownloadedSetWritesNothing() throws {
+        for path in ["ClasifyAppleMusic/Sources/ClasifyAppleMusic/DownloadedRead.swift", "ClasifyPhone/SimHand.swift"] {
+            let text = try Self.read(Self.root.appendingPathComponent(path))
+            for word in ["FileManager", ".write(", "UserDefaults", "createFile", "cachesDirectory", "Data(contentsOf"] {
+                #expect(!text.contains(word), "\(path): \(word)")
+            }
+        }
+    }
 }

@@ -97,6 +97,15 @@ import Foundation
         return (0..<count).map { songs[($0 * step) % songs.count] }
     }
 
+    /// #1292: the downloaded songs of hand mode (`DownloadedRead.stand`), so Offline Mode and
+    /// no network can be tried by hand: the first 8 albums and the playlist "Short Ones".
+    static let downloadedAlbums = 8
+    static let downloaded: DownloadedSet = {
+        let albumIDs = Set((0..<downloadedAlbums).map { "applemusic:album:sh\($0)" })
+        let kept = songs.filter { $0.album.map { albumIDs.contains($0.id) } ?? false }
+        return DownloadedSet(songs: Set(kept.map(\.id)), playlists: [lists[3].id], artistNames: Set(kept.map(\.artist)))
+    }()
+
     /// The songs that a list, album or other context of the store holds, in their order.
     static func contextSongs(_ context: String?) -> [Track] {
         guard let context else { return songs }
