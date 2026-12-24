@@ -71,33 +71,89 @@ import Testing
         #expect(s.current == nil && s.tracks(in: Self.mix).count == 2)
     }
 
-    @Test func anUnreadAlbumReadsAsTheFrontsPanelButShowsTheSongsItHas() {
+    @Test func anUnreadAlbumReadsAsTheFrontsPanelAndWaitsForItsWholeList() {
         var s = InnerAlbumsTests.wide()
         let id = s.coverFlowAlbums[0].id
         let fx = send(&s, .flowTap(index: 0), now: 100)
         let token = s.inner.songs?.token ?? -1
         #expect(fx.contains(.fetchTracks(token: token, playlist: id)))
-        #expect(s.innerPage == .songs && !s.tracks(in: id).isEmpty)  // from the albums list
+        // #1259 (Jason's BUILD OK 15:57 JST 12-24): its library songs no longer show alone while
+        // the whole list is read (before: `.songs`, from the albums list).
+        #expect(s.innerPage == .loading && !s.tracks(in: id).isEmpty)
     }
 
-    /// #1259 (Jason 15:36 JST 12-24, build 179: "the album content will jump"; his recording
-    /// shows 1 song row for about 0.6 s, then all rows at once). An album opens before its songs
-    /// were read: `tracks(in:)` gives only its songs in the library (CLA-46), so the page shows
-    /// those rows, and the read's answer then adds the rest. RED on purpose: the page shows no
-    /// part of the list while it is read; it shows either no rows (a wait) or the whole album.
-    /// The look of that wait is not decided (Designer 2 and Jason).
-    @Test func anOpenAlbumShowsNoPartOfItsSongsWhileTheyAreRead() {
+    // #1259 (Jason 15:36 JST 12-24, build 179: "the album content will jump"; his BUILD OK 15:57
+    // JST 12-24, spec design-review/iphone-cx/sideways/album-opens/spec.md): an album that opens
+    // before its whole list was read shows the songs wait until the read ends, also when some
+    // of its songs are in the library. The rows then come in once, with the count.
+
+    /// Album 0 of `InnerAlbumsTests.wide()` (1 library song, "t0"), opened at 100 before its
+    /// songs were read; and its whole list of 4 songs, t0 first.
+    func openedUnread() -> (s: AppState, id: String, token: Int, whole: [Track]) {
         var s = InnerAlbumsTests.wide()
         let id = s.coverFlowAlbums[0].id
         let album = s.album(id)
         send(&s, .flowTap(index: 0), now: 100)
-        let token = s.inner.songs?.token ?? -1
-        #expect(s.inner.open && s.inner.songs?.list == id)
-        let shownWhileRead = s.innerPage == .songs ? s.tracks(in: id).count : 0
+        #expect(s.inner.open && s.inner.songs?.list == id && s.tracks(in: id).count == 1)
         let whole = (0..<4).map { Track(id: $0 == 0 ? "t0" : "\(id)-\($0)", title: "s\($0)", artist: "a", duration: 100, album: album) }
+        return (s, id, s.inner.songs?.token ?? -1, whole)
+    }
+
+    /// The spec's point 1. Before: 1 row for about 0.6 s, then 4 (red on 593ccdc, run 51528307352).
+    @Test func anOpenAlbumShowsNoPartOfItsSongsWhileTheyAreRead() {
+        let o = openedUnread(), id = o.id, token = o.token, whole = o.whole
+        var s = o.s
+        let shownWhileRead = s.innerPage == .songs ? s.tracks(in: id).count : 0
+        #expect(s.innerPage == .loading)  // its library song does not show alone
         send(&s, .tracksLoaded(token: token, playlist: id, tracks: whole), now: 100.6)
         #expect(s.innerPage == .songs && s.tracks(in: id).count == 4)
         #expect(shownWhileRead == 0 || shownWhileRead == 4, "\(shownWhileRead) rows while the read ran, then 4")
+    }
+
+    /// Point 3: songs read before show at once, with no wait, and no read starts.
+    @Test func anAlbumReadBeforeShowsItsSongsAtOnce() {
+        let o = openedUnread(), id = o.id, token = o.token, whole = o.whole
+        var s = o.s
+        send(&s, .tracksLoaded(token: token, playlist: id, tracks: whole), now: 101)
+        send(&s, .albumClose, now: 102)
+        let fx = send(&s, .flowTap(index: 0), now: 103)
+        #expect(s.inner.open && s.innerPage == .songs && s.tracks(in: id).count == 4 && s.inner.songs == nil)
+        #expect(!fx.contains { if case .fetchTracks = $0 { true } else { false } })
+    }
+
+    /// Point 4: offline, the known songs show at once, as before.
+    @Test func offlineAnOpenAlbumShowsItsKnownSongsAtOnce() {
+        var s = InnerAlbumsTests.wide()
+        s.offlineBox.value.path = false  // no network, already known
+        s.offlineBox.value.noNetwork = true
+        let id = s.coverFlowAlbums[0].id
+        send(&s, .flowTap(index: 0), now: 100)
+        #expect(s.inner.open && s.innerPage == .songs && s.tracks(in: id).count == 1)
+    }
+
+    /// Point 5: a failed read shows the known songs; Can't Reach only when no song is known
+    /// (`aFailedReadShowsCantReachAndOpeningAgainReadsAgain`).
+    @Test func aFailedReadShowsTheKnownSongs() {
+        let o = openedUnread(), id = o.id, token = o.token
+        var s = o.s
+        send(&s, .tracksLoaded(token: token, playlist: id, tracks: nil), now: 101)
+        #expect(s.innerPage == .songs && s.tracks(in: id).count == 1)
+    }
+
+    /// Point 5: online, a read that takes 10 s shows the known songs; its late answer still
+    /// fills the page.
+    @Test func aReadOfTenSecondsShowsTheKnownSongsThenItsAnswer() {
+        let o = openedUnread(), id = o.id, token = o.token, whole = o.whole
+        var s = o.s
+        #expect(!s.tickDue(at: 100 + AppState.loadLimit - 0.1))
+        send(&s, .tick, now: 100 + AppState.loadLimit - 0.1)
+        #expect(s.innerPage == .loading)
+        #expect(s.tickDue(at: 100 + AppState.loadLimit))
+        send(&s, .tick, now: 100 + AppState.loadLimit)
+        #expect(s.innerPage == .songs && s.tracks(in: id).count == 1)
+        #expect(!s.tickDue(at: 100 + AppState.loadLimit + 1))  // once
+        send(&s, .tracksLoaded(token: token, playlist: id, tracks: whole), now: 112)
+        #expect(s.innerPage == .songs && s.tracks(in: id).count == 4)
     }
 
     @Test func withNoNetworkTheSongsReadShowsCantReachAfterTheLoadLimit() {
