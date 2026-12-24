@@ -18,11 +18,14 @@ public enum InnerTurn: String, Equatable, Sendable {
     /// The turn for a window `width` x `height` points on a display whose short side is `side`,
     /// when the app may turn `turns` and the last wide way was `lastWide` (`.left`, `.right`, or
     /// `.none` when the app has not been wide yet).
+    /// #1267 (Builder 5's Duo run 51601365513): `upsideDown` is the tall window's own way: iOS can
+    /// show it `portraitUpsideDown`, 180 degrees from `portrait`, and then the turn is the other one.
     public static func of(width: Double, height: Double, displayShortSide side: Double,
-                          turns: PhoneTurns, lastWide: InnerTurn) -> InnerTurn {
+                          turns: PhoneTurns, lastWide: InnerTurn, upsideDown: Bool = false) -> InnerTurn {
         guard turns == .wideOnly, height > width, width > 0,
               side >= PhoneScreen.innerMinSide, side < PhoneScreen.iPadMinSide else { return .none }
-        return lastWide == .left ? .left : .right
+        let portraitTurn: InnerTurn = lastWide == .left ? .left : .right
+        return upsideDown ? (portraitTurn == .left ? .right : .left) : portraitTurn
     }
 
     /// The turn in degrees, clockwise as SwiftUI's `rotationEffect` turns.
@@ -102,6 +105,7 @@ public struct InnerTurnTracker: Equatable, Sendable {
     private struct Seen: Equatable, Sendable {
         var width, height, side: Double
         var turns: PhoneTurns
+        var upsideDown: Bool
     }
 
     public init() {}
@@ -110,19 +114,22 @@ public struct InnerTurnTracker: Equatable, Sendable {
     /// and, for a wide window, the way iOS shows it (`wideWay`: `.left`, `.right`, or `.none` when
     /// not known). Returns the log line when the turn changes, else nil.
     public mutating func update(width: Double, height: Double, displayShortSide side: Double,
-                                turns: PhoneTurns, wideWay: InnerTurn) -> String? {
+                                turns: PhoneTurns, wideWay: InnerTurn, upsideDown: Bool = false) -> String? {
         // Codex on #1329: a turn from one wide way straight to the other keeps the size, so the
         // way is kept before the repeat check.
         if width > height, wideWay != .none { lastWide = wideWay }
-        let seen = Seen(width: width, height: height, side: side, turns: turns)
+        let seen = Seen(width: width, height: height, side: side, turns: turns, upsideDown: upsideDown)
         guard seen != last else { return nil }
         last = seen
-        let new = InnerTurn.of(width: width, height: height, displayShortSide: side, turns: turns, lastWide: lastWide)
+        let new = InnerTurn.of(width: width, height: height, displayShortSide: side, turns: turns, lastWide: lastWide,
+                               upsideDown: upsideDown)
         guard new != turn else { return nil }
         turn = new
         // #1267 (CTO): a first unfold held tall has no wide way yet and takes `.right`; the line
         // says so, so a Simulator run shows whether that is 180 degrees off.
-        return new.line(width: width, height: height) + (new != .none && lastWide == .none ? ", no wide way seen yet" : "")
+        guard new != .none else { return new.line(width: width, height: height) }
+        return new.line(width: width, height: height) + (upsideDown ? ", tall upside down" : ", tall portrait")
+            + (lastWide == .none ? ", no wide way seen yet" : "")
     }
 }
 
