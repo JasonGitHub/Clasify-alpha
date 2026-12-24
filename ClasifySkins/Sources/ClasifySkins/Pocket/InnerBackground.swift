@@ -115,6 +115,7 @@ struct InnerBackground: View {
     /// #1270 (tests only): the time of the last frame the clock drew (its entry's date), so a
     /// test reads the window only after the settled frame is drawn. Nothing drawn reads it.
     @ObservationIgnored private(set) var lastFrameDate = 0.0
+    @ObservationIgnored var frameDates: [Double] = []  // DIAG
 
     init() {}
 
@@ -123,6 +124,7 @@ struct InnerBackground: View {
     func countFrame(at date: Double) {
         frames += 1
         lastFrameDate = date
+        frameDates.append(date)
     }
 
     /// Keeps `picture` for `id`; the oldest picture not in `drawn` goes first.

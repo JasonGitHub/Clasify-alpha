@@ -162,6 +162,10 @@ import Testing
             guard CACurrentMediaTime() - start < 5 else {
                 let why: String = "\(what): no settled frame drawn in 5 s (aimed after the move \(moved.map { ease.since >= $0 } ?? true), "
                     + "settled \(ease.settled(at: now)), last frame \(String(format: "%.2f", ease.settleTime - rig.cache.lastFrameDate)) s before the settle)"
+                let since = ease.since
+                let sched = GlideScheduleLog.shared.withLock { $0.suffix(6) }.map { String(format: "start %+.4f until %+.4f count %d last %+.4f", $0.0 - since, $0.1 - since, $0.2, $0.3 - since) }
+                let dates = rig.cache.frameDates.suffix(8).map { String(format: "%+.4f", $0 - since) }
+                print("DIAG \(what): settle at +\(String(format: "%.4f", ease.settleTime - since)), frames \(dates), schedules \(sched)")
                 Issue.record("\(why)")
                 throw NoRest()
             }

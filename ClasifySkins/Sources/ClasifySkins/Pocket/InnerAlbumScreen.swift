@@ -1,6 +1,10 @@
 import ClasifyCore
 import QuartzCore
 import SwiftUI
+import Synchronization
+
+/// DIAG only (not for merge): each schedule asked: start, until, count, last entry.
+enum GlideScheduleLog { static let shared = Mutex<[(Double, Double, Int, Double)]>([]) }
 
 /// Skins 1 (#1170, plan section 12, part 6): the album screen of the iPhone Duo's inner display
 /// held wide, and of an iPhone on its side: the background, the album strip and the title under
@@ -147,8 +151,12 @@ struct InnerGlideSchedule: TimelineSchedule {
     let until: Date?
 
     func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
-        guard let until, until > start else { return [start] }
+        guard let until, until > start else {
+            GlideScheduleLog.shared.withLock { $0.append((start.timeIntervalSinceReferenceDate, until?.timeIntervalSinceReferenceDate ?? -1, 0, start.timeIntervalSinceReferenceDate)) }
+            return [start]
+        }
         let count = min(Int(until.timeIntervalSince(start) * 120) + 1, 600)
+        GlideScheduleLog.shared.withLock { $0.append((start.timeIntervalSinceReferenceDate, until.timeIntervalSinceReferenceDate, count, start.timeIntervalSinceReferenceDate + Double(count) / 120)) }
         return (0...count).map { start.addingTimeInterval(Double($0) / 120) }
     }
 }
