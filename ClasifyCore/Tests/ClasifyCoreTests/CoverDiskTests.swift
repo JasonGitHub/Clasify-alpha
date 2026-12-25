@@ -129,6 +129,102 @@ struct CoverDiskTests {
         #expect(await store.data(for: kept) != nil)
     }
 
+    /// #1355: when the kept covers alone pass the limit, the limit wins: the least recently
+    /// used kept one goes.
+    @Test func keptCoversAlonePastTheLimitGoTooOldestFirst() async {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        final class Clock: @unchecked Sendable {  // only the test's one task reads and moves it
+            var t = Date(timeIntervalSince1970: 1_000_000)
+        }
+        let clock = Clock()
+        let store = DiskCoverStore(folder: folder, limit: 25, now: { clock.t })
+        let ids = (0..<3).map { Self.apple + "?k\($0)" }
+        await store.protect(Set(ids))
+        for id in ids { await store.store(Data(count: 10), for: id); clock.t += 1 }
+        #expect(await store.size() == 20)
+        #expect(await store.data(for: ids[0]) == nil)
+        #expect(await store.data(for: ids[1]) != nil && store.data(for: ids[2]) != nil)
+    }
+
+    /// #1355 (CTO point 1): a start while online with a full store. The kept set is in memory
+    /// only, so before the phone marks it again (when the downloaded read lands) a new cover can
+    /// push a kept one out. The next keep run fetches it again, and its line counts it.
+    @Test func aRestartBeforeTheKeptSetIsMarkedCanLoseAKeptCoverAndTheRunFetchesItAgain() async {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        final class Clock: @unchecked Sendable {  // only the test's one task reads and moves it
+            var t = Date(timeIntervalSince1970: 1_000_000)
+        }
+        let clock = Clock()
+        let kept = Self.apple + "?downloaded"
+        let first = DiskCoverStore(folder: folder, limit: 25, now: { clock.t })
+        _ = await OfflineCovers.keep([kept], disk: first, fetch: { _ in Data(count: 10) }, valid: { _ in true })
+        clock.t += 1
+        await first.store(Data(count: 10), for: Self.apple + "?a")
+        clock.t += 1
+        let restarted = DiskCoverStore(folder: folder, limit: 25, now: { clock.t })  // a new launch: nothing marked
+        await restarted.store(Data(count: 10), for: Self.apple + "?b")  // the oldest goes: the kept one
+        #expect(await restarted.has(kept) == false)
+        let run = await OfflineCovers.keep([kept], disk: restarted, fetch: { _ in Data(count: 10) }, valid: { _ in true })
+        #expect(run.fetched == 1 && run.onDisk == 0)
+        #expect(await restarted.split().kept.files == 1)
+        // Marked as soon as the downloaded read lands: a new cover then pushes out another one.
+        clock.t += 1
+        await restarted.store(Data(count: 10), for: Self.apple + "?c")
+        #expect(await restarted.has(kept))
+    }
+
+    /// #1355 (log only): the store's files by cover size, from the calls since start.
+    @Test func theSizeLineSplitsTheStoreByCoverSize() async {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = DiskCoverStore(folder: folder, limit: 2_000)
+        await old.store(Data(count: 400), for: "https://is1-ssl.mzstatic.com/image/thumb/Music/o/640x640bb.jpg")
+        let store = DiskCoverStore(folder: folder, limit: 2_000)  // a new launch: that one is not seen yet
+        await store.store(Data(count: 100), for: Self.apple)
+        await store.store(Data(count: 300), for: Self.appleLarge)
+        await store.store(Data(count: 50), for: "https://is1-ssl.mzstatic.com/image/thumb/Music/x/100x100bb.jpg")
+        await store.protect([Self.appleLarge])
+        let split = await store.split()
+        #expect(split.small == .init(files: 1, bytes: 100) && split.large == .init(files: 1, bytes: 300))
+        #expect(split.other == .init(files: 1, bytes: 50) && split.unseen == .init(files: 1, bytes: 400))
+        #expect(split.kept == .init(files: 1, bytes: 300))
+        var line = CoverDisk.Split()
+        line.small = .init(files: 40, bytes: 1_400_000)
+        line.large = .init(files: 12, bytes: 1_310_000)
+        line.unseen = .init(files: 900, bytes: 90_100_000)
+        line.kept = .init(files: 6, bytes: 520_000)
+        #expect(line.line == "covers on disk by size: 300 px 40 (1.4 MB), 640 px 12 (1.3 MB), other 0 (0.0 MB), "
+            + "not seen since start 900 (90.1 MB); kept for downloaded music 6 (0.5 MB)")
+        #expect(CoverDisk.side(Self.apple) == 300 && CoverDisk.side(Self.appleLarge) == 640 && CoverDisk.side("https://x/a.jpg") == 0)
+    }
+
+    /// #1355 (log only): the size line comes with the first "covers on disk" line, then at most
+    /// once a minute.
+    @Test func theSizeLineComesAtStartThenAtMostOnceAMinute() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        final class Lines: @unchecked Sendable {  // only the store's actor appends, one call at a time
+            var all: [String] = []
+        }
+        final class Clock: @unchecked Sendable {  // only the store's actor reads it, the test moves it between awaits
+            var t = Date(timeIntervalSince1970: 1_000_000)
+        }
+        let lines = Lines(), clock = Clock()
+        let store = DiskCoverStore(folder: folder, limit: 2_000, now: { clock.t }, log: { lines.all.append($0) },
+                                   logInterval: .milliseconds(20))
+        _ = await store.data(for: Self.apple)
+        #expect(lines.all.filter { $0.hasPrefix("covers on disk by size: ") }.count == 1)
+        await store.store(Data(count: 10), for: Self.apple)
+        for _ in 0..<300 where lines.all.filter({ $0.hasPrefix("covers on disk: ") }).count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(lines.all.filter { $0.hasPrefix("covers on disk by size: ") }.count == 1)  // within the minute: none
+        clock.t += DiskCoverStore.splitInterval
+        await store.store(Data(count: 10), for: Self.appleLarge)
+        for _ in 0..<300 where lines.all.filter({ $0.hasPrefix("covers on disk by size: ") }).count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(lines.all.filter { $0.hasPrefix("covers on disk by size: ") }.count == 2)
+    }
+
     @Test func aCoverBiggerThanTheLimitIsNotKept() async {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -141,17 +237,20 @@ struct CoverDiskTests {
     @Test func theLogLineHasTheSizeAndTheCounts() {
         #expect(CoverDisk.line(bytes: 82_449_000, limit: DiskCoverStore.defaultLimit, files: 1234, removed: 3, refused: 1,
                                fromDisk: 340, fromNetwork: 25)
-            == "covers on disk: 82.4 MB of 300 MB, 1234 files, 3 removed, 1 refused; since start 340 from disk, 25 from network")
+            == "covers on disk: 82.4 MB of 500 MB, 1234 files, 3 removed, 1 refused; since start 340 from disk, 25 from network")
     }
 
     @Test func theStoreLogsAtStartThenAtMostOneLinePerInterval() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         final class Lines: @unchecked Sendable {  // only the store's actor appends, one call at a time
-            var all: [String] = []
+            var lines: [String] = []
+            /// The "covers on disk:" lines (#1355: the size line has its own test).
+            var all: [String] { lines.filter { $0.hasPrefix("covers on disk: ") } }
+            func append(_ line: String) { lines.append(line) }
         }
         let lines = Lines()
-        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.all.append($0) }, logInterval: .milliseconds(600))
+        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.append($0) }, logInterval: .milliseconds(600))
         let started = ContinuousClock.now
         _ = await store.data(for: Self.apple)  // the first read of the folder
         #expect(lines.all == ["covers on disk: 0.0 MB of 0 MB, 0 files, 0 removed, 0 refused; since start 0 from disk, 0 from network"])
@@ -178,10 +277,13 @@ struct CoverDiskTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         await DiskCoverStore(folder: folder, limit: 2_000).store(Data(count: 10), for: Self.apple)
         final class Lines: @unchecked Sendable {  // only the store's actor appends, one call at a time
-            var all: [String] = []
+            var lines: [String] = []
+            /// The "covers on disk:" lines (#1355: the size line has its own test).
+            var all: [String] { lines.filter { $0.hasPrefix("covers on disk: ") } }
+            func append(_ line: String) { lines.append(line) }
         }
         let lines = Lines()
-        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.all.append($0) }, logInterval: .milliseconds(100))
+        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.append($0) }, logInterval: .milliseconds(100))
         await store.store(Data(count: 2_001), for: Self.apple + "?big")  // the first call: refused
         // Counted turns, not a fixed 0.5 s: on a busy runner the line comes later (#1320 follow-up).
         let line = "covers on disk: 0.0 MB of 0 MB, 1 files, 0 removed, 1 refused; since start 0 from disk, 0 from network"

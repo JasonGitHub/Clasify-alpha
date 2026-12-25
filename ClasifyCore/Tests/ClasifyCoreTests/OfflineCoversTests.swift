@@ -84,7 +84,8 @@ struct OfflineCoversTests {
         #expect(OfflineCovers.mainArtID(Track(id: "x", title: "x", artist: "a", duration: 1, coverID: small), smallStandsIn: false) == small)
         #expect(s.downloadedArt.ids.contains(large) && s.downloadedArt.ids.contains(Self.cover("R", 640))
                 && s.downloadedArt.ids.contains(Self.cover("Road", 640)))
-        #expect(!s.downloadedArt.ids.contains(small))
+        // #1355: the strip's default cover of each downloaded album is kept too.
+        #expect(s.downloadedArt.ids.contains(small))
     }
 
     @Test func onlyTheDownloadedAppleMusicCovers() {
@@ -183,8 +184,8 @@ struct OfflineCoversTests {
     }
 
     @Test func theLogLines() {
-        #expect(OfflineCovers.line(albums: 2, playlists: 1, kept: .init(onDisk: 0, fetched: 2, failed: 0, bytes: 210_000))
-                == "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB")
+        #expect(OfflineCovers.line(albums: 2, playlists: 1, covers: 6, strip: 3, kept: .init(onDisk: 1, fetched: 5, failed: 0, bytes: 410_000))
+                == "offline covers: downloaded albums 2, playlists 1, covers 6 (strip 3), on disk 1, fetched 5, failed 0, 0.4 MB")
         #expect(OfflineCovers.emptyLine(covers: 1, large: 1, memory: 0, disk: 0, loading: 0, network: false)
                 == "main art: empty, covers 1, asked large 1 default 0, in memory 0, on disk 0, loading 0, network no")
     }
@@ -223,6 +224,7 @@ struct OfflineCoversTests {
         #expect(strip.contains(Self.cover("B", 300)) && strip.contains(Self.cover("R", 300)))
         let kept = Set(s.downloadedArt.ids)
         for id in strip { #expect(kept.contains(id), "\(id) is not kept on disk") }
+        #expect(s.downloadedArt.strip >= Set(strip).count)
     }
 }
 
