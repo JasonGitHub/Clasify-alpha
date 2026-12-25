@@ -206,4 +206,23 @@ struct OfflineCoversTests {
         #expect(kept.fetched == 1 && kept.onDisk == 0)
         #expect(FileManager.default.fileExists(atPath: store.fileURL(for: r).path))
     }
+
+    // MARK: #1355 (P3, Jason OK 16:27 JST 12-25): the album strip's covers offline
+
+    /// RED first: offline, Cover Flow shows the downloaded albums (B, R) and the Road playlist.
+    /// The side covers draw the default (300 px) cover (`CoverSize`: the large one only within
+    /// `coverFlowLargeNear` of the middle). The keep run puts only the large covers on disk, so
+    /// offline the side covers show only if the cover store still has them.
+    @Test func theStripsDefaultCoversOfTheDownloadedMusicGoToDiskToo() {
+        let s = phone()
+        var offline = s
+        send(&offline, .networkPath(satisfied: false), now: 10)
+        send(&offline, .tick, now: 10 + AppState.offlineWait)
+        #expect(offline.downloadedOnly)
+        let strip = offline.coverFlowAlbums.compactMap { offline.albumCovers[$0.id] }
+        #expect(strip.contains(Self.cover("B", 300)) && strip.contains(Self.cover("R", 300)))
+        let kept = Set(s.downloadedArt.ids)
+        for id in strip { #expect(kept.contains(id), "\(id) is not kept on disk") }
+    }
 }
+

@@ -110,6 +110,25 @@ struct CoverDiskTests {
         #expect(await store.size() == 20)
     }
 
+    /// #1355 RED first: a cover that the keep run put on disk for a downloaded album goes when
+    /// newer covers fill the store before the next run, so offline it is missing.
+    @Test func aKeptCoverOfTheDownloadedMusicStaysPastTheLimit() async {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        final class Clock: @unchecked Sendable {  // only the test's one task reads and moves it
+            var t = Date(timeIntervalSince1970: 1_000_000)
+        }
+        let clock = Clock()
+        let store = DiskCoverStore(folder: folder, limit: 25, now: { clock.t })
+        let kept = Self.apple + "?downloaded"
+        _ = await OfflineCovers.keep([kept], disk: store, fetch: { _ in Data(count: 10) }, valid: { _ in true })
+        for k in 0..<3 {  // browsing online: newer covers come
+            clock.t += 1
+            await store.store(Data(count: 10), for: Self.apple + "?other\(k)")
+        }
+        #expect(await store.data(for: kept) != nil)
+    }
+
     @Test func aCoverBiggerThanTheLimitIsNotKept() async {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
