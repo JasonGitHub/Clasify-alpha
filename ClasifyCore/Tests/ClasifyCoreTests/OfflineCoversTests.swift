@@ -226,5 +226,33 @@ struct OfflineCoversTests {
         for id in strip { #expect(kept.contains(id), "\(id) is not kept on disk") }
         #expect(s.downloadedArt.strip >= Set(strip).count)
     }
+
+    /// Codex on set #1357 (1): a downloaded read that changes the set while online changes the
+    /// key that the phone's protect step follows, so new downloads are marked too.
+    @Test func aNewDownloadedSetChangesTheReadKey() {
+        var s = phone()
+        let before = s.offlineCoversReadKey
+        send(&s, .downloadedRead(DownloadedSet(songs: ["b1", "r1", "c1"], playlists: ["road"])))
+        #expect(s.downloaded?.songs.contains("c1") == true)
+        #expect(s.offlineCoversReadKey != before)
+        let after = s.offlineCoversReadKey
+        send(&s, .downloadedRead(DownloadedSet(songs: ["b1", "r1", "c1"], playlists: ["road"])))  // the same set
+        #expect(s.offlineCoversReadKey == after)
+    }
+
+    /// Codex on set #1357 (2): a partly downloaded album whose songs carry two cover addresses.
+    /// The strip draws the album's cover from its first song with one (`albumCovers`), not from
+    /// the first downloaded song, so that is the cover kept, at both sizes.
+    @Test func aPartlyDownloadedAlbumKeepsTheCoverTheStripDraws() {
+        var s = phone()
+        var b0 = Self.song("b0", album: "B")
+        b0.coverID = Self.cover("B-first", 300)
+        b0.largeCoverID = Self.cover("B-first", 640)
+        s.library[0].tracks.insert(b0, at: 0)  // the album's first song, not downloaded
+        #expect(s.albumCovers["applemusic:album:B"] == Self.cover("B-first", 300))
+        let ids = s.downloadedArt.ids
+        #expect(ids.contains(Self.cover("B-first", 300)))
+        #expect(ids.contains(Self.cover("B-first", 640)))
+    }
 }
 
