@@ -10,10 +10,14 @@ public protocol CoverStore: Sendable {
     func store(_ data: Data, for coverID: String) async
     /// The cover is on disk. It counts as a use, so the least-recently-used trim keeps it longer.
     func has(_ coverID: String) async -> Bool
+    /// #1355: the covers of the downloaded music (the keep run's IDs). The trim removes them
+    /// last; when they alone pass the limit, the limit wins. In memory only: nothing is saved.
+    func protect(_ coverIDs: Set<String>) async
 }
 
 extension CoverStore {
     public func has(_ coverID: String) async -> Bool { await data(for: coverID) != nil }
+    public func protect(_ coverIDs: Set<String>) async {}
 }
 
 public enum CoverDisk {
@@ -38,6 +42,34 @@ public enum CoverDisk {
         return (image, disk == nil ? nil : data)
     }
 
+    /// #1355 (log only): the side in pixels that an Apple cover URL names ("…/300x300bb.jpg"
+    /// gives 300); 0 for any other.
+    public static func side(_ coverID: String) -> Int {
+        guard let last = coverID.split(separator: "/").last, let x = last.firstIndex(of: "x"),
+              let side = Int(last[..<x]), last[last.index(after: x)...].hasPrefix("\(side)") else { return 0 }
+        return side
+    }
+
+    /// #1355 (log only): the store's files by cover size, and the covers kept for downloaded music.
+    public struct Split: Equatable, Sendable {
+        public struct Part: Equatable, Sendable {
+            public var files = 0, bytes = 0
+        }
+        public var small = Part(), large = Part(), other = Part(), unseen = Part(), kept = Part()
+        public init() {}
+        mutating func add(_ part: WritableKeyPath<Split, Part>, bytes: Int) {
+            self[keyPath: part].files += 1
+            self[keyPath: part].bytes += bytes
+        }
+        /// "covers on disk by size: 300 px 40 (1.4 MB), 640 px 12 (1.3 MB), other 0 (0.0 MB),
+        /// not seen since start 900 (90.1 MB); kept for downloaded music 6 (0.5 MB)". Counts and MB only.
+        public var line: String {
+            func part(_ p: Part) -> String { "\(p.files) (" + String(format: "%.1f MB", Double(p.bytes) / 1_000_000) + ")" }
+            return "covers on disk by size: 300 px \(part(small)), 640 px \(part(large)), other \(part(other)), "
+                + "not seen since start \(part(unseen)); kept for downloaded music \(part(kept))"
+        }
+    }
+
     /// CLA-307 (log only): "covers on disk: 82.4 MB of 100 MB, 1234 files, 0 removed, 0 refused;
     /// since start 340 from disk, 25 from network". Removed: files the limit pushed out.
     /// Refused: covers bigger than the limit, never written. No names or URLs.
@@ -54,8 +86,9 @@ public enum CoverDisk {
 /// off the main actor. Read and write failures count as "not on disk": a cover then loads from
 /// the network, as before.
 public actor DiskCoverStore: CoverStore {
-    /// 300 MB (Jason 20:55 JST 12-14, CLA-307; 100 MB from 17:35 JST 12-12 was full and trimmed on each new cover).
-    public static let defaultLimit = 300 * 1_000_000
+    /// 500 MB (Jason 16:29 JST 12-25, #1355; 300 MB from 20:55 JST 12-14, CLA-307; 100 MB from
+    /// 17:35 JST 12-12 was full and trimmed on each new cover).
+    public static let defaultLimit = 500 * 1_000_000
 
     private let folder: URL
     private let limit: Int
@@ -72,6 +105,14 @@ public actor DiskCoverStore: CoverStore {
     private let logInterval: Duration
     private var linePending = false
     private var lastLine: String?
+    /// #1355: the file names of the covers of the downloaded music (`protect`), in memory only.
+    private var protected: Set<String> = []
+    /// #1355 (log only): each file's cover side in pixels (300, 640; 0 for any other), learned
+    /// from the calls since start: the file name is a hash, so the size is in the URL only.
+    private var sides: [String: Int] = [:]
+    /// #1355 (log only): when the size line was last written. At most one a `splitInterval`.
+    private var splitAt: Date?
+    public static let splitInterval: TimeInterval = 60
 
     public init(folder: URL, limit: Int = defaultLimit, now: @escaping @Sendable () -> Date = { Date() },
                 log: (@Sendable (String) -> Void)? = nil, logInterval: Duration = .seconds(5)) {
@@ -93,6 +134,7 @@ public actor DiskCoverStore: CoverStore {
     public func data(for coverID: String) async -> Data? {
         let name = Self.fileName(coverID)
         loadIndex()
+        learn(coverID, name)
         guard files?[name] != nil, let data = try? Data(contentsOf: url(name)) else { return nil }
         fromDisk += 1
         changed()
@@ -108,6 +150,7 @@ public actor DiskCoverStore: CoverStore {
     public func has(_ coverID: String) async -> Bool {
         let name = Self.fileName(coverID)
         loadIndex()
+        learn(coverID, name)
         guard let size = files?[name]?.size else { return false }
         guard FileManager.default.fileExists(atPath: url(name).path) else {
             files?[name] = nil
@@ -129,6 +172,7 @@ public actor DiskCoverStore: CoverStore {
         }
         let name = Self.fileName(coverID)
         loadIndex()
+        learn(coverID, name)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: url(name), options: .atomic)
@@ -141,6 +185,15 @@ public actor DiskCoverStore: CoverStore {
         fromNetwork += 1
         trim()
         changed()
+    }
+
+    public func protect(_ coverIDs: Set<String>) async {
+        protected = Set(coverIDs.filter(CoverDisk.keeps).map(Self.fileName))
+        for id in coverIDs where CoverDisk.keeps(id) { learn(id, Self.fileName(id)) }
+    }
+
+    private func learn(_ coverID: String, _ name: String) {
+        if sides[name] == nil { sides[name] = CoverDisk.side(coverID) }
     }
 
     /// The counts changed: one line follows `logInterval` later, with the counts then.
@@ -166,18 +219,43 @@ public actor DiskCoverStore: CoverStore {
         guard line != lastLine else { return }
         lastLine = line
         log?(line)
+        // #1355 (log only): the split by size with the first line, then at most once a minute.
+        let at = now()
+        guard splitAt.map({ at.timeIntervalSince($0) >= Self.splitInterval }) ?? true else { return }
+        splitAt = at
+        log?(split().line)
+    }
+
+    /// #1355 (log only): the files by cover size, from the index in memory (no folder walk).
+    func split() -> CoverDisk.Split {
+        var split = CoverDisk.Split()
+        for (name, file) in files ?? [:] {
+            let side = sides[name]
+            let part: WritableKeyPath<CoverDisk.Split, CoverDisk.Split.Part> =
+                side == 300 ? \.small : side == 640 ? \.large : side == nil ? \.unseen : \.other
+            split.add(part, bytes: file.size)
+            if protected.contains(name) { split.add(\.kept, bytes: file.size) }
+        }
+        return split
     }
 
     /// The bytes on disk, for the tests.
     func size() -> Int { loadIndex(); return total }
 
-    /// Removes the files used least recently until the folder fits in `limit`.
+    /// Removes the files used least recently until the folder fits in `limit`: first those
+    /// that are not `protected` (#1355), then, only when those alone still pass it, the
+    /// protected ones too, least recently used first. The limit wins.
     private func trim() {
         guard total > limit, let all = files else { return }
-        for (name, file) in all.sorted(by: { $0.value.used < $1.value.used }) {
+        let order = all.sorted { a, b in
+            let pa = protected.contains(a.key), pb = protected.contains(b.key)
+            return pa != pb ? !pa : a.value.used < b.value.used
+        }
+        for (name, file) in order {
             guard total > limit else { return }
             try? FileManager.default.removeItem(at: url(name))
             files?[name] = nil
+            sides[name] = nil
             total -= file.size
             removed += 1
         }

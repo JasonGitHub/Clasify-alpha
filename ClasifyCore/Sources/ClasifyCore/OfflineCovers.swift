@@ -39,6 +39,7 @@ public enum OfflineCovers {
         fetch: @escaping @Sendable (String) async -> Data?, valid: @escaping @Sendable (Data) -> Bool
     ) async -> Kept {
         var kept = Kept()
+        await disk.protect(Set(ids))  // #1355: these go last when the store trims
         var missing: [String] = []
         var seen: Set<String> = []
         for id in ids where CoverDisk.keeps(id) && seen.insert(id).inserted {
@@ -71,10 +72,11 @@ public enum OfflineCovers {
         return kept
     }
 
-    /// "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB",
-    /// and ", left 5" when the network stopped being fit during the run.
-    public static func line(albums: Int, playlists: Int, kept: Kept) -> String {
-        "offline covers: downloaded albums \(albums), playlists \(playlists), large on disk \(kept.onDisk), "
+    /// "offline covers: downloaded albums 2, playlists 1, covers 6 (strip 3), on disk 0, fetched 6,
+    /// failed 0, 0.4 MB", and ", left 5" when the network stopped being fit during the run.
+    /// #1355: the covers are the large ones and the strip's (300 px) ones.
+    public static func line(albums: Int, playlists: Int, covers: Int, strip: Int, kept: Kept) -> String {
+        "offline covers: downloaded albums \(albums), playlists \(playlists), covers \(covers) (strip \(strip)), on disk \(kept.onDisk), "
             + "fetched \(kept.fetched), failed \(kept.failed), " + String(format: "%.1f MB", Double(kept.bytes) / 1_000_000)
             + (kept.left > 0 ? ", left \(kept.left)" : "")
     }
@@ -94,6 +96,8 @@ extension OfflineCovers {
     /// library, also a read again that only brings covers, Codex on #1036) and the lists read.
     public struct ReadKey: Equatable, Sendable {
         public var generation: Int, read: Int
+        /// #1355 (Codex on set #1357): the downloaded set's changes (`PhoneOffline.downloadedGeneration`).
+        public var downloaded = 0
     }
 
     /// Codex on set 130 (#1034): a playlist or library read that lands after the downloaded
@@ -110,19 +114,24 @@ extension OfflineCovers {
 public struct DownloadedArt: Equatable, Sendable {
     public var ids: [String]
     public var albums: Int, playlists: Int
+    /// #1355: of `ids`, the strip's (300 px) covers.
+    public var strip = 0
 }
 
 extension AppState {
     /// The reads so far (`OfflineCovers.ReadKey`): two numbers, no pass over the lists.
     public var offlineCoversReadKey: OfflineCovers.ReadKey {
-        OfflineCovers.ReadKey(generation: albumListsGeneration, read: loadedTracks.count)
+        OfflineCovers.ReadKey(generation: albumListsGeneration, read: loadedTracks.count,
+                              downloaded: offlineBox.value.downloadedGeneration)
     }
 
     /// The covers that the phone's main menu asks (`OfflineCovers.mainArtID`, large) for the
     /// downloaded music, offline or not: the playing song, one per downloaded album and each
     /// playlist that Cover Flow shows offline (the default rows' pool, `artPool`), and the
-    /// downloaded songs of the playlists read (the Playlists row). Apple Music covers only.
-    /// Empty before a downloaded read, and off the phone.
+    /// downloaded songs of the playlists read (the Playlists row). #1355 (Jason 16:27 JST 12-25):
+    /// and the default (300 px) cover of each item of that pool, which the album strip draws
+    /// beyond `coverFlowLargeNear` of the middle (the pool's song is the strip's cover song).
+    /// Apple Music covers only. Empty before a downloaded read, and off the phone.
     public var downloadedArt: DownloadedArt {
         guard features.offlineMode, let set = downloaded else { return DownloadedArt(ids: [], albums: 0, playlists: 0) }
         let shown = coverFlowPlaylistsShown ? library.filter {
@@ -140,8 +149,21 @@ extension AppState {
                   seen.insert(id).inserted else { continue }
             ids.append(id)
         }
+        // Codex on set #1357: the covers the strip draws for these albums and playlists
+        // (`albumCovers`, `albumLargeCovers`: the album's first song with a cover, downloaded
+        // or not), else the pool song's own.
+        let small = albumCovers, large = albumLargeCovers
+        var strip = 0
+        for track in pool {
+            let key = track.album?.id ?? track.id
+            for id in [small[key] ?? track.coverID, large[key] ?? track.largeCoverID].compactMap({ $0 })
+            where CoverDisk.keeps(id) && seen.insert(id).inserted {
+                ids.append(id)
+                strip += 1
+            }
+        }
         let playlists = Set(shown.map(\.id))
         return DownloadedArt(ids: ids, albums: pool.filter { !playlists.contains($0.id) }.count,
-                             playlists: pool.filter { playlists.contains($0.id) }.count)
+                             playlists: pool.filter { playlists.contains($0.id) }.count, strip: strip)
     }
 }

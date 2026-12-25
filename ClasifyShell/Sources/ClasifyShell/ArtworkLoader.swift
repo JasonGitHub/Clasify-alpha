@@ -599,6 +599,13 @@ public final class ArtworkLoader {
     }
     @ObservationIgnored private var keeping = false
 
+    /// #1355: marks the covers of the downloaded music in the disk store, so its trim removes
+    /// them last (in memory only, no fetch). The phone calls it when a downloaded read lands,
+    /// before the keep run. Nothing without a disk store (the Mac).
+    public func protectOnDisk(_ ids: [String]) async {
+        await disk?.protect(Set(ids))
+    }
+
     /// Offline main menu (log only): the main menu shows the notes mark: none of the covers its
     /// set asks (`MainArt.firstCoverID`) is in memory or loading, 2 s after the set came. One
     /// line per set at most. Numbers and fixed words only.
