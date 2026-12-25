@@ -148,7 +148,7 @@ struct OfflineCoversTests {
                                             fetch: { await net.fetch($0) }, valid: { _ in true })
         #expect(kept.fetched == OfflineCovers.parallel && kept.left == 6 - OfflineCovers.parallel)
         #expect(await net.asked.count == OfflineCovers.parallel)
-        #expect(OfflineCovers.line(albums: 6, playlists: 0, kept: kept).hasSuffix(", left 4"))
+        #expect(OfflineCovers.line(albums: 6, playlists: 0, covers: 6, strip: 0, kept: kept).hasSuffix(", left 4"))
     }
 
     /// Codex on set 130 (#1034): a playlist or library read that lands after the downloaded read

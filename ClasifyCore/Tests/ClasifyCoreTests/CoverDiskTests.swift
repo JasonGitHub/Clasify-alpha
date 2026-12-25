@@ -144,7 +144,8 @@ struct CoverDiskTests {
         for id in ids { await store.store(Data(count: 10), for: id); clock.t += 1 }
         #expect(await store.size() == 20)
         #expect(await store.data(for: ids[0]) == nil)
-        #expect(await store.data(for: ids[1]) != nil && store.data(for: ids[2]) != nil)
+        #expect(await store.data(for: ids[1]) != nil)
+        #expect(await store.data(for: ids[2]) != nil)
     }
 
     /// #1355 (CTO point 1): a start while online with a full store. The kept set is in memory
