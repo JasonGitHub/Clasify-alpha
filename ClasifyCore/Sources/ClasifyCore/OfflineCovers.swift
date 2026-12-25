@@ -96,6 +96,8 @@ extension OfflineCovers {
     /// library, also a read again that only brings covers, Codex on #1036) and the lists read.
     public struct ReadKey: Equatable, Sendable {
         public var generation: Int, read: Int
+        /// #1355 (Codex on set #1357): the downloaded set's changes (`PhoneOffline.downloadedGeneration`).
+        public var downloaded = 0
     }
 
     /// Codex on set 130 (#1034): a playlist or library read that lands after the downloaded
@@ -119,7 +121,8 @@ public struct DownloadedArt: Equatable, Sendable {
 extension AppState {
     /// The reads so far (`OfflineCovers.ReadKey`): two numbers, no pass over the lists.
     public var offlineCoversReadKey: OfflineCovers.ReadKey {
-        OfflineCovers.ReadKey(generation: albumListsGeneration, read: loadedTracks.count)
+        OfflineCovers.ReadKey(generation: albumListsGeneration, read: loadedTracks.count,
+                              downloaded: offlineBox.value.downloadedGeneration)
     }
 
     /// The covers that the phone's main menu asks (`OfflineCovers.mainArtID`, large) for the
@@ -146,11 +149,18 @@ extension AppState {
                   seen.insert(id).inserted else { continue }
             ids.append(id)
         }
+        // Codex on set #1357: the covers the strip draws for these albums and playlists
+        // (`albumCovers`, `albumLargeCovers`: the album's first song with a cover, downloaded
+        // or not), else the pool song's own.
+        let small = albumCovers, large = albumLargeCovers
         var strip = 0
         for track in pool {
-            guard let id = track.coverID, CoverDisk.keeps(id), seen.insert(id).inserted else { continue }
-            ids.append(id)
-            strip += 1
+            let key = track.album?.id ?? track.id
+            for id in [small[key] ?? track.coverID, large[key] ?? track.largeCoverID].compactMap({ $0 })
+            where CoverDisk.keeps(id) && seen.insert(id).inserted {
+                ids.append(id)
+                strip += 1
+            }
         }
         let playlists = Set(shown.map(\.id))
         return DownloadedArt(ids: ids, albums: pool.filter { !playlists.contains($0.id) }.count,

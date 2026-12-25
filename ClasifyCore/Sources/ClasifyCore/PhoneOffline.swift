@@ -102,6 +102,8 @@ struct PhoneOffline: Equatable, Sendable {
     var hadNetwork = false
     /// The last downloaded-only read that worked; nil before one (no filter, CTO Q1).
     var downloaded: DownloadedSet?
+    /// #1355 (Codex on set #1357): goes up each time a read changes `downloaded`.
+    var downloadedGeneration = 0
     /// CLA-365 PR B (Codex on #1004): goes up at each sign-out (an account change too), so a
     /// downloaded read that started before it is dropped.
     var session = 0
@@ -202,7 +204,10 @@ extension ReducerRun {
             s.offlineBox.value.pathAt = now
         case .downloadedRead(let set):
             // A read that failed keeps the last set (or none): no guess filter.
-            if let set, set != s.offlineBox.value.downloaded { s.offlineBox.value.downloaded = set }
+            if let set, set != s.offlineBox.value.downloaded {
+                s.offlineBox.value.downloaded = set
+                s.offlineBox.value.downloadedGeneration += 1  // #1355: the phone marks the new covers
+            }
         default: break
         }
     }
