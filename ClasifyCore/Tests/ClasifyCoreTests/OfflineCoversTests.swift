@@ -210,7 +210,7 @@ struct OfflineCoversTests {
 
     // MARK: #1355 (P3, Jason OK 16:27 JST 12-25): the album strip's covers offline
 
-    /// RED first: offline, Cover Flow shows the downloaded albums (B, R) and the Road playlist.
+    /// RED first: offline, Cover Flow shows the downloaded library album B and the Road playlist.
     /// The side covers draw the default (300 px) cover (`CoverSize`: the large one only within
     /// `coverFlowLargeNear` of the middle). The keep run puts only the large covers on disk, so
     /// offline the side covers show only if the cover store still has them.
@@ -221,7 +221,7 @@ struct OfflineCoversTests {
         send(&offline, .tick, now: 10 + AppState.offlineWait)
         #expect(offline.downloadedOnly)
         let strip = offline.coverFlowAlbums.compactMap { offline.albumCovers[$0.id] }
-        #expect(strip.contains(Self.cover("B", 300)) && strip.contains(Self.cover("R", 300)))
+        #expect(strip.contains(Self.cover("B", 300)))  // R is a playlist-only album: shown with the All list only
         let kept = Set(s.downloadedArt.ids)
         for id in strip { #expect(kept.contains(id), "\(id) is not kept on disk") }
         #expect(s.downloadedArt.strip >= Set(strip).count)
