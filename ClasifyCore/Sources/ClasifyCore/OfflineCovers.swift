@@ -81,6 +81,19 @@ public enum OfflineCovers {
             + (kept.left > 0 ? ", left \(kept.left)" : "")
     }
 
+    /// Build 185 (log only): the keep line only when a run fetched, failed or left something, or
+    /// its numbers differ from the last line written (the log had 9 equal lines in 28 s).
+    public struct LineGate: Sendable {
+        private var last: String?
+        public init() {}
+        public mutating func line(albums: Int, playlists: Int, covers: Int, strip: Int, kept: Kept) -> String? {
+            let line = OfflineCovers.line(albums: albums, playlists: playlists, covers: covers, strip: strip, kept: kept)
+            guard kept.fetched > 0 || kept.failed > 0 || kept.left > 0 || line != last else { return nil }
+            last = line
+            return line
+        }
+    }
+
     /// "main art: empty, covers 1, asked large 1 default 0, in memory 0, on disk 0, loading 0,
     /// network no": the main menu shows the notes mark. Numbers and fixed words only.
     public static func emptyLine(covers: Int, large: Int, memory: Int, disk: Int, loading: Int, network: Bool?) -> String {

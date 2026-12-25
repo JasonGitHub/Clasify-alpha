@@ -201,29 +201,33 @@ struct CoverDiskTests {
         #expect(CoverDisk.side(Self.apple) == 300 && CoverDisk.side(Self.appleLarge) == 640 && CoverDisk.side("https://x/a.jpg") == 0)
     }
 
-    /// #1355 (log only): the size line comes with the first "covers on disk" line, then at most
-    /// once a minute.
-    @Test func theSizeLineComesAtStartThenAtMostOnceAMinute() async throws {
+    /// #1355 (log only): the size line comes with the first "covers on disk" line, then on its
+    /// own timer, also when nothing changes (build 185: one line before the log's window, none after).
+    @Test func theSizeLineComesAtStartThenOnItsOwnTimer() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        final class Lines: @unchecked Sendable {  // only the store's actor appends, one call at a time
-            var all: [String] = []
+        final class Lines: @unchecked Sendable {  // the lock guards `lines`: the store appends, the test reads
+            private let lock = NSLock()
+            private var lines: [String] = []
+            func append(_ line: String) { lock.lock(); lines.append(line); lock.unlock() }
+            func count(_ prefix: String) -> Int {
+                lock.lock(); defer { lock.unlock() }
+                return lines.filter { $0.hasPrefix(prefix) }.count
+            }
+            var sizes: Int { count("covers on disk by size: ") }
+            var totals: Int { count("covers on disk: ") }
         }
-        final class Clock: @unchecked Sendable {  // only the store's actor reads it, the test moves it between awaits
-            var t = Date(timeIntervalSince1970: 1_000_000)
-        }
-        let lines = Lines(), clock = Clock()
-        let store = DiskCoverStore(folder: folder, limit: 2_000, now: { clock.t }, log: { lines.all.append($0) },
-                                   logInterval: .milliseconds(20))
+        let lines = Lines()
+        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.append($0) },
+                                   logInterval: .milliseconds(20), splitEvery: .milliseconds(150))
         _ = await store.data(for: Self.apple)
-        #expect(lines.all.filter { $0.hasPrefix("covers on disk by size: ") }.count == 1)
-        await store.store(Data(count: 10), for: Self.apple)
-        for _ in 0..<300 where lines.all.filter({ $0.hasPrefix("covers on disk: ") }).count < 2 { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(lines.all.filter { $0.hasPrefix("covers on disk by size: ") }.count == 1)  // within the minute: none
-        clock.t += DiskCoverStore.splitInterval
-        await store.store(Data(count: 10), for: Self.appleLarge)
-        for _ in 0..<300 where lines.all.filter({ $0.hasPrefix("covers on disk by size: ") }).count < 2 { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(lines.all.filter { $0.hasPrefix("covers on disk by size: ") }.count == 2)
+        #expect(lines.sizes == 1 && lines.totals == 1)  // with the first line
+        await store.store(Data(count: 10), for: Self.apple)  // a change: a "covers on disk" line, no size line of its own
+        for _ in 0..<300 where lines.totals < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        // Nothing changes from here: the size line still comes on its timer.
+        for _ in 0..<300 where lines.sizes < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(lines.sizes >= 3)
+        #expect(lines.totals == 2)  // no "covers on disk" line without a change
     }
 
     @Test func aCoverBiggerThanTheLimitIsNotKept() async {

@@ -254,5 +254,20 @@ struct OfflineCoversTests {
         #expect(ids.contains(Self.cover("B-first", 300)))
         #expect(ids.contains(Self.cover("B-first", 640)))
     }
+
+    /// Build 185 (log only): 9 equal keep lines in 28 s. A run that fetched, failed or left
+    /// nothing, with the same numbers, writes no line.
+    @Test func theKeepLineComesOnlyWhenItSaysSomethingNew() {
+        var gate = OfflineCovers.LineGate()
+        let same = OfflineCovers.Kept(onDisk: 20)
+        #expect(gate.line(albums: 8, playlists: 3, covers: 20, strip: 9, kept: same)
+                == "offline covers: downloaded albums 8, playlists 3, covers 20 (strip 9), on disk 20, fetched 0, failed 0, 0.0 MB")
+        #expect(gate.line(albums: 8, playlists: 3, covers: 20, strip: 9, kept: same) == nil)
+        #expect(gate.line(albums: 9, playlists: 3, covers: 22, strip: 10, kept: .init(onDisk: 22)) != nil)  // other numbers
+        #expect(gate.line(albums: 9, playlists: 3, covers: 22, strip: 10, kept: .init(onDisk: 21, fetched: 1, bytes: 40_000)) != nil)
+        #expect(gate.line(albums: 9, playlists: 3, covers: 22, strip: 10, kept: .init(onDisk: 21, fetched: 1, bytes: 40_000)) != nil)  // a fetch: always
+        #expect(gate.line(albums: 9, playlists: 3, covers: 22, strip: 10, kept: .init(onDisk: 21, failed: 1)) != nil)  // a failure: always
+        #expect(gate.line(albums: 9, playlists: 3, covers: 22, strip: 10, kept: .init(onDisk: 20, left: 2)) != nil)  // left: always
+    }
 }
 

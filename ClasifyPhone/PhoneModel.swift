@@ -74,6 +74,8 @@ final class PhoneModel {
     /// music's large covers go to disk at the next good moment (`offlineCovers`); one run at a time.
     @ObservationIgnored private let offlineCoversDue: OfflineCoversDue
     @ObservationIgnored private var offlineCoversRunning = false
+    /// Build 185 (log only): the keep line only when it says something new.
+    @ObservationIgnored private var offlineCoversLine = OfflineCovers.LineGate()
     /// #1355: the reads when the downloaded music's covers were last marked in the disk store.
     @ObservationIgnored private var offlineCoversProtected: OfflineCovers.ReadKey?
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
@@ -375,8 +377,8 @@ final class PhoneModel {
             let kept = await artwork.keepOnDisk(art.ids, go: { await MainActor.run { NetworkPathLog.shared.satisfied == true && NetworkPathLog.shared.constrained != true } })
             MainWork.shared.measure("task:offlineCovers") {  // CLA-385 (log only)
                 if let kept {
-                    PlayLog.shared.add(OfflineCovers.line(albums: art.albums, playlists: art.playlists, covers: art.ids.count,
-                                                          strip: art.strip, kept: kept))
+                    if let line = self?.offlineCoversLine.line(albums: art.albums, playlists: art.playlists, covers: art.ids.count,
+                                                               strip: art.strip, kept: kept) { PlayLog.shared.add(line) }
                     if kept.left > 0 { self?.offlineCoversDue.on = true }
                 }
                 self?.offlineCoversRunning = false

@@ -110,17 +110,22 @@ public actor DiskCoverStore: CoverStore {
     /// #1355 (log only): each file's cover side in pixels (300, 640; 0 for any other), learned
     /// from the calls since start: the file name is a hash, so the size is in the URL only.
     private var sides: [String: Int] = [:]
-    /// #1355 (log only): when the size line was last written. At most one a `splitInterval`.
-    private var splitAt: Date?
-    public static let splitInterval: TimeInterval = 60
+    /// #1355 (log only): the size line comes at the first line, then once each `splitEvery`
+    /// on its own timer (build 185: tied to a changed "covers on disk" line, the only one came
+    /// before the log's last 500 lines, and the later changed lines fell within its minute).
+    public static let splitEvery: Duration = .seconds(60)
+    private let splitEvery: Duration
+    private var splitTimer = false
 
     public init(folder: URL, limit: Int = defaultLimit, now: @escaping @Sendable () -> Date = { Date() },
-                log: (@Sendable (String) -> Void)? = nil, logInterval: Duration = .seconds(5)) {
+                log: (@Sendable (String) -> Void)? = nil, logInterval: Duration = .seconds(5),
+                splitEvery: Duration = DiskCoverStore.splitEvery) {
         self.folder = folder
         self.limit = limit
         self.now = now
         self.log = log
         self.logInterval = logInterval
+        self.splitEvery = splitEvery
     }
 
     /// The store in the app's Caches folder (iOS can empty it when space runs low, and it is
@@ -219,12 +224,27 @@ public actor DiskCoverStore: CoverStore {
         guard line != lastLine else { return }
         lastLine = line
         log?(line)
-        // #1355 (log only): the split by size with the first line, then at most once a minute.
-        let at = now()
-        guard splitAt.map({ at.timeIntervalSince($0) >= Self.splitInterval }) ?? true else { return }
-        splitAt = at
-        log?(split().line)
+        startSplits()
     }
+
+    /// #1355 (log only): the size line now, then once each `splitEvery` while the store lives,
+    /// so a session over a minute always has one near its end. One pass over the index in
+    /// memory each time, in the actor (off the main thread). The timer holds the store weakly.
+    private func startSplits() {
+        guard log != nil, !splitTimer else { return }
+        splitTimer = true
+        writeSplit()
+        let every = splitEvery
+        Task.detached { [weak self] in
+            while true {
+                try? await Task.sleep(for: every)
+                guard let self else { return }
+                await self.writeSplit()
+            }
+        }
+    }
+
+    private func writeSplit() { log?(split().line) }
 
     /// #1355 (log only): the files by cover size, from the index in memory (no folder walk).
     func split() -> CoverDisk.Split {
