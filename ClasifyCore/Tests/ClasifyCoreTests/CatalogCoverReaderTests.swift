@@ -5,7 +5,7 @@ import Testing
 /// at each start and each reread. A fake catalog counts the requests; nothing touches the network.
 @MainActor
 struct CatalogCoverReaderTests {
-    final class FakeCatalog {
+    @MainActor final class FakeCatalog {
         var songs: [CatalogSong]
         var requests = 0
         var asked: [[CatalogKey]] = []

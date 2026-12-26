@@ -47,29 +47,115 @@ public final class CatalogCoverReader {
     /// One read of keys of one kind (all `.id` or all `.isrc`).
     public typealias Ask = @MainActor ([CatalogKey]) async -> CatalogAnswer
 
+    /// A known cover is asked again once a day, and at the first read of each launch when it comes
+    /// from the saved ones. A song that Apple had no cover for is asked again after 10 minutes.
+    /// Both only by the quiet check (`recheck`), never while a list waits.
+    public nonisolated static let coverGoodFor = 24.0 * 60 * 60
+    public nonisolated static let noCoverGoodFor = 10.0 * 60
+    /// The quiet check starts this long after a read ended, so the list shows first.
+    public nonisolated static let recheckAfter = Duration.seconds(10)
+
+    /// What Apple answered for a key, and when (nil: saved from the last launches, not asked yet).
+    private struct Known {
+        var songs: [CatalogSong], at: Double?
+
+        func isDue(_ now: Double) -> Bool {
+            guard let at else { return true }
+            return now - at >= (songs.contains { $0.cover != nil } ? coverGoodFor : noCoverGoodFor)
+        }
+    }
+
+    /// Memory only, for the app run.
+    private var known: [CatalogKey: Known] = [:]
+    /// The known keys to ask again, in the order they were found.
+    private var due: [CatalogKey] = []
+    /// Goes up at each `forget`, so an answer from before a log out is dropped.
+    private var generation = 0
+
     public init() {}
 
-    /// The covers of `songs`. `saved`: a song's cover saved from the last launches.
+    /// Some known covers wait for the quiet check.
+    public var hasDue: Bool { !due.isEmpty }
+
+    /// The covers of `songs`: the known ones, then Apple's answer for the others only. `saved`: a
+    /// song's cover saved from the last launches. It counts only for a song with a catalog ID: for
+    /// the others the album key must know which release the cover came from (`OutsideAlbumKeys`),
+    /// and the saved covers do not say it.
     public func covers(for songs: [Song], saved: (String) -> CatalogCover?, now: Double, ask: Ask) async -> Covers {
-        var seen: Set<CatalogKey> = [], ids: [CatalogKey] = [], recordings: [CatalogKey] = []
-        for song in songs where seen.insert(song.key).inserted {
-            if case .id = song.key { ids.append(song.key) } else { recordings.append(song.key) }
+        let generation = self.generation
+        var answers: [CatalogKey: [CatalogSong]] = [:], ids: [CatalogKey] = [], recordings: [CatalogKey] = []
+        var waiting = Set(due)
+        for song in songs where answers[song.key] == nil {
+            if known[song.key] == nil, case .id(let id) = song.key, let cover = saved(song.id) {
+                known[song.key] = Known(songs: [CatalogSong(id: id, isrc: nil, album: nil, cover: cover)], at: nil)
+            }
+            if let mine = known[song.key] {
+                answers[song.key] = mine.songs
+                if mine.isDue(now), waiting.insert(song.key).inserted { due.append(song.key) }
+            } else {
+                answers[song.key] = []
+                if case .id = song.key { ids.append(song.key) } else { recordings.append(song.key) }
+            }
         }
-        var answers: [CatalogKey: [CatalogSong]] = [:], missed: Set<CatalogKey> = []
+        var missed: Set<CatalogKey> = []
         for keys in [ids, recordings] where !keys.isEmpty {
             let answer = await ask(keys)
-            answers.merge(Self.byKey(answer.songs, asked: keys)) { first, _ in first }
+            let found = Self.byKey(answer.songs, asked: keys)
+            answers.merge(found) { _, new in new }
             if !answer.complete { missed.formUnion(keys) }
+            guard generation == self.generation else { continue }  // a log out meanwhile
+            for key in keys where answer.complete || found[key] != nil { keep(found[key] ?? [], for: key, now: now) }
         }
         return Self.match(songs, answers, missed: missed)
     }
 
-    /// Asks again for the known covers that are due, after the lists show. How many changed.
+    /// The quiet check: asks again for the known covers that are due, one request of 100 at a time,
+    /// and only while no other read is `busy`. It stops at a request that failed (the rest waits
+    /// for the check after the next read). Returns how many keys have another cover now.
     public func recheck(now: () -> Double, busy: () -> Bool, sleep: @MainActor (Duration) async -> Void = Retry.sleep,
-                        ask: Ask) async -> Int { 0 }
+                        ask: Ask) async -> Int {
+        let generation = self.generation
+        var changed = 0
+        while !due.isEmpty {
+            while busy() && !Task.isCancelled { await sleep(.seconds(1)) }
+            guard !Task.isCancelled, generation == self.generation else { return changed }
+            let ids = due.filter { if case .id = $0 { true } else { false } }
+            let keys = Array((ids.isEmpty ? due : ids).prefix(100))
+            let answer = await ask(keys)
+            guard generation == self.generation, answer.complete else { return changed }
+            let found = Self.byKey(answer.songs, asked: keys)
+            for key in keys where keep(found[key] ?? [], for: key, now: now()) { changed += 1 }
+            let asked = Set(keys)
+            due.removeAll { asked.contains($0) }
+        }
+        return changed
+    }
 
     /// A log out: nothing is known, and an answer asked before it is not kept.
-    public func forget() {}
+    public func forget() {
+        known = [:]
+        due = []
+        generation += 1
+    }
+
+    /// Keeps the answer for `key`. True when it has other pictures than the one known before; the
+    /// same pictures on another server or in another order keep the old addresses. Each release of
+    /// an ISRC answer is also the answer for its own catalog ID, which its song has from now on.
+    @discardableResult
+    private func keep(_ songs: [CatalogSong], for key: CatalogKey, now: Double) -> Bool {
+        let old = known[key]
+        let same = old.map { Self.pictures($0.songs) == Self.pictures(songs) } ?? false
+        let songs = same ? old?.songs ?? songs : songs
+        known[key] = Known(songs: songs, at: now)
+        if case .isrc = key { for song in songs { known[.id(song.id)] = Known(songs: [song], at: now) } }
+        return old != nil && !same
+    }
+
+    private static func pictures(_ songs: [CatalogSong]) -> [String: String] {
+        var pictures: [String: String] = [:]
+        for song in songs { if let small = song.cover?.small { pictures[song.id] = OutsideAlbum.picture(small) ?? small } }
+        return pictures
+    }
 
     /// The answered songs of each key in `asked`, in the answer's order.
     private static func byKey(_ songs: [CatalogSong], asked: [CatalogKey]) -> [CatalogKey: [CatalogSong]] {
