@@ -230,7 +230,6 @@ private let drawScale = 4
     }
 
     /// The pictures for the MATCH, 3x, SE and Pro Max: `dark-<phone>-<state>-<dark or white>.png`.
-    /// `screenGlass` gives the glass; the title bar and the rows get their colors from their own PR.
     @Test func darkAndWhitePicturesForTheMatch() throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
         let drawn = ZStack {
@@ -253,7 +252,7 @@ private let drawScale = 4
             for (name, state, art) in pictures {
                 for (look, glass) in [("dark", ScreenGlass.dark), ("white", .white)] {
                     var s = state
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     let view = PocketSkin(state: s, interactive: false, phone: true)
                         .environment(\.pocketPalette, PocketPalette.set(glass))
                         .environment(\.phoneSafeArea, phone.safe)

@@ -25,12 +25,11 @@ extension PocketSnapshotTests {
             s.rows(for: Frame(screen: .settingsGroup(group))).map { Labels.row($0, on: .settingsGroup(group), in: s).label }
         }
         #expect(labels(.music) == ["Library", "Artists", "Cover Flow", "Audio Quality"])
-        #expect(labels(.screen) == ["Color", "Brightness", "Stay On"])
+        #expect(labels(.screen) == ["Dark Mode", "Brightness", "Stay On"])
         #expect(labels(.wheel) == ["Color", "Clicker", "Haptics"])  // Wheel › Color; Haptics last (the phone only)
-        // The Mac keeps its words: "Screen" and "Screen On" never show there, and it has no group.
+        // The Mac keeps its words: "Screen On" never shows there, and it has no group.
         var mac = sampleState()
         mac.stack = [Frame(screen: .main), Frame(screen: .settings)]
-        #expect(Labels.row(.screenGlass, on: .settings, in: mac).label == "Screen")
         #expect(Labels.row(.keepScreenOn, on: .settings, in: mac).label == "Screen On")
         #expect(!mac.rows(for: mac.top).contains { if case .settingsGroup = $0 { true } else { false } })
     }
@@ -39,9 +38,9 @@ extension PocketSnapshotTests {
         let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
         let art = Artwork { _ in cover }
         for phone in Self.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white] {
                 var base = phoneLibrary()
-                base.screenGlass = glass
+                base.phoneLook = glass
                 func save(_ stack: [Screen], sel: Int, _ name: String) throws -> Snapshot {
                     var s = base
                     s.stack = stack.map { Frame(screen: $0) }
@@ -55,7 +54,7 @@ extension PocketSnapshotTests {
                 let topRows = base.rows(for: Frame(screen: .settings))
                 let first = try save(top, sel: 0, "top")
                 let color = glassColor(first, phone, x: 150, up: 4)
-                #expect(glass == .white ? isWhiteGlass(color) : isBlueGlass(color), "\(phone.name) \(glass): the top list's background")
+                #expect(isWhiteGlass(color), "\(phone.name) \(glass): the top list's background")
                 for group in SettingsGroup.allCases {
                     let at = try #require(topRows.firstIndex(of: .settingsGroup(group)))
                     _ = try save(top, sel: at, "top-\(group.rawValue)")

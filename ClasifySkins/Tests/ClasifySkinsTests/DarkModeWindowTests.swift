@@ -7,8 +7,8 @@ import Testing
 @testable import ClasifySkins
 
 /// The iPhone's Dark Mode in a real window, frame by frame: the first frame is dark; and when the
-/// iPhone goes dark while a screen moves, both screens of the move are dark from then on (the
-/// leaving one too, which SwiftUI keeps only for its transition).
+/// iPhone changes its mode while a screen moves, both screens of the move have the new look from then
+/// on (the leaving one too, which SwiftUI keeps only for its transition).
 @MainActor @Suite(.serialized, .windowTurn) struct DarkModeWindowTests {
     typealias Move = ReduceMotionOffMoveTests
 
@@ -51,10 +51,10 @@ import Testing
         return s
     }
 
-    /// The move from `from` to `to` on a stepped clock, one read per step. The iPhone goes dark
-    /// before step `flip`; nil = it is dark from the start (the control).
-    static func reads(_ from: [Screen], _ to: [Screen], flip: Int?, name: String) async throws -> [Read] {
-        let model = Model(at(from), flip == nil ? .dark : .light)
+    /// The move from `from` to `to` on a stepped clock, one read per step. The iPhone changes to
+    /// `mode` before step `flip`; nil = it has that mode from the start (the control).
+    static func reads(_ from: [Screen], _ to: [Screen], _ mode: ColorScheme, flip: Int?, name: String) async throws -> [Read] {
+        let model = Model(at(from), flip == nil ? mode : mode == .dark ? .light : .dark)
         let driver = MoveDriver()
         let window = TestWindow.open(size: Move.size, Scene(model: model, driver: driver))
         defer { window.orderOut(nil); window.close() }
@@ -65,7 +65,7 @@ import Testing
         model.state = Move.go(model.state, to: to)
         var reads: [Read] = [], clock: Double?
         for step in 0..<48 {
-            if step == flip { model.system = .dark }
+            if step == flip { model.system = mode }
             if clock == nil, let begun = driver.moves.first(where: { $0.seq == model.state.navSeq }) {
                 clock = max(begun.start, driver.now)
             } else if let c = clock {
@@ -75,9 +75,9 @@ import Testing
             try await BrightnessFadeTests.wait(1.0 / 60)
             guard let image = CoverEdgeTests.windowImage(window) else { continue }
             reads.append(read(image))
-            if step == 11 || step == 14 || step == 20 { save(image, "\(name)-\(flip == nil ? "dark" : "auto-change")-\(step)") }
+            if step == 11 || step == 14 || step == 20 { save(image, "\(name)-\(mode)-\(flip == nil ? "from-start" : "changed")-\(step)") }
         }
-        print("Dark Mode \(name) \(flip == nil ? "dark" : "auto change"): "
+        print("Dark Mode \(name) \(mode) \(flip == nil ? "from the start" : "changed in the move"): "
               + reads.map { ($0.x.map { String(format: "%.0f", $0) } ?? "-") + String(format: ":%.3f", $0.light) }.joined(separator: " "))
         return reads
     }
@@ -90,19 +90,21 @@ import Testing
 
     /// The whole-screen push (main menu, half screen) and the push between two lists. From the
     /// second read after the change, each frame has the light pixels of the same frame of a phone
-    /// that was dark from the start: no light glass left, and the text is light on both screens.
+    /// that had the new mode from the start: no old glass and no old text on either screen.
     @Test(arguments: [("whole", [Screen.main], [Screen.main, .settings]),
                       ("lists", [.main, .settings], [.main, .settings, .settingsGroup(.screen)])])
-    func aChangeInTheMiddleOfAPushIsDarkOnBothScreens(name: String, from: [Screen], to: [Screen]) async throws {
-        let control = try await Self.reads(from, to, flip: nil, name: name)
+    func aChangeInTheMiddleOfAPushShowsOnBothScreens(name: String, from: [Screen], to: [Screen]) async throws {
         let flip = 12
-        let changed = try await Self.reads(from, to, flip: flip, name: name)
-        let after = changed.dropFirst(flip + 2).filter { $0.x != nil }
-        #expect(after.count >= 2, "\(name): too few reads in the move after the change: \(after.count)")
-        for read in after {
-            let x = try #require(read.x)
-            let same = try #require(control.filter { $0.x != nil }.min { abs($0.x! - x) < abs($1.x! - x) }, "\(name): no control read in the move")
-            #expect(abs(read.light - same.light) < 0.004, "\(name) at \(x) pt: light share \(read.light), dark from the start \(same.light)")
+        for mode in [ColorScheme.dark, .light] {
+            let control = try await Self.reads(from, to, mode, flip: nil, name: name)
+            let changed = try await Self.reads(from, to, mode, flip: flip, name: name)
+            let after = changed.dropFirst(flip + 2).filter { $0.x != nil }
+            #expect(after.count >= 2, "\(name) \(mode): too few reads in the move after the change: \(after.count)")
+            for read in after {
+                let x = try #require(read.x)
+                let same = try #require(control.filter { $0.x != nil }.min { abs($0.x! - x) < abs($1.x! - x) }, "\(name) \(mode): no control read in the move")
+                #expect(abs(read.light - same.light) < 0.004, "\(name) \(mode) at \(x) pt: light share \(read.light), with the mode from the start \(same.light)")
+            }
         }
     }
 

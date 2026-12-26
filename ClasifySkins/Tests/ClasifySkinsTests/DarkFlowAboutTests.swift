@@ -24,7 +24,7 @@ extension PocketSnapshotTests {
     /// The whole phone at 3x with the palette of `look`, as `PocketScreen` gets it in the app.
     func darkFlowShot(_ state: AppState, _ phone: Phone, _ name: String, _ look: ScreenGlass) throws -> NSBitmapImageRep {
         var s = state
-        s.screenGlass = look
+        s.phoneLook = look
         let skin = PocketSkin(state: s, interactive: false, phone: true)
             .environment(\.pocketPalette, .set(look))
             .environment(\.phoneSafeArea, phone.safe)
@@ -148,7 +148,7 @@ extension PocketSnapshotTests {
         let driver: MoveDriver
         var body: some View {
             PocketScreen(state: model.state, bezel: false)
-                .environment(\.pocketPalette, .set(model.state.screenGlass))  // one update: palette and glass
+                .environment(\.pocketPalette, .set(model.state.phoneLook))  // one update: palette and glass
                 .environment(\.pocketMeasures, .phone)
                 .environment(\.moveDriver, driver)
                 .environment(\.artwork, DarkFlowMoveTests.art)
@@ -210,7 +210,7 @@ extension PocketSnapshotTests {
     /// The screens of a path, over a library with an album that plays, so its cover flies.
     static func at(_ screens: [Screen], _ look: ScreenGlass) -> AppState {
         var s = PocketSnapshotTests().ownCoverLanded()
-        s.screenGlass = look
+        s.phoneLook = look
         s.stack = frames(screens)
         return s
     }
@@ -265,7 +265,7 @@ extension PocketSnapshotTests {
             defer { rig.close() }
             let before = try await rig.run(0.6).map { $0.mean }
             let light = try #require(before.last)
-            rig.model.state.screenGlass = .dark
+            rig.model.state.phoneLook = .dark
             let means = try await rig.run(0.5).map { $0.mean }
             let dark = try #require(means.last)
             #expect(light - dark > 40, "\(screens.last!): White \(light), Dark \(dark)")

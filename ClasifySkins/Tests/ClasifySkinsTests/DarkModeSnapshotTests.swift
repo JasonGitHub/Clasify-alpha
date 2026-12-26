@@ -36,10 +36,9 @@ extension PocketSnapshotTests {
         try png?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("dark-mode-\(name).png"))
     }
 
-    /// The phone's library with the Dark Mode row in place.
+    /// The phone's library after setup, on Auto.
     func darkModePhone(_ screens: [Screen] = [], sel: Int = 0, _ change: (inout AppState) -> Void = { _ in }) -> AppState {
         var s = phoneLibrary()
-        s.darkModeTest = true
         s.setupDone = true
         s.stack = [Frame(screen: .main)] + screens.map { Frame(screen: $0) }
         s.top.sel = sel
@@ -50,7 +49,7 @@ extension PocketSnapshotTests {
     var darkModeScreens: [(String, AppState)] {
         var empty = emptyPhone([.main, .tracks(playlist: Playlist.songsID)])
         var failed = emptyPhone([.main, .tracks(playlist: Playlist.songsID)], error: true)
-        for s in [\AppState.darkModeTest, \.setupDone] { empty[keyPath: s] = true; failed[keyPath: s] = true }
+        empty.setupDone = true; failed.setupDone = true
         return [
             ("main", darkModePhone(sel: 1)),
             ("songs", darkModePhone([.playlists, .tracks(playlist: "spotify:playlist:a")], sel: 1)),
@@ -81,40 +80,35 @@ extension PocketSnapshotTests {
         }
     }
 
-    /// On is the same picture in both modes of the iPhone, also the toast's blur. Off is today's
-    /// White, pixel for pixel, in both modes; so is Auto in Light Mode.
-    @Test func onIsAlwaysDarkAndOffIsTodaysWhite() throws {
+    /// On is the same picture in both modes of the iPhone, also the toast's blur. Auto in Light Mode
+    /// is Off, pixel for pixel. An old Color value (Blue) changes no pixel in any look.
+    @Test func onIsAlwaysDarkAndAnOldBlueShowsNowhere() throws {
         let phone = try #require(Self.phones.first { $0.name == "se" })
-        for screens in [[], [.playlists, .tracks(playlist: "spotify:playlist:a")]] as [[Screen]] {
-            func shot(_ mode: DarkMode, _ system: ColorScheme) throws -> [UInt8] {
+        for screens in [[], [.playlists, .tracks(playlist: "spotify:playlist:a")], [.now], [.coverFlow],
+                        [.coverFlow, .albumPanel(album: "applemusic:album:2")], [.settings, .about]] as [[Screen]] {
+            func shot(_ mode: DarkMode, _ system: ColorScheme, oldColor: ScreenGlass = .white) throws -> [UInt8] {
                 try bytes(darkModeShot(darkModePhone(screens) {
                     $0.darkMode = mode
-                    $0.toast = "Offline Mode On"; $0.toastUntil = .infinity
-                }, phone, system: system))
-            }
-            func today(_ system: ColorScheme) throws -> [UInt8] {
-                try bytes(darkModeShot(darkModePhone(screens) {
-                    $0.darkModeTest = false
-                    $0.screenGlass = .white
+                    $0.screenGlass = oldColor
                     $0.toast = "Offline Mode On"; $0.toastUntil = .infinity
                 }, phone, system: system))
             }
             let dark = try shot(.auto, .dark), onInLight = try shot(.on, .light), onInDark = try shot(.on, .dark)
             #expect(PixelDiff.worst(dark, onInLight) == 0, "On, iPhone in Light Mode")
             #expect(PixelDiff.worst(dark, onInDark) == 0, "On, iPhone in Dark Mode")
-            let todayLight = try today(.light), todayDark = try today(.dark)
             let autoInLight = try shot(.auto, .light), offInLight = try shot(.off, .light), offInDark = try shot(.off, .dark)
-            #expect(PixelDiff.worst(todayLight, autoInLight) == 0, "Auto, iPhone in Light Mode")
-            #expect(PixelDiff.worst(todayLight, offInLight) == 0, "Off, iPhone in Light Mode")
-            #expect(PixelDiff.worst(todayDark, offInDark) == 0, "Off, iPhone in Dark Mode")
-            #expect(PixelDiff.worst(dark, todayDark) > 100, "Dark is not White")
+            #expect(PixelDiff.worst(autoInLight, offInLight) == 0, "Auto, iPhone in Light Mode")
+            #expect(PixelDiff.worst(dark, offInDark) > 100, "Dark is not White")
+            for (mode, system, want) in [(DarkMode.auto, ColorScheme.light, autoInLight), (.auto, .dark, dark), (.off, .dark, offInDark)] {
+                let old = try shot(mode, system, oldColor: .blue)
+                #expect(PixelDiff.worst(old, want) == 0, "an old Blue shows: \(screens.last.map { "\($0)" } ?? "main"), \(mode), \(system)")
+            }
         }
     }
 
     /// The Mac draws its Blue in both modes of the Mac.
     @Test func theMacsLookDoesNotFollowDarkMode() throws {
         var s = sampleState()
-        s.darkModeTest = true
         s.darkMode = .on
         func shot(_ system: ColorScheme) throws -> [UInt8] {
             let skin = PocketSkin(state: s, interactive: false).environment(\.colorScheme, system).environment(\.animationTime, 1)

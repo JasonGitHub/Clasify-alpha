@@ -111,7 +111,6 @@ import Testing
     /// Settings › Screen › Dark Mode shows its value, as the other rows do.
     @Test func theRowSaysAutoOnOrOff() {
         var s = AppState(platform: .phone)
-        s.darkModeTest = true
         for (mode, value) in [(DarkMode.auto, "Auto"), (.on, "On"), (.off, "Off")] {
             s.darkMode = mode
             #expect(Labels.row(.darkMode, on: .settingsGroup(.screen), in: s) == Labels.RowText(label: "Dark Mode", value: value))

@@ -65,11 +65,11 @@ extension PocketSnapshotTests {
         for name in ["se", "pro-max"] {
             let phone = try #require(Self.phones.first { $0.name == name })
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
-            for glass in [ScreenGlass.white, .blue] {
-                let glassName = glass == .white ? "white" : "blue"
+            for glass in [ScreenGlass.white] {
+                let glassName = glass.rawValue.lowercased()
                 @discardableResult func shot(_ state: AppState, _ file: String, time: Double, age: Double?, scale: Int, save: Bool = true) throws -> NSBitmapImageRep {
                     var s = state
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     return try renderLoading(s, phone, file, time: time, age: age, scale: scale, save: save)
                 }
                 for scale in [2, 1] {
@@ -155,7 +155,7 @@ extension PocketSnapshotTests {
         for ms in stride(from: 0, through: 320, by: 40) {
             let age = Double(ms) / 1000
             var s = filledNow()
-            s.screenGlass = .white
+            s.phoneLook = .white
             try renderLoading(s, phone, "cla347-frames/age-\(String(format: "%03d", ms)).png",
                               time: 0.75 + age, age: age, scale: 2)
         }

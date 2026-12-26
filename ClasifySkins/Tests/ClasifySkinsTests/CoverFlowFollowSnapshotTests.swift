@@ -177,10 +177,10 @@ import Testing
     @Test func theFollowsStates() throws {
         let (_, art) = library(sel: 20)
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white, .dark] {
                 func shoot(_ name: String, _ f: Frame) throws {
                     var s = f.state
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     let view = screen(s, t: f.t, phone: phone, art: art)
                     let file = "phone-\(phone.name)-cla370-follow-\(name)-\(glass.rawValue.lowercased())"
                     try letters.save(try letters.picture(view, scale: 2), file)

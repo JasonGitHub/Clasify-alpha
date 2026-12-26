@@ -210,18 +210,18 @@ import Testing
 
     // MARK: The MATCH pictures
 
-    /// A spin's states, on the Pro Max and the SE, White and Blue, 1x and 2x: at rest, the letter
+    /// A spin's states, on the Pro Max and the SE, White and Dark, 1x and 2x: at rest, the letter
     /// coming, mid-spin (two frames), the stop with the letter up, the letter gone.
     @Test func theSpinsStates() throws {
         let (_, art) = letterLibrary()
         let lastStep = 1 + 19 * 0.05
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white, .dark] {
                 var taken: Set<String> = [], came: Double?
                 func once(_ name: String, _ frame: SpinFrame, when: Bool) throws {
                     guard when, taken.insert(name).inserted else { return }
                     var s = frame.state
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     let view = screen(s, realPos: frame.realPos, phone: phone, art: art)
                     let file = "phone-\(phone.name)-cla308-spin-\(name)-\(glass.rawValue.lowercased())"
                     try save(try picture(view, scale: 2), file)
