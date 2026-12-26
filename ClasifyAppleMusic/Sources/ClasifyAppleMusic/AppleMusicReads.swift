@@ -974,8 +974,7 @@ public enum AppleMusicReads {
         return covers
     }
 
-    /// A cover's two addresses, for `Track.coverID` and `Track.largeCoverID`.
-    struct Cover: Sendable { let small: String, large: String }
+    typealias Cover = CatalogCover
 
     /// The cover addresses of an Artwork that `CoverURL` allows, or nil:
     /// - its own URL, when that is https on `*.mzstatic.com` (catalog songs);
@@ -1021,44 +1020,43 @@ public enum AppleMusicReads {
     /// name the same recording on several releases, so the release with the song's own album
     /// title wins, and only that one gives the song a catalog ID (`catalogID(_:)`). A
     /// failed read leaves those songs without a cover; the list is never lost.
+    /// CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
+    /// whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
+    /// so they keep a cover ID known before. A read that answered says "no cover".
+    /// #1425: `CatalogCoverReader` says what to ask and matches the answers.
     private static func catalogCovers(_ songs: [Song]) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
-        var byID: [String: [Song]] = [:], byISRC: [String: [Song]] = [:]
-        named("catalog keys") {
-            for song in songs where cover(song.artwork) == nil {
-                if let id = catalogID(song) { byID[id, default: []].append(song) }
-                else if let isrc = song.isrc, !isrc.isEmpty { byISRC[isrc, default: []].append(song) }
+        let wanted = named("catalog keys") {
+            songs.compactMap { song -> CatalogCoverReader.Song? in
+                guard cover(song.artwork) == nil else { return nil }
+                let key: CatalogKey
+                if let id = catalogID(song) { key = .id(id) }
+                else if let isrc = song.isrc, !isrc.isEmpty { key = .isrc(isrc) }
+                else { return nil }
+                return .init(id: song.id.rawValue, album: song.albumTitle, key: key)
             }
         }
-        var covers: [MusicItemID: Cover] = [:]
-        let (ids, idsComplete) = await catalogRead(Array(byID.keys)) {
-            MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
+        let found = await catalogReader.covers(for: wanted, saved: { _ in nil }, now: 0) { await askCatalog($0) }
+        return named("catalog covers") {
+            for (song, id) in found.catalogIDs where foundCatalogIDs[MusicItemID(song)] == nil { foundCatalogIDs[MusicItemID(song)] = id }
+            return (Dictionary(uniqueKeysWithValues: found.covers.map { (MusicItemID($0.key), $0.value) }), Set(found.unknown.map { MusicItemID($0) }))
         }
-        named("catalog covers") {
-            for item in ids {
-                for song in byID[item.id.rawValue] ?? [] where covers[song.id] == nil { covers[song.id] = cover(item.artwork) }
-            }
+    }
+
+    /// The covers the catalog gave in this run (`CatalogCoverReader`).
+    static let catalogReader = CatalogCoverReader()
+
+    /// Catalog songs for keys of one kind, in plain values.
+    private static func askCatalog(_ keys: [CatalogKey]) async -> CatalogAnswer {
+        let ids = keys.compactMap { if case .id(let id) = $0 { id } else { nil } }
+        let recordings = keys.compactMap { if case .isrc(let isrc) = $0 { isrc } else { nil } }
+        let read = ids.isEmpty
+            ? await catalogRead(recordings) { MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0) }
+            : await catalogRead(ids) { MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) }) }
+        return named("catalog covers") {
+            CatalogAnswer(songs: read.items.map {
+                CatalogSong(id: $0.id.rawValue, isrc: $0.isrc, album: $0.albumTitle, cover: cover($0.artwork))
+            }, complete: read.complete)
         }
-        let (byRecording, recordingsComplete) = await catalogRead(Array(byISRC.keys)) {
-            MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0)
-        }
-        named("catalog covers") {
-            for (isrc, mine) in byISRC {
-                let found = byRecording.filter { $0.isrc == isrc }
-                guard let any = found.first else { continue }
-                for song in mine {
-                    let same = found.first { $0.albumTitle?.lowercased() == song.albumTitle?.lowercased() }
-                    if let same, foundCatalogIDs[song.id] == nil { foundCatalogIDs[song.id] = same.id.rawValue }
-                    if covers[song.id] == nil { covers[song.id] = cover((same ?? any).artwork) }
-                }
-            }
-        }
-        // CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
-        // whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
-        // so they keep a cover ID known before. A read that answered says "no cover".
-        var unknown: Set<MusicItemID> = []
-        if !idsComplete { for song in byID.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
-        if !recordingsComplete { for song in byISRC.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
-        return (covers, unknown)
     }
 
     /// CLA-220 (Jason, build 22: "Classical Concentration" showed the notes): a library playlist
