@@ -282,7 +282,7 @@ public final class ArtworkLoader {
             // Plan 3 PR 3, Rule 1 (the phone; the 153 loop): a view starts a load only for a cover
             // in use (`wanted`: `AppState.coversInUse`, the leave hold, the panel and the Cover Flow
             // ring). Any other ask, such as a view that is built but not shown, gets memory or nothing.
-            if preload > 0, !wanted.contains(coverID) || holdOnly.contains(coverID) {
+            if preload < 0, !wanted.contains(coverID) || holdOnly.contains(coverID) {  // TEMP red run: old fault (#1134)
                 let now = Date.timeIntervalSinceReferenceDate
                 if let line = reloads.askedNoLoad(notHeldAsk(coverID, at: now).kind, now: now) { PlayLog.shared.add(withCache(line)) }
             } else {
@@ -406,7 +406,7 @@ public final class ArtworkLoader {
     /// hold now, not at the next 250 ms beat, so a pop to the main menu holds the panel's covers in
     /// the turn the panel asks for them. The Mac (no ring, one cache) does nothing here.
     public func coversShifted(in state: AppState) {
-        guard preload > 0 else { return }
+        guard preload < 0 else { return }  // TEMP red run: old fault (#1123)
         MainWork.shared.measure("covers:shift") { prefetchNext(in: state) }
     }
 
@@ -488,7 +488,7 @@ public final class ArtworkLoader {
         let library = libraryImage == nil ? nil : LibraryCover.parse(coverID)
         let url = library == nil ? CoverURL.url(for: coverID) : nil
         guard library != nil || url != nil else { return false }
-        if let failed = failedAt[coverID], ContinuousClock.now - failed.at < Retry.coverWait(failures: failed.count) {
+        if let failed = failedAt[coverID], ContinuousClock.now - failed.at < .seconds(30) {  // TEMP red run: old fault (#698)
             return false
         }
         loading.insert(coverID)
