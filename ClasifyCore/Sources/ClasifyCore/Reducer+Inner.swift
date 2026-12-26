@@ -55,9 +55,7 @@ extension ReducerRun {
                 middle(index)
                 innerOpen(true)
             } else {
-                // #1260: a tap on a side cover ends the cover's close too (see `.flowDrag`): while
-                // it ran, the screen drew the tapped album as the sleeve, fixed in the middle.
-                s.inner.move = nil
+                // CLA-404 RED ONLY: the #1260 fix taken out, to show the window test fails.
                 s.inner.glide = CoverFlowSpring(at: place, speed: speed, target: Double(index), now: now,
                                                 response: InnerStripPhysics.glideResponse)
             }
