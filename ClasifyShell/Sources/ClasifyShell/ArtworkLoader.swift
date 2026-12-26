@@ -106,7 +106,7 @@ public final class ArtworkLoader {
     private static let clockStart = ContinuousClock.now
 
     /// CLA-308: seconds since `clockStart`, for `flow`.
-    private static var now: Double { seconds(ContinuousClock.now - clockStart) }
+    private static var now: Double { (ContinuousClock.now - clockStart).inSeconds }
 
     /// The Simulator walk only (`SIM_WALK`, plan builder4/sim-walk): cover bytes for a URL in
     /// place of the network. Nil everywhere else: covers come from the network as before.
