@@ -282,7 +282,7 @@ extension PocketPalette {
             count: Color(hex: 0xc9ced4), times: Color(hex: 0xf2f4f6), barFill: Color(hex: 0x7fb2ea),
             barTrack: Color(hex: 0x969ca8, opacity: 0.32)),
         cardOff: Card(
-            glass: Fade(Color(hex: 0x1b1c1d), Color(hex: 0x181818)), title: Color(hex: 0x8c8c8c), line: Color(hex: 0x787878),
+            glass: Fade(Color(hex: 0x0a0b0c), Color(hex: 0x060606)), title: Color(hex: 0x8c8c8c), line: Color(hex: 0x787878),
             count: Color(hex: 0x707070), times: Color(hex: 0x8c8c8c), barFill: Color(hex: 0x4b6a8c),
             barTrack: Color(hex: 0x303236)))
 
