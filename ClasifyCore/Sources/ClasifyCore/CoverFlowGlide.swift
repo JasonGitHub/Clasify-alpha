@@ -187,8 +187,8 @@ public struct CoverFlowGlide: Sendable, Equatable {
         let fps = moving > 0 ? "\(Int((Double(frames.count - glides) / moving).rounded()))" : "-"
         func over(_ limit: Double) -> Int { gaps.filter { $0 > limit }.count }
         let ticksPart = ticks == 0 ? "display ticks 0"
-            : "display ticks \(ticks) every \(ms(period)) ms, \(noNewFrame) with no new frame, \(late) late, longest \(ms(longestTickGap)) ms"
-        return "cover flow glide: \(ms(moving)) ms moving, \(frames.count) frames, \(fps) fps, longest gap \(ms(gaps.max() ?? 0)) ms, "
+            : "display ticks \(ticks) every \(LogText.ms(period)) ms, \(noNewFrame) with no new frame, \(late) late, longest \(LogText.ms(longestTickGap)) ms"
+        return "cover flow glide: \(LogText.ms(moving)) ms moving, \(frames.count) frames, \(fps) fps, longest gap \(LogText.ms(gaps.max() ?? 0)) ms, "
             + "gaps over 12 ms: \(over(0.0125)), over 25 ms: \(over(0.025)), over 42 ms: \(over(0.0417)); "
             + "\(ticksPart); covers drawn per frame max \(coversMax); "
             + "cover lookups per frame median \(tenths(CoverFlowVisitLog.median(all))) ms, max \(tenths(all.max() ?? 0)) ms; "
@@ -243,10 +243,10 @@ public struct CoverFlowGlide: Sendable, Equatable {
         }
         // Smooth moves PR 1: the two longest late gaps with the work in them, when noted.
         let worst = lateNotes.enumerated().sorted { $0.element.0 != $1.element.0 ? $0.element.0 > $1.element.0 : $0.offset < $1.offset }
-            .prefix(2).map { "\(ms($0.element.0)) ms \($0.element.1)" }
+            .prefix(2).map { "\(LogText.ms($0.element.0)) ms \($0.element.1)" }
         let named = worst.isEmpty ? "" : "; late gaps " + worst.joined(separator: ", ")
-        return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(ms(late.max() ?? 0)) ms; "
-            + "strip still \(still.count), longest \(ms(still.max() ?? 0)) ms; no ticks \(none)" + named
+        return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(LogText.ms(late.max() ?? 0)) ms; "
+            + "strip still \(still.count), longest \(LogText.ms(still.max() ?? 0)) ms; no ticks \(none)" + named
     }
 
     /// Gap fields (CTO 12-20, log only; build 150: "late gaps 367 ms (... other 179.3 ms)"): what
@@ -260,7 +260,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
         let step = (start + 1...end).map { ticks[$0].time - ticks[$0 - 1].time }.max() ?? 0
         let landed = landings.filter { $0.time > gap.from && $0.time <= gap.to }
         let mb = String(format: "%.1f", Double(landed.reduce(0) { $0 + $1.bytes }) / 1_000_000)
-        return "[link ticks \(came) of \(should), largest step \(ms(step)) ms, covers landed \(landed.count) (\(mb) MB)]"
+        return "[link ticks \(came) of \(should), largest step \(LogText.ms(step)) ms, covers landed \(landed.count) (\(mb) MB)]"
     }
 
     /// Smooth moves PR 1: the number of gaps over 25 ms so far, and the note of the last one.
@@ -270,7 +270,6 @@ public struct CoverFlowGlide: Sendable, Equatable {
         slowGaps[last].note = note(slowGaps[last].from, slowGaps[last].to)
     }
 
-    private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
     private func tenths(_ seconds: Double) -> String { String(format: "%.1f", seconds * 1000) }
 }
 
