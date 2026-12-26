@@ -32,6 +32,9 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// #1264: the read that a Center press on the built "Can’t reach" screen started after the
     /// flow (the retry), while the main menu waits for it in its loading look.
     public var retryRead: Int?
+    /// #1264 point 5: the retry reads that MENU left (back to "Can’t reach"). Their late answers
+    /// keep their songs but change no screen.
+    public var leftRetries: Set<Int> = []
     /// A retry ran (`firstRunRetry`): the main menu draws its rows with the list-loading look
     /// for the rest of the session, so its rows can arrive when the read ends.
     public var retried = false
@@ -321,6 +324,20 @@ extension ReducerRun {
         s.firstRunBox.value.retryRead = s.tok
         s.firstRunBox.value.retried = true
         fetch(.yourMusic)
+        return true
+    }
+
+    /// #1264 point 5 (Jason chose "Yes, MENU goes back" 15:35 JST 12-26): MENU while the main
+    /// menu waits for the retry's read shows the built "Can’t reach" screen again, as MENU goes
+    /// back in the other lists. The read runs on; its answer keeps its songs and changes no screen
+    /// (`leftRetries`). False everywhere else (the Mac's retry never sets `retryRead`).
+    @inline(never) mutating func firstRunRetryBack() -> Bool {
+        guard let read = s.firstRunBox.value.retryRead, top.screen == .main, top.loading, top.token == read else { return false }
+        s.firstRunBox.value.retryRead = nil
+        s.firstRunBox.value.leftRetries.insert(read)
+        var frame = Frame(screen: .yourMusic, token: read)
+        frame.error = true
+        s.stack = [frame]
         return true
     }
 

@@ -157,6 +157,7 @@ extension ReducerRun {
                 s.stack = [Frame(screen: .hello)]; s.helloAt = now
                 return
             }
+            if firstRunRetryBack() { return }  // #1264 point 5: the iPhone's retry wait, back to "Can’t reach"
             if s.stack.count < 2 { return }
             if top.screen == .settings, let service = s.pendingService {
                 s.pendingService = nil
