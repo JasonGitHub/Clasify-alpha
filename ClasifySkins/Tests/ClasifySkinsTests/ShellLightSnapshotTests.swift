@@ -1,0 +1,48 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// CLA-408: the metal shells on the phone body, against `ShellLight`'s own pixels, and which
+/// pictures stay in memory.
+extension PocketSnapshotTests {
+    /// The shell fills the phone, 1 pixel for 1 pixel, with its tones unchanged: compared on the
+    /// left edge, the bottom corner and under the wheel, where no other part draws.
+    @Test func theMetalShellsFillThePhone() throws {
+        for phone in Self.phones {
+            for (build, metal) in [(BodyBuild.graphite, ShellMetal.graphite), (.silver, .silver)] {
+                var s = phoneLibrary()
+                s.bodyBuildTest = true
+                s.bodyBuild = build
+                let bitmap = try renderDark(s, phone, "shell-\(metal.rawValue)", artwork: .none).bitmap
+                let (w, h) = (bitmap.pixelsWide, bitmap.pixelsHigh), scale = Double(w) / phone.size.width
+                let light = ShellLight(metal, width: w, height: h, scale: scale,
+                                       corners: .of(width: phone.size.width, height: phone.size.height, scale: scale))
+                let expected = light.pixels()
+                for (x, y) in [(0, h / 2), (3, h / 2), (8, h / 2), (3, h - 4), (w / 2, h - 1), (w / 2, h - 8), (w - 5, h / 3)] {
+                    let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    let tone = Double(expected[(y * w + x) * 4])
+                    #expect(abs(color.redComponent * 255 - tone) <= 1.5, "\(phone.name) \(metal) \(x),\(y)")
+                    #expect(abs(color.redComponent - color.blueComponent) < 0.006, "grey")
+                }
+            }
+        }
+    }
+
+    @Test func aShellPictureIsDrawnOnceAndDropped() {
+        let images = ShellImages(), size = CGSize(width: 375, height: 667)
+        var keep = ShellKeep()
+        images.run(keep.step(used: .silver, choosing: true), size: size, scale: 1)
+        images.settle()
+        #expect(images.has(.silver) && images.has(.graphite))
+        let first = images.picture(.silver, size: size, scale: 1)
+        #expect(first != nil && first === images.picture(.silver, size: size, scale: 1), "the same picture, not a new one")
+        images.run(keep.step(used: .silver, choosing: false), size: size, scale: 1)
+        images.settle()
+        #expect(images.has(.silver) && !images.has(.graphite))
+        #expect(images.picture(.silver, size: CGSize(width: 667, height: 375), scale: 1) == nil, "none for a phone on its side")
+        #expect(first === images.picture(.silver, size: size, scale: 1), "and the upright one stays")
+    }
+}
