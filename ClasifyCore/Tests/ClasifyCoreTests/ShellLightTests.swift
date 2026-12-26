@@ -63,6 +63,40 @@ import Testing
         }
     }
 
+    /// Designer 2's rule for square corners (square-corner.py): no diagonal line on an SE or on the
+    /// Duo's left. Across the diagonal the tone bends no more than next to it. The old rule, the
+    /// nearest edge, has a crease there.
+    @Test func aSquareCornerHasNoDiagonalLine() {
+        for metal in ShellMetal.allCases {
+            for (light, step) in [(ShellLight(metal, width: 750, height: 1334, scale: 2, corners: ScreenCorners(0)), 4),
+                                  (ShellLight(metal, width: 1398, height: 2034, scale: 3, corners: ScreenCorners(left: 0, right: 59)), 6)] {
+                for at in [10, 20, 30].map({ $0 * step / 2 }) {
+                    func bend(_ x: Int) -> Double { abs(light.tone(x - step, at) - 2 * light.tone(x, at) + light.tone(x + step, at)) }
+                    #expect(bend(at) < max(bend(at - step), bend(at + step)) + 0.5, "\(metal) \(at)")
+                }
+            }
+        }
+    }
+
+    /// Away from the corners the square rule is the old one: the distance to the nearest edge.
+    @Test func aSquarePhonesEdgesStay() {
+        for metal in ShellMetal.allCases {
+            let square = ShellLight(metal, width: 750, height: 1334, scale: 2, corners: ScreenCorners(0))
+            let nearest = ShellLight(metal, width: 750, height: 1334, scale: 2, corners: ScreenCorners(0.01))
+            for x in [0, 4, 16, 40, 80, 375, 749] { #expect(abs(square.tone(x, 667) - nearest.tone(x, 667)) < 1, "\(metal) x \(x)") }
+            for y in [0, 4, 16, 40, 1330] { #expect(abs(square.tone(375, y) - nearest.tone(375, y)) < 1, "\(metal) y \(y)") }
+        }
+    }
+
+    /// The Duo's two halves have two rules: no step where they meet, on any row.
+    @Test func theDuosHalvesMeetWithNoStep() {
+        for metal in ShellMetal.allCases {
+            let duo = ShellLight(metal, width: 1398, height: 2034, scale: 3, corners: ScreenCorners(left: 0, right: 59))
+            let steps = stride(from: 0, to: 2034, by: 3).map { abs(duo.tone(699, $0) - duo.tone(698, $0)) }
+            #expect(steps.max()! < 1, "\(metal): \(steps.max()!)")
+        }
+    }
+
     @Test func eachPhonesCorners() {
         func corner(_ w: Double, _ h: Double, _ scale: Double = 3) -> ScreenCorners { .of(width: w, height: h, scale: scale) }
         #expect(corner(375, 667, 2) == ScreenCorners(0) && corner(414, 736) == ScreenCorners(0))
@@ -71,7 +105,7 @@ import Testing
         #expect(corner(390, 844) == ScreenCorners(47.33) && corner(428, 926) == ScreenCorners(53.33))
         #expect(corner(393, 852) == ScreenCorners(55) && corner(430, 932) == ScreenCorners(55))
         for (w, h) in [(402.0, 874.0), (420, 912), (440, 956)] { #expect(corner(w, h) == ScreenCorners(62)) }
-        #expect(corner(466, 678) == ScreenCorners(left: 8, right: 59))
+        #expect(corner(466, 678) == ScreenCorners(left: 0, right: 59))
         #expect(corner(500, 1100) == .unknown)
     }
 

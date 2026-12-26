@@ -6,11 +6,18 @@ import SwiftUI
 struct PhoneShell: View {
     let shell: BuildParts.Shell
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.shellImages) private var images
 
     var body: some View {
+        shape.onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+            images.note(.init(size: size, scale: displayScale))
+        }
+    }
+
+    @ViewBuilder private var shape: some View {
         if let metal = shell.metal {
             GeometryReader { geo in
-                if let picture = ShellImages.shared.picture(metal, size: geo.size, scale: displayScale) {
+                if let picture = images.picture(metal, size: geo.size, scale: displayScale) {
                     Image(decorative: picture, scale: displayScale)
                 } else {
                     Color.black
@@ -19,6 +26,18 @@ struct PhoneShell: View {
         } else {
             Color.black
         }
+    }
+}
+
+private struct ShellImagesKey: EnvironmentKey {
+    static let defaultValue = ShellImages.shared
+}
+
+extension EnvironmentValues {
+    /// CLA-408: the app's one store of shell pictures; a test gives its own.
+    var shellImages: ShellImages {
+        get { self[ShellImagesKey.self] }
+        set { self[ShellImagesKey.self] = newValue }
     }
 }
 

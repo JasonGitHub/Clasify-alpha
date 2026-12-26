@@ -223,7 +223,7 @@ final class PhoneModel {
             MainActor.assumeIsolated {
                 artwork.memoryWarning()
                 self?.tinyCopiesDropped()  // CLA-308 part 1: back at most once, at the next visit
-                if let keep = self?.shellKeep { ShellImages.shared.run(keep.memoryWarning(), size: .zero, scale: 1) }  // CLA-408
+                if let keep = self?.shellKeep { ShellImages.shared.run(keep.memoryWarning()) }  // CLA-408
                 PhoneMemory.log(MemoryLine.memoryWarning, artwork: artwork)  // play log: memory line
             }
         }
@@ -309,11 +309,8 @@ final class PhoneModel {
     /// CLA-408: both metal shells are drawn, off the main thread, while the person can choose a
     /// body; then only the shown one stays. Nothing runs for the two black builds outside of it.
     private func keepShells(_ state: AppState) {
-        guard state.features.bodyBuild,
-              let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first?.windows.first
-        else { return }
-        let step = shellKeep.step(used: ShellImages.metal(in: state), choosing: state.shellsWanted)
-        ShellImages.shared.run(step, size: window.bounds.size, scale: window.traitCollection.displayScale)
+        guard state.features.bodyBuild else { return }
+        ShellImages.shared.run(shellKeep.step(used: ShellImages.metal(in: state), choosing: state.shellsWanted))
     }
 
     /// #1340 (log only): why Now Playing's cover takes no tap, once per song.

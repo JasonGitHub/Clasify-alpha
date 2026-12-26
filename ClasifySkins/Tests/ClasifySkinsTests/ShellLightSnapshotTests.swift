@@ -31,15 +31,37 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// The picture drawn ahead is the one that the skin shows: the size noted under today's black
+    /// body is the size that a metal shell asks for, on every phone, so nothing is drawn twice.
+    @Test func theBlackBodyNotesTheSizeTheMetalOneAsksFor() async throws {
+        for phone in Self.phones {
+            func noted(_ shell: BuildParts.Shell) async throws -> ShellImages.Place? {
+                let images = ShellImages()
+                let view = PhoneBody(screenHeight: 225, parts: BuildParts(shell: shell)) { Color.clear } wheel: { _, _ in Color.clear }
+                let window = NSWindow(contentRect: CGRect(origin: .zero, size: phone.size), styleMask: .borderless, backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = NSHostingView(rootView: view.environment(\.phoneSafeArea, phone.safe).environment(\.shellImages, images))
+                window.orderFrontRegardless()
+                for _ in 0..<50 where images.noted == nil { try await Task.sleep(for: .milliseconds(20)) }
+                window.orderOut(nil)
+                window.close()
+                return images.noted
+            }
+            let black = try await noted(.black), silver = try await noted(.silver)
+            #expect(black?.size == phone.size && black == silver, "\(phone.name)")
+        }
+    }
+
     @Test func aShellPictureIsDrawnOnceAndDropped() {
         let images = ShellImages(), size = CGSize(width: 375, height: 667)
         var keep = ShellKeep()
-        images.run(keep.step(used: .silver, choosing: true), size: size, scale: 1)
+        images.note(.init(size: size, scale: 1))
+        images.run(keep.step(used: .silver, choosing: true))
         images.settle()
         #expect(images.has(.silver) && images.has(.graphite))
         let first = images.picture(.silver, size: size, scale: 1)
         #expect(first != nil && first === images.picture(.silver, size: size, scale: 1), "the same picture, not a new one")
-        images.run(keep.step(used: .silver, choosing: false), size: size, scale: 1)
+        images.run(keep.step(used: .silver, choosing: false))
         images.settle()
         #expect(images.has(.silver) && !images.has(.graphite))
         #expect(images.picture(.silver, size: CGSize(width: 667, height: 375), scale: 1) == nil, "none for a phone on its side")

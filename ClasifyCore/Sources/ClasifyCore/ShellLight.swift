@@ -7,7 +7,8 @@ import Foundation
 public enum ShellMetal: String, CaseIterable, Sendable { case graphite, silver }
 
 /// The radius of the phone screen's corners in points: the two on the left and the two on the
-/// right (only the iPhone Duo's outer display has two values). iOS gives no public value, so this
+/// right (only the iPhone Duo's outer display has two values). 0 is square, and has its own edge
+/// distance (`ShellLight.row`). iOS gives no public value, so this
 /// is a table by screen size. Two phones of one size share a value; the difference is then
 /// at most 5 points of radius, 2 points of distance at the corner's middle.
 public struct ScreenCorners: Equatable, Sendable {
@@ -22,7 +23,7 @@ public struct ScreenCorners: Equatable, Sendable {
     /// name: github.com/kylebshr/ScreenCorners (read on the phones by its users).
     public static func of(width: Double, height: Double, scale: Double) -> ScreenCorners {
         switch (Int(width.rounded()), Int(height.rounded())) {
-        case (466, 678): ScreenCorners(left: 8, right: 59)  // Duo outside: the Simulator's own device file
+        case (466, 678): ScreenCorners(left: 0, right: 59)  // Duo outside: the Simulator's device file; its left is 8, square in the spec
         case _ where height < width * 1.8: ScreenCorners(0)  // a Home button: square corners
         case (375, 812): ScreenCorners(44)  // 12 mini, 13 mini (XS and 11 Pro: 39)
         case (414, 896): ScreenCorners(scale > 2 ? 39 : 41.5)  // XS Max, 11 Pro Max; XR, 11
@@ -127,7 +128,10 @@ public struct ShellLight: Sendable {
             let fromLeft = Float(x) + 0.5, ex = min(fromLeft, w - fromLeft)
             let radius = fromLeft < w / 2 ? left : right
             var d = min(ex, ey)
-            if ex < radius && ey < radius {
+            if radius == 0 {
+                // Square: the nearest edge alone would draw a diagonal line in the corner (spec).
+                d = ex * ey / (ex * ex + ey * ey).squareRoot()
+            } else if ex < radius && ey < radius {
                 let (cx, cy) = (radius - ex, radius - ey)
                 d = max(radius - (cx * cx + cy * cy).squareRoot(), 0)
             }
