@@ -371,6 +371,7 @@ public final class Store {
         }
         if let settings {
             self.state.settings = Settings(from: settings)
+            Settings.dropOldLook(in: settings, self.state.features)
             resumeWritten = ResumeSpot(from: settings)
             // The player keeps its own shuffle and repeat for when it takes over playback later.
             player.setShuffle(self.state.shuffle)

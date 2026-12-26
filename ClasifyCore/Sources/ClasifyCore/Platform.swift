@@ -68,6 +68,12 @@ public struct Features: Equatable, Sendable {
     public var audioBadge: Bool
     /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. The phone only.
     public var screenGlassChoice: Bool
+    /// Jason's build OK 20:59 JST 12-26: Settings › Screen › Dark Mode (`DarkMode`), in the Color
+    /// row's place. Off for everyone until its screens are drawn; tests turn it on with
+    /// `AppState.darkModeTest`. The phone only.
+    public var darkMode: Bool {
+        didSet { if darkMode { screenGlassChoice = false } }  // it takes the Color row's place
+    }
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
@@ -180,6 +186,7 @@ public struct Features: Equatable, Sendable {
         accountWatch = !mac
         audioBadge = !mac
         screenGlassChoice = !mac
+        darkMode = false
         keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
@@ -236,6 +243,7 @@ extension AppState {
 
     public var features: Features {
         var features = Features(platform)
+        if platform == .phone && darkModeTest { features.darkMode = true }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }
