@@ -1098,10 +1098,8 @@ public struct AppState: Equatable, Sendable {
     public var darkMode = DarkMode.auto
     /// The iPhone's own look, as the app last saw it in front (`.systemLook`). Memory only.
     public internal(set) var systemDark = false
-    /// Turns `Features.darkMode` on before the app does. Only tests set it.
-    public var darkModeTest = false
-    /// CLA-406: turns `Features.artistAlbums` on before the app does. Only tests set it.
-    public var artistAlbumsTest = false
+    /// CLA-406: turns `Features.artistAlbums` off. Only tests set it.
+    public var artistAlbumsOff = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the

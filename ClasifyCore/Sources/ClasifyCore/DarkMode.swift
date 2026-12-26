@@ -32,6 +32,11 @@ extension AppState {
     /// Auto the card keeps the old look until myPod is in front again.
     public var cardLook: ScreenGlass { screenLook(systemDark: systemDark) }
 
+    /// The play log's line for the look: fixed words only. Log only.
+    public var lookLine: String {
+        "look: \(cardLook.rawValue) (Dark Mode \(darkMode.rawValue), iPhone \(systemDark ? "dark" : "light"))"
+    }
+
     /// The first run has no dark drawing, so it stays White until its own screens fade out. Then
     /// "Can't reach", Try Again and "Access is off" follow the setting (Designer 3, 21:20 JST 12-26).
     var firstRunStaysWhite: Bool { top.screen == .hello || (!setupDone && !firstRun.exited) }

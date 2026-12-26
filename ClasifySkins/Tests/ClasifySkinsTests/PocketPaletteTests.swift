@@ -38,12 +38,13 @@ import Testing
     @Test func theMacIsTodaysConstants() {
         let p = PocketPalette.mac
         #expect(p.ink == Pocket.ink && p.detail == Pocket.detail && p.value == Pocket.blue)
-        #expect(p.titleBarLine == Pocket.line && p.messageDetail == Pocket.gray)
+        #expect(p.titleBarLine == Pocket.line && p.messageDetail == Pocket.gray && p.setupDetail == color(0x5d6772))
         expect(p.barTrack, Pocket.barTrackStops, "bar")
         #expect(p.quality == color(0x292929) && p.dolby == color(0x1e2227) && p.sun == color(0x1b1f24))
         #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
         expect(p.messageMark, [(0, 0xc3cfdc), (1, 0x93a5b9)], "message mark")
         #expect(p.panel == color(0xf4f6f8))
+        #expect(p.pill == color(0x788ea8, 0.2) && p.pillEdge == color(0x506680, 0.22))
         #expect(p.coverEdge == nil && p.panelEdge == nil && p.emptyCoverDimTop == nil)
         #expect(p.emptyCoverDimBottom == nil && p.emptyCoverDimNote == nil)
     }
@@ -60,7 +61,9 @@ import Testing
         #expect((p.emptyCoverTop, p.emptyCoverBottom, p.emptyCoverNote) == (0x4b555f, 0x31383f, 0x8f99a3))
         #expect(p.emptyCoverDimTop == 0x34393f && p.emptyCoverDimBottom == 0x272a2e && p.emptyCoverDimNote == 0x626a73)
         expect(p.messageMark, [(0, 0x8391a0), (1, 0x5a6672)], "message mark")
-        #expect(p.messageDetail == color(0xb3bbc4) && p.spinnerRing == color(0x8f99a3) && p.spinnerArc == color(0xf2f4f6))
+        #expect(p.messageDetail == color(0xb3bbc4) && p.setupDetail == color(0xb3bbc4))
+        #expect(p.pill == color(0xffffff, 0.13) && p.pillEdge == color(0xffffff, 0.16))
+        #expect(p.spinnerRing == color(0x8f99a3) && p.spinnerArc == color(0xf2f4f6))
         #expect(p.toastBox == color(0x545d68, 0.74))
     }
 
@@ -96,7 +99,7 @@ import Testing
         #expect(on.glass == PocketPalette.dark.glass)
         #expect(on.title == color(0xffffff) && on.times == color(0xf2f4f6) && on.line == color(0xe4e7ea) && on.count == color(0xc9ced4))
         #expect(on.barFill == color(0x7fb2ea) && on.barTrack == color(0x969ca8, 0.32))
-        expect(off.glass, [(0, 0x1b1c1d), (1, 0x181818)], "always-on glass")
+        expect(off.glass, [(0, 0x0a0b0c), (1, 0x060606)], "always-on glass")
         #expect(off.title == color(0x8c8c8c) && off.times == color(0x8c8c8c) && off.line == color(0x787878) && off.count == color(0x707070))
         #expect(off.barFill == color(0x4b6a8c) && off.barTrack == color(0x303236))
     }
@@ -112,7 +115,6 @@ import Testing
     /// Settings › Screen › Dark Mode shows its value, as the other rows do.
     @Test func theRowSaysAutoOnOrOff() {
         var s = AppState(platform: .phone)
-        s.darkModeTest = true
         for (mode, value) in [(DarkMode.auto, "Auto"), (.on, "On"), (.off, "Off")] {
             s.darkMode = mode
             #expect(Labels.row(.darkMode, on: .settingsGroup(.screen), in: s) == Labels.RowText(label: "Dark Mode", value: value))

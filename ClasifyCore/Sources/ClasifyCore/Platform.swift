@@ -66,17 +66,14 @@ public struct Features: Equatable, Sendable {
     /// CLA-272: Now Playing's audio quality mark (`AudioBadge`) and its Settings row "Audio
     /// Quality". The Mac shows neither, and its player reports no quality.
     public var audioBadge: Bool
-    /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. The phone only.
+    /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. Off everywhere since Dark Mode took its place.
     public var screenGlassChoice: Bool
     /// Jason's build OK 20:59 JST 12-26: Settings › Screen › Dark Mode (`DarkMode`), in the Color
-    /// row's place. Off for everyone until its screens are drawn; tests turn it on with
-    /// `AppState.darkModeTest`. The phone only.
-    public var darkMode: Bool {
-        didSet { if darkMode { screenGlassChoice = false } }  // it takes the Color row's place
-    }
+    /// row's place. The phone only.
+    public var darkMode: Bool
     /// CLA-406 (Jason "let's build it" 22:26 JST 12-26): an artist opens its albums, with "All"
-    /// on top (`Screen.artistAlbums`). Off for everyone until the design check; tests turn it on
-    /// with `AppState.artistAlbumsTest`. The phone only.
+    /// on top (`Screen.artistAlbums`). The phone only. Tests turn it off with
+    /// `AppState.artistAlbumsOff`.
     public var artistAlbums: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
@@ -189,9 +186,9 @@ public struct Features: Equatable, Sendable {
         noSubscriptionLogin = !mac
         accountWatch = !mac
         audioBadge = !mac
-        screenGlassChoice = !mac
-        darkMode = false
-        artistAlbums = false
+        screenGlassChoice = false  // Dark Mode has its place
+        darkMode = !mac
+        artistAlbums = !mac
         keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
@@ -248,8 +245,7 @@ extension AppState {
 
     public var features: Features {
         var features = Features(platform)
-        if platform == .phone && darkModeTest { features.darkMode = true }
-        if platform == .phone && artistAlbumsTest { features.artistAlbums = true }
+        if artistAlbumsOff { features.artistAlbums = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

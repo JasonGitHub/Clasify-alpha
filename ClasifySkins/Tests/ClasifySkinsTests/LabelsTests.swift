@@ -83,11 +83,19 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(Labels.message(for: s.top, in: s)?.body == "Favorite songs in Apple Music to see their albums. Press MENU to go back.")
     }
 
-    /// #1269 (Jason's OK 02:39 JST 12-24): the iPhone's app is Settings; the Mac keeps System Settings.
+    /// The iPhone's app is Settings (#1269) and its screen is a message with a button (CLA-407);
+    /// the Mac keeps System Settings, its rows and the small device.
     @Test func accessIsOffNamesEachDevicesSettingsApp() {
-        let words = { (p: Platform) in Labels.setupWords(for: Frame(screen: .accessOff), in: sampleState(platform: p))?.line }
-        #expect(words(.phone) == "Turn it on in Settings.")
-        #expect(words(.mac) == "Turn it on in System Settings.")
+        let frame = Frame(screen: .accessOff)
+        let phone = sampleState(platform: .phone), mac = sampleState(platform: .mac)
+        let line = "Apple Music access is off"
+        let smallDevice = { (s: AppState) -> Bool in PreviewScreen.of(.accessOff, in: s) != nil }
+        #expect(Labels.message(for: frame, in: phone) == .init(title: line, body: "Turn it on in Settings.",
+                                                               mark: .init(kind: .cloud, line: line, button: "Open Settings")))
+        #expect(Labels.title(.accessOff, in: phone) == "myPod" && !smallDevice(phone))
+        #expect(Labels.message(for: frame, in: mac) == nil && Labels.title(.accessOff, in: mac) == "Log In")
+        #expect(Labels.setupWords(for: frame, in: mac)?.line == "Turn it on in System Settings.")
+        #expect(smallDevice(mac))
     }
 
     /// Card BM: the titles, rows and words of Pick Your Music, Access is off and Not subscribed.

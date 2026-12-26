@@ -19,7 +19,7 @@ extension PocketSnapshotTests {
             (.dark, false, Colors(top: 0x22262b, bottom: 0x121417, title: 0xffffff, artist: 0xe4e7ea, count: 0xc9ced4, time: 0xf2f4f6, fill: 0x7fb2ea, track: 0x969ca8)),
             (.white, true, Colors(top: 0x505050, bottom: 0x474849, title: 0x191919, artist: 0x191919, count: 0x1a1a1a, time: 0x191919, fill: 0x1c2232, track: 0x3b3b3c)),
             (.blue, true, Colors(top: 0x494c4d, bottom: 0x3a4045, title: 0x191919, artist: 0x191919, count: 0x1a1a1a, time: 0x191919, fill: 0x1c2232, track: 0x34373a)),
-            (.dark, true, Colors(top: 0x1b1c1d, bottom: 0x181818, title: 0x8c8c8c, artist: 0x787878, count: 0x707070, time: 0x8c8c8c, fill: 0x4b6a8c, track: 0x303236)),
+            (.dark, true, Colors(top: 0x0a0b0c, bottom: 0x060606, title: 0x8c8c8c, artist: 0x787878, count: 0x707070, time: 0x8c8c8c, fill: 0x4b6a8c, track: 0x303236)),
         ]
         func hex(_ color: Color) -> UInt32 {
             let c = srgb(color)
@@ -38,6 +38,18 @@ extension PocketSnapshotTests {
             let device: [UInt32] = [look.body, look.edge, look.ringTop, look.ringBottom, look.keys].map(hex)
             let built: [UInt32] = off ? [0x101010, 0x161616, 0x242424, 0x1d1d1d, 0x5c5c5c] : [0x1c1c1c, 0x2a2a2a, 0x3c3c3c, 0x303030, 0x999999]
             #expect(device == built)
+        }
+    }
+
+    /// Always-On, Dark: a black cover shows against the glass (Jason's OK 23:14 JST 12-26). `LockDim`
+    /// makes black #191919; the first glass, #1b1c1d to #181818, hid it.
+    @Test func aBlackCoverShowsOnTheDarkAlwaysOnGlass() {
+        let glass = PocketPalette.dark.cardOff.glass
+        let darkest = Int(LockDim.table[0])
+        for color in [glass.top, glass.bottom] {
+            let c = srgb(color)
+            let step = darkest - max(c.r, c.g, c.b)
+            #expect(step >= 12, "the darkest cover is \(step) levels above the glass")
         }
     }
 
@@ -67,12 +79,6 @@ extension PocketSnapshotTests {
         s.current = TrackRef(playlist: "p", track: "t")
         let env = Dependencies(now: { 100 }, random: { _ in 0 })
         func look() -> ScreenGlass? { LockCardContent.now(in: s, at: Self.lockAt, cover: nil)?.screen }
-        // The switch is off: the Color setting, as before.
-        for color in [ScreenGlass.white, .blue] {
-            s.screenGlass = color
-            #expect(look() == color)
-        }
-        s.darkModeTest = true
         #expect(look() == .white)  // Auto, the iPhone in Light Mode
         _ = reduce(&s, .systemLook(dark: true), env)
         #expect(look() == .dark)
@@ -94,7 +100,7 @@ extension PocketSnapshotTests {
         let dim = try #require(Self.plainCover(0x1b2436, stripes: 0x34405a))
         let covers: [(String, CGImage?)] = [("light", light), ("dark", dim), ("none", nil)]
         let glass: [String: (top: Int, bottom: Int)] = [
-            "on-white": (0xff, 0xf1), "on-dark": (0x26, 0x14), "off-white": (0x50, 0x48), "off-dark": (0x1c, 0x18),
+            "on-white": (0xff, 0xf1), "on-dark": (0x26, 0x14), "off-white": (0x50, 0x48), "off-dark": (0x0b, 0x06),
         ]
         let scale = 3
         for (width, phone) in [(408, "pro-max"), (343, "se")] {
