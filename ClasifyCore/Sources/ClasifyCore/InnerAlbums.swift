@@ -199,16 +199,19 @@ extension AppState {
     /// #1170: what the inner display shows now.
     public var innerLook: InnerLook {
         guard phoneScreen == .wide else { return .today }
+        switch phoneStage {
+        case .notPhone, .hidden: return .today
         // #1265: the Duo's inner display never draws the front screen before setup is done, nor
         // its Access Is Off screen (the album screen's own looks; the mask holds them wide).
-        if platform == .phone && !setupDone { return .welcome }
-        if innerNeverAsked { return .welcome }  // #1287: as at first run, the outer asks
-        if innerAccessOff { return .accessOff }
-        if innerChecking { return .loading }  // #1278: the album screen's loading look, no read yet
-        guard sidewaysAllowed else { return .today }
-        if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
-        guard coverFlowAlbums.isEmpty else { return .albums }
-        return isOffline ? .noDownloads : .noAlbums
+        case .notSetUp: return .welcome
+        case .neverAsked: return .welcome  // #1287: as at first run, the outer asks
+        case .accessOff: return .accessOff
+        case .checking: return .loading  // #1278: the album screen's loading look, no read yet
+        case .ready:
+            if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
+            guard coverFlowAlbums.isEmpty else { return .albums }
+            return isOffline ? .noDownloads : .noAlbums
+        }
     }
 
     /// The album screen shows on the inner display (any look but today's screen).
@@ -219,37 +222,53 @@ extension AppState {
     /// stack with no access-off, pay, beta-ended or no-songs screen. First run and access not
     /// allowed stay upright. `innerLook` is this plus the `.wide` window, so the two never differ,
     /// except the inner display's own looks (`innerHoldsWide`, and the login check's loading, #1278).
-    public var sidewaysAllowed: Bool {
-        platform == .phone && setupDone && signedIn && service == .appleMusic && stack.first?.screen == .main
-            && !stack.contains(where: { Self.innerHides.contains($0.screen) })
-    }
+    public var sidewaysAllowed: Bool { phoneStage == .ready }
 
     /// #1265: setup is done and Apple Music access was turned off: the phone shows Access Is Off
     /// at the bottom of its stack (`.accessDenied` signs out and starts the stack there).
-    var innerAccessOff: Bool { platform == .phone && setupDone && stack.first?.screen == .accessOff }
+    var innerAccessOff: Bool { phoneStage == .accessOff }
 
     /// #1265: the inner display shows a look of its own though the album screen may not show
     /// (welcome before setup is done, Access Is Off after it), so the app turns only wide there
     /// too (`PhoneScreen.turning(holdsWide:)`). Phones stay upright in these states.
     public var innerHoldsWide: Bool {
-        platform == .phone && (!setupDone || innerAccessOff || innerChecking || innerNeverAsked)
+        switch phoneStage {
+        case .notSetUp, .neverAsked, .accessOff, .checking: return true
+        case .notPhone, .hidden, .ready: return false
+        }
     }
 
     /// #1287 (Jason's OK 15:24 JST 12-24): set up, but this iPhone was never asked for Apple Music
     /// access (a new phone). The launch's restore never asks and fails, so the login screen is at
     /// the bottom (`.restored` ok false); on the phone a refused access goes to Access Is Off
     /// instead. The open Duo shows the welcome look; the login on the outer display asks.
-    var innerNeverAsked: Bool {
-        platform == .phone && setupDone && !restoring && !signedIn && stack.first?.screen == .login
-    }
+    var innerNeverAsked: Bool { phoneStage == .neverAsked }
 
     /// #1278: set up, the stored login is checked behind the main menu (at launch, CLA-120, and
     /// after `.accountChanged`): not signed in until `.restored`, which can wait on the network.
     /// The open Duo shows the album screen's loading look there, held wide; it reads nothing and
     /// shows no bar until the check signs in (`innerReadIfNeeded`, `innerBar`).
-    var innerChecking: Bool {
-        platform == .phone && setupDone && restoring && !signedIn && service == .appleMusic
-            && stack.first?.screen == .main && !stack.contains(where: { Self.innerHides.contains($0.screen) })
+    var innerChecking: Bool { phoneStage == .checking }
+
+    /// Debt clean-up A: the phone's stage for the inner display and the turn, computed once from
+    /// the platform, setup, the login and the stack. `innerLook`, `sidewaysAllowed`,
+    /// `innerHoldsWide`, `innerAccessOff`, `innerNeverAsked` and `innerChecking` all read it.
+    /// The stages cannot overlap (each needs another bottom screen or login state); the order of
+    /// the checks is the order `innerLook` had.
+    var phoneStage: PhoneStage {
+        guard platform == .phone else { return .notPhone }
+        guard setupDone else { return .notSetUp }
+        let bottom = stack.first?.screen
+        // #1287: never asked for Apple Music access on this iPhone: the login is at the bottom.
+        if !restoring && !signedIn && bottom == .login { return .neverAsked }
+        // #1265: access turned off: Access Is Off at the bottom.
+        if bottom == .accessOff { return .accessOff }
+        let hidden = stack.contains(where: { Self.innerHides.contains($0.screen) })
+        // #1278: the stored login is checked behind the main menu.
+        if restoring && !signedIn && service == .appleMusic && bottom == .main && !hidden { return .checking }
+        // #1184: signed in to Apple Music, on the main menu's stack, nothing hides the album screen.
+        if signedIn && service == .appleMusic && bottom == .main && !hidden { return .ready }
+        return .hidden
     }
 
     /// Screens that keep today's screen on the inner display.
@@ -356,4 +375,22 @@ extension AppState {
         if let g = inner.glide { return Double(innerIndex) + g.pos(at: t) - g.target }
         return Double(innerIndex)
     }
+}
+
+/// Debt clean-up A: the phone's stage (`AppState.phoneStage`).
+enum PhoneStage: Equatable, Sendable {
+    /// Not the phone app (the Mac): nothing of the inner display.
+    case notPhone
+    /// Setup is not done: the welcome look, held wide.
+    case notSetUp
+    /// #1287: set up, never asked for access on this iPhone: the welcome look, held wide.
+    case neverAsked
+    /// #1265: set up, access turned off: Access Is Off, held wide.
+    case accessOff
+    /// #1278: set up, the stored login is being checked: the loading look, held wide.
+    case checking
+    /// #1184: the album screen may show (`sidewaysAllowed`).
+    case ready
+    /// Anything else: today's screen, upright.
+    case hidden
 }
