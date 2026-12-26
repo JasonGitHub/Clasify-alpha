@@ -143,6 +143,16 @@ extension ReducerRun {
             s.stack[f] = frame
         }
     }
+    /// CLA-406: the open artist's albums (`Screen.artistAlbums`) and its rows before a read, nil
+    /// when none is open. The screen opens from Artists only, so at most one is in the stack.
+    @inline(never) func openArtistAlbums() -> (screen: Screen, rows: [Row])? {
+        guard let frame = s.stack.first(where: { $0.screen.artistOfAlbums != nil }) else { return nil }
+        return (frame.screen, s.rows(for: frame))
+    }
+    /// CLA-406: after that read, the selected row stays by its ID, as on Albums.
+    @inline(never) mutating func keepArtistAlbums(_ old: (screen: Screen, rows: [Row])?) {
+        if let old { keepSelection(on: old.screen, old: old.rows) }
+    }
     mutating func keepExtra(_ track: Track) {
         s.extraTracks.removeAll { $0.id == track.id }
         s.extraTracks.append(track)
@@ -257,11 +267,12 @@ extension ReducerRun {
             guard s.refreshing.remove(AppState.artistsKey) != nil else { return }
             defer { readAgainIfOld(AppState.artistsKey) }
             guard let artists else { return }
-            let old = s.rows(for: Frame(screen: .artists))
+            let old = s.rows(for: Frame(screen: .artists)), oldArtistAlbums = openArtistAlbums()
             s.artists = Playlist.byName(artists, \.name)
             s.artistsLoaded = true  // CLA-183: Search's quiet read can be the first one
             s.readAt[AppState.artistsKey] = now
             keepSelection(on: .artists, old: old)
+            keepArtistAlbums(oldArtistAlbums)
 
         case .playlistsLoaded(let token, let playlists):
             guard top.loading, top.token == token else { return }  // stale load
@@ -314,7 +325,7 @@ extension ReducerRun {
             refreshShown()
             // Codex on #982: Albums and Cover Flow also show the All list's albums (CLA-250),
             // which is not their own list, so `refreshShown` does not read it.
-            if top.screen == .albums || top.screen == .coverFlow { readAllForAlbums() }
+            if top.screen == .albums || top.screen == .coverFlow || top.screen.artistOfAlbums != nil { readAllForAlbums() }
 
         case .coversRemembered(let covers):
             s.rememberedArt = Array(covers.filter(\.allowed).prefix(mainArtCount))
@@ -445,6 +456,8 @@ extension ReducerRun {
             let oldAlbums = withAll && !screens.contains(.albums)
                 ? s.rows(for: Frame(screen: .albums)) : nil
             let oldArtists = withAll ? s.rows(for: Frame(screen: .artists)) : nil  // step E: and in Artists
+            // CLA-406: and in an artist's albums. A library reread has that screen in `screens`.
+            let oldArtistAlbums = withAll ? openArtistAlbums() : nil
             // The playing track left the list (or its album): keep its details for Now Playing.
             // An album that was not read shows its liked songs, so it changes with Liked Songs.
             let pl = s.current?.playlist ?? ""
@@ -480,6 +493,7 @@ extension ReducerRun {
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
+            keepArtistAlbums(oldArtistAlbums)
             // Cover Flow opens again on the album it shows now, also when its album left.
             if let flow = s.stack.last(where: { $0.screen == .coverFlow }) {
                 let albums = s.coverFlowAlbums
@@ -514,6 +528,7 @@ extension ReducerRun {
             let albumsFrom = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll  // #1340
             let oldAlbums = albumsFrom ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
+            let oldArtistAlbums = openArtistAlbums()  // CLA-406
             // Kept like an open's read, so opening the playlist later needs no read.
             if let i = s.library.firstIndex(where: { $0.id == id }) {
                 s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
@@ -532,6 +547,7 @@ extension ReducerRun {
             s.readAt[id] = now
             if let oldAlbums { keepAlbums(old: oldAlbums) }
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
+            keepArtistAlbums(oldArtistAlbums)
         default: break
         }
     }
