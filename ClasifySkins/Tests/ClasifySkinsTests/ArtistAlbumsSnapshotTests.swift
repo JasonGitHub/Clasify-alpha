@@ -91,7 +91,8 @@ import Testing
                 Color(hue: hue, saturation: 0.6, brightness: 0.55)
                 Circle().fill(Color(hue: hue, saturation: 0.35, brightness: 0.9)).frame(width: 220, height: 220).offset(x: 40, y: 30)
             }.frame(width: 600, height: 600).clipped()
-            made[id] = try #require(ImageRenderer(content: drawn).cgImage)
+            let image: CGImage = try #require(ImageRenderer(content: drawn).cgImage)
+            made[id] = image
         }
         let fixed = made
         return Artwork { fixed[$0] }
