@@ -980,8 +980,7 @@ public enum AppleMusicReads {
         return covers
     }
 
-    /// A cover's two addresses, for `Track.coverID` and `Track.largeCoverID`.
-    struct Cover: Sendable { let small: String, large: String }
+    typealias Cover = CatalogCover
 
     /// The cover addresses of an Artwork that `CoverURL` allows, or nil:
     /// - its own URL, when that is https on `*.mzstatic.com` (catalog songs);
@@ -1027,44 +1026,68 @@ public enum AppleMusicReads {
     /// name the same recording on several releases, so the release with the song's own album
     /// title wins, and only that one gives the song a catalog ID (`catalogID(_:)`). A
     /// failed read leaves those songs without a cover; the list is never lost.
+    /// CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
+    /// whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
+    /// so they keep a cover ID known before. A read that answered says "no cover".
+    /// #1425: `CatalogCoverReader` says what to ask and matches the answers.
     private static func catalogCovers(_ songs: [Song]) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
-        var byID: [String: [Song]] = [:], byISRC: [String: [Song]] = [:]
-        named("catalog keys") {
-            for song in songs where cover(song.artwork) == nil {
-                if let id = catalogID(song) { byID[id, default: []].append(song) }
-                else if let isrc = song.isrc, !isrc.isEmpty { byISRC[isrc, default: []].append(song) }
+        let wanted = named("catalog keys") {
+            songs.compactMap { song -> CatalogCoverReader.Song? in
+                guard cover(song.artwork) == nil else { return nil }
+                let key: CatalogKey
+                if let id = catalogID(song) { key = .id(id) }
+                else if let isrc = song.isrc, !isrc.isEmpty { key = .isrc(isrc) }
+                else { return nil }
+                return .init(id: song.id.rawValue, album: song.albumTitle, key: key)
             }
         }
-        var covers: [MusicItemID: Cover] = [:]
-        let (ids, idsComplete) = await catalogRead(Array(byID.keys)) {
-            MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
+        var asked = 0
+        let found = await catalogReader.covers(for: wanted, saved: { id in
+            savedCover?(AppleMusicID.songPrefix + id).map { Cover(small: $0.small, large: $0.large ?? $0.small) }
+        }, now: Dependencies.live.now()) {
+            asked += $0.count
+            return await askCatalog($0)
         }
-        named("catalog covers") {
-            for item in ids {
-                for song in byID[item.id.rawValue] ?? [] where covers[song.id] == nil { covers[song.id] = cover(item.artwork) }
-            }
+        if wanted.count >= timedTracks {
+            PlayLog.shared.add("catalog covers: \(wanted.count) songs, \(asked) keys asked, the others known")
         }
-        let (byRecording, recordingsComplete) = await catalogRead(Array(byISRC.keys)) {
-            MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0)
+        return named("catalog covers") {
+            for (song, id) in found.catalogIDs where foundCatalogIDs[MusicItemID(song)] == nil { foundCatalogIDs[MusicItemID(song)] = id }
+            return (Dictionary(uniqueKeysWithValues: found.covers.map { (MusicItemID($0.key), $0.value) }), Set(found.unknown.map { MusicItemID($0) }))
         }
-        named("catalog covers") {
-            for (isrc, mine) in byISRC {
-                let found = byRecording.filter { $0.isrc == isrc }
-                guard let any = found.first else { continue }
-                for song in mine {
-                    let same = found.first { $0.albumTitle?.lowercased() == song.albumTitle?.lowercased() }
-                    if let same, foundCatalogIDs[song.id] == nil { foundCatalogIDs[song.id] = same.id.rawValue }
-                    if covers[song.id] == nil { covers[song.id] = cover((same ?? any).artwork) }
-                }
-            }
+    }
+
+    /// The covers the catalog gave in this run (`CatalogCoverReader`), memory only.
+    /// `AppleMusicLibrary.logOut` forgets them.
+    static let catalogReader = CatalogCoverReader()
+    /// A song's cover saved from the last launches, by store ID (`AppleMusicLibrary.rememberedCover`,
+    /// the iPhone; the Mac saves none).
+    static var savedCover: (@MainActor (String) -> (small: String, large: String?)?)?
+
+    /// The quiet check of the known covers (`CatalogCoverReader.recheck`), after the lists show.
+    /// True when a cover changed, so the lists must read again. Not without a network.
+    static func recheckCovers() async -> Bool {
+        let started = ContinuousClock.now
+        let changed = await catalogReader.recheck(now: Dependencies.live.now, busy: { catalogReadsInFlight > 0 }) {
+            await askCatalog($0, quiet: true)
         }
-        // CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
-        // whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
-        // so they keep a cover ID known before. A read that answered says "no cover".
-        var unknown: Set<MusicItemID> = []
-        if !idsComplete { for song in byID.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
-        if !recordingsComplete { for song in byISRC.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
-        return (covers, unknown)
+        PlayLog.shared.add("quiet cover check: \(changed) changed, \(PlayLog.ms(since: started)) ms"
+            + (catalogReader.hasDue ? ", stopped before its end" : ""))
+        return changed > 0
+    }
+
+    /// Catalog songs for keys of one kind, in plain values. `quiet`: for `recheckCovers`.
+    private static func askCatalog(_ keys: [CatalogKey], quiet: Bool = false) async -> CatalogAnswer {
+        let ids = keys.compactMap { if case .id(let id) = $0 { id } else { nil } }
+        let recordings = keys.compactMap { if case .isrc(let isrc) = $0 { isrc } else { nil } }
+        let read = ids.isEmpty
+            ? await catalogRead(recordings, quiet: quiet) { MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0) }
+            : await catalogRead(ids, quiet: quiet) { MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) }) }
+        return named("catalog covers") {
+            CatalogAnswer(songs: read.items.map {
+                CatalogSong(id: $0.id.rawValue, isrc: $0.isrc, album: $0.albumTitle, cover: cover($0.artwork))
+            }, complete: read.complete)
+        }
     }
 
     /// CLA-220 (Jason, build 22: "Classical Concentration" showed the notes): a library playlist
@@ -1193,42 +1216,49 @@ public enum AppleMusicReads {
     /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
     /// 1 s and 3 s (`Retry.catalogWaits`); after the first read that still fails, the later
     /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
-    /// `missedCovers` (CLA-202: covers that came only later).
+    /// `missedCovers` (CLA-202: covers that came only later). #1425: 4 reads at a time, or one at
+    /// a time while another catalog read runs and after a read that Apple refused. `quiet`: one
+    /// try, and a failed or skipped read asks for no reread (nothing is missing from the lists).
     private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
-        _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: @escaping @MainActor ([String]) -> MusicCatalogResourceRequest<Item>
+        _ values: [String], quiet: Bool = false, _ request: @escaping @MainActor ([String]) -> MusicCatalogResourceRequest<Item>
     ) async -> (items: [Item], complete: Bool) {
+        if quiet && NetworkPathLog.shared.gate.satisfied == false { return ([], false) }
         guard values.isEmpty || NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: no network, no tries
             PlayLog.shared.add("catalog read \(values.count) keys skipped: no network")
             return ([], false)
         }
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
-        var limitHit = false  // CLA-398
-        catalogReadsInFlight += 1  // CLA-321 (log only)
+        let limitHit = LimitHit()  // CLA-398
+        let atOnce = quiet || catalogReadsInFlight > 0 ? 1 : 4
+        catalogReadsInFlight += 1  // CLA-321
         defer { catalogReadsInFlight -= 1 }
-        let read = await Retry.batches(batches, waits: waits, tried: { index, tries in  // CLA-314
+        let read = await Retry.batches(batches, atOnce: atOnce, waits: quiet ? [] : Retry.catalogWaits, tried: { index, tries in  // CLA-314
             if let line = Retry.batchLine(index: index, count: batches.count, tries: tries, kind: errorKind) {
                 PlayLog.shared.add(line)
             }
         }) { batch in
             // CLA-398: a request with no answer counts as a failed try; the covers stay unknown.
             // After one, the later tries of this call fail at once: the catalog does not answer.
-            if limitHit { throw TimeLimit.Hit(limit: TimeLimit.catalogRequest) }
+            if limitHit.yes { throw TimeLimit.Hit(limit: TimeLimit.catalogRequest) }
             do {
                 return try await limited(TimeLimit.catalogRequest, "catalog read") { try await request(batch).response().items }
             } catch let hit as TimeLimit.Hit {
-                limitHit = true
+                limitHit.yes = true
                 throw hit
             }
         }
-        if read.failed { missedCovers = true }
+        if read.failed && !quiet { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
-            PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
+            PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches, \(atOnce) at a time: \(read.values.count) read"
                 + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms"
                 + (NetworkPathLog.shared.gate.satisfied == nil ? ", network not known yet" : ""))  // CLA-367
         }
         return named("catalog answer") { (items: read.values.flatMap { Array($0) }, complete: !read.failed) }
     }
+
+    /// A request of a `catalogRead` call hit its time limit (shared by its reads that run together).
+    @MainActor private final class LimitHit { var yes = false }
 
     /// CLA-314: an error's kind for the play log: its NSError domain and code only, never its text.
     private static func errorKind(_ error: any Error) -> String {
@@ -1236,7 +1266,7 @@ public enum AppleMusicReads {
         return "\(ns.domain) \(ns.code)"
     }
 
-    /// CLA-321 (log only): the catalog song reads (`catalogRead`) that run now, and when the
+    /// CLA-321: the catalog song reads (`catalogRead`) that run now, and (log only) when the
     /// library was last read again after a change (`AppleMusicLibrary.libraryChanged`).
     static var catalogReadsInFlight = 0
     static var lastReread: ContinuousClock.Instant?
