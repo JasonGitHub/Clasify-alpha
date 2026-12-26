@@ -9,8 +9,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/darkstart.XXXXXX")
 
 film() {
-  xcrun swiftc -O -o "$work/film_frames" "$here/film_frames.swift"
-  xcrun simctl bootstatus "$device" -b  # boots it when it is off
+  # macOS 15 names: AVAssetReader has newer ones in macOS 27.
+  xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/film_frames" "$here/film_frames.swift"
+  xcrun simctl bootstatus "$device" -b  # the walk leaves it on; boots it when it is off
   xcrun simctl ui "$device" appearance dark
   # A new install: iOS keeps no launch picture of an earlier start.
   xcrun simctl uninstall "$device" "$app_id"
