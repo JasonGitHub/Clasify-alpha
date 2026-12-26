@@ -11,6 +11,8 @@ import Testing
 @Suite @MainActor struct BuildWheelTests {
     nonisolated static let side: CGFloat = 308, scale = 3
     nonisolated static let button = side * PhoneLook.buttonShare / 2
+    /// The spec's five finished builds, by name: Custom has a wheel of its own.
+    nonisolated static let finished: [BodyBuild] = [.invisible, .invisibleRed, .graphite, .silver, .silverBlack]
     nonisolated static let flush: [BodyBuild] = [.graphite, .silver, .silverBlack]
 
     /// A picture as sRGB bytes. `at` takes points from the wheel's middle (y down).
@@ -76,7 +78,7 @@ import Testing
     }
 
     @Test func eachBuildsWheelReadsItsParts() {
-        let flats = BodyBuild.allCases.map { ClickWheel.Flat.phone(parts: .of($0)) }
+        let flats = Self.finished.map { ClickWheel.Flat.phone(parts: .of($0)) }
         #expect(flats.map(\.flush) == [false, false, true, true, true])
         #expect(flats.map(\.metal) == [nil, nil, .graphite, .silver, .silver])
         #expect(flats.map(\.hint) == [.white, .white, .white, .blue, .white], "only the white wheel has blue hints")
@@ -151,7 +153,7 @@ import Testing
     /// white on every other build.
     @Test func theHintsAreBlueOnTheWhiteWheelOnly() throws {
         let menu = try #require(ClickWheel.labelSpots(size: Self.side)[.menu])
-        for build in BodyBuild.allCases {
+        for build in Self.finished {
             let blue = build == .silver
             let glow = try draw(wheel(build, glow: true), "\(build.rawValue)-center-hint")
             let light = glow.at(0, Self.button + 2)
