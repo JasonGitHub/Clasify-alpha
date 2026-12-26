@@ -54,7 +54,7 @@ import Testing
         expect(p.glass, [(0, 0x22262b), (1, 0x121417)], "glass")
         expect(p.titleBar, [(0, 0x454b53), (1, 0x272b31)], "title bar")
         #expect(p.ink == color(0xf2f4f6) && p.detail == color(0x8b95a0) && p.value == color(0x6db1f5))
-        #expect(p.titleBarLine == color(0x07080a) && p.rowSpeaker == color(0x7fb2ea) && p.scrollBar == color(0x8f99a3))
+        #expect(p.titleBarLine == color(0x3a4149) && p.rowSpeaker == color(0x7fb2ea) && p.scrollBar == color(0x8f99a3))
         #expect(p.markLightEnd == color(0xffffff, 0.16) && p.batteryLight == color(0xffffff, 0.16))
         #expect(p.paneShadow == color(0, 0.7) && p.rowLine == color(0xffffff, 0.05))
         #expect(p.shapeFirst == color(0x434b54) && p.shapeSecond == color(0x31373e) && p.sweep == color(0xffffff, 0.11))
