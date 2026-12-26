@@ -137,8 +137,10 @@ extension AppState {
         case .betaEnded: [.getNewBeta, .quit]
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
-        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: []
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness, .bodyColor: []
         case .settingsGroup(let group): rows(in: group)  // CLA-373
+        case .bodies: BodyBuild.allCases.map { .build($0) }  // CLA-408
+        case .customBody: [.customShell, .customWheel, .customTextMode] + (custom.text == nil ? [] : [.customText])
         }
     }
 
@@ -146,7 +148,10 @@ extension AppState {
     /// the groups that have a row to show, Lock Screen, About. Sign in / Sign out as the flat list.
     var groupedSettingsRows: [Row] {
         var list: [Row] = [.shuffle, .repeatMode] + offlineModeRows
-        list += SettingsGroup.allCases.filter { !rows(in: $0).isEmpty }.map { .settingsGroup($0) }
+        for group in SettingsGroup.allCases where !rows(in: group).isEmpty {
+            if group == .wheel && features.bodyBuild { list.append(.bodies) }  // CLA-408: right above Wheel
+            list.append(.settingsGroup(group))
+        }
         if features.lockScreen { list.append(.lockScreen) }  // CLA-224
         list.append(.about)
         if launchBuild { list.append(activated ? .signOut : .signIn) }
@@ -168,7 +173,7 @@ extension AppState {
             if features.brightness { rows.append(.brightness) }  // CLA-360
             if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226
         case .wheel:  // Color (the wheel's color), Clicker, Haptics
-            if features.wheelColor { rows.append(.wheelColor) }
+            if features.wheelColor && !features.bodyBuild { rows.append(.wheelColor) }  // CLA-408: Body has the color
             rows.append(.clicker)
             if features.haptics { rows.append(.haptics) }
         }

@@ -42,6 +42,9 @@ enum Labels {
         case .about: "About"
         case .brightness: "Brightness"  // CLA-360
         case .settingsGroup(let group): group.title  // CLA-373
+        case .bodies: "Body"  // CLA-408
+        case .customBody: "Custom"
+        case .bodyColor(let part): part == .wheel ? "Wheel Color" : "Text Color"
         // Card BF, change 213: the text screen shows its name under the bar. Jason 02:35 JST 12-18
         // ("Like Spotify"): "Third-Party Licenses", the Macs only.
         case .licenses, .license: thirdPartyLicenses
@@ -76,6 +79,8 @@ enum Labels {
         var grayValue = false
         /// Card CR: a local song whose file is missing. The whole row is gray.
         var missing = false
+        /// CLA-408: a color (0xRRGGBB) shown as a circle where the value stands.
+        var swatch: UInt32?
     }
 
     /// CLA-141, card BF.2 (change 360): About's Status row. It opens only with the server's info.
@@ -140,6 +145,12 @@ enum Labels {
             return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
         case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
         case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
+        case .bodies: return RowText(label: "Body", value: state.bodyBuild.rawValue, opens: true)  // CLA-408, the phone only
+        case .build(let build): return RowText(label: build.rawValue, opens: build == .custom)
+        case .customShell: return RowText(label: "Shell", value: state.custom.shell.rawValue)
+        case .customWheel: return RowText(label: "Wheel Color", opens: true, swatch: state.custom.wheel.code)
+        case .customTextMode: return RowText(label: "Wheel Text", value: state.custom.text == nil ? "Auto" : "Custom")
+        case .customText: return RowText(label: "Text Color", opens: true, swatch: state.custom.shownText.code)
         case .haptics: return RowText(label: "Haptics", value: state.haptics.rawValue)  // Wheel › Haptics, the phone only
         case .offlineMode: return RowText(label: "Offline Mode", value: state.offlineSetting ? "On" : "Off")  // CLA-365
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
