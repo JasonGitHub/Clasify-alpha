@@ -310,7 +310,7 @@ final class PhoneModel {
     /// body; then only the shown one stays. Nothing runs for the two black builds outside of it.
     private func keepShells(_ state: AppState) {
         guard state.features.bodyBuild else { return }
-        ShellImages.shared.run(shellKeep.step(used: ShellImages.metal(in: state), choosing: state.shellsWanted))
+        ShellImages.shared.run(shellKeep.step(used: ShellImages.metal(in: state), choosing: state.choosesBody))
     }
 
     /// #1340 (log only): why Now Playing's cover takes no tap, once per song.

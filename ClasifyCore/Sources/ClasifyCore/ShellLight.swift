@@ -211,9 +211,3 @@ public struct ShellKeep: Equatable, Sendable {
     /// person next comes to choose.
     public func memoryWarning() -> Step { Step(drop: ShellMetal.allCases.filter { $0 != used }) }
 }
-
-extension AppState {
-    /// The person can choose a body here, so both metal shells stay ready. A stand-in: Settings
-    /// alone, until the Body menu's `choosesBody` adds its own screens.
-    public var shellsWanted: Bool { stack.last?.screen == .settings }
-}

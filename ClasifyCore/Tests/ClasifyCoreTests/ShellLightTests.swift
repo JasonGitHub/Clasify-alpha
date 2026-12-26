@@ -143,12 +143,4 @@ import Testing
         #expect(keep.step(used: .silver, choosing: false) == .init(draw: [.silver], drop: [.graphite]))
         #expect(keep.step(used: nil, choosing: false) == .init(drop: [.graphite, .silver]))
     }
-
-    @Test func bothShellsAreWantedInSettings() {
-        var s = AppState()
-        s.stack = [Frame(screen: .main)]
-        #expect(!s.shellsWanted)
-        s.stack.append(Frame(screen: .settings))
-        #expect(s.shellsWanted)
-    }
 }

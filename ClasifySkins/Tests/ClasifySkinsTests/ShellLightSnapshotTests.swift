@@ -52,6 +52,17 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// A custom build's shell counts as shown, so its picture stays after the menu.
+    @Test func aCustomBuildKeepsItsShell() {
+        var s = phoneLibrary()
+        s.bodyBuildTest = true
+        s.bodyBuild = .custom
+        for (shell, metal) in [(BodyShell.invisible, ShellMetal?.none), (.graphite, .graphite), (.silver, .silver)] {
+            s.custom.shell = shell
+            #expect(ShellImages.metal(in: s) == metal)
+        }
+    }
+
     @Test func aShellPictureIsDrawnOnceAndDropped() {
         let images = ShellImages(), size = CGSize(width: 375, height: 667)
         var keep = ShellKeep()

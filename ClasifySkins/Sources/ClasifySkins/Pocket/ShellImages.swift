@@ -23,7 +23,7 @@ public final class ShellImages: Sendable {
     private let queue = DispatchQueue(label: "shell images", qos: .userInitiated)
 
     /// The metal of the shell that `state` shows, nil for the black one.
-    public static func metal(in state: AppState) -> ShellMetal? { BuildParts.of(state.shownBuild).shell.metal }
+    public static func metal(in state: AppState) -> ShellMetal? { BuildParts.of(state.shownBuild, custom: state.custom).shell.metal }
 
     func note(_ place: Place) { self.place.withLock { $0 = place } }
     var noted: Place? { place.withLock { $0 } }
