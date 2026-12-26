@@ -34,6 +34,9 @@ func reduceDeep(_ s: inout AppState, _ action: Action, _ env: Dependencies) -> [
 /// Not `Sendable`, and safe without it: the test thread makes it, hands it to the new thread as
 /// a raw pointer, and does not touch it until `pthread_join` returns. Only one thread uses it at
 /// any time, and the join orders the writes before the reads.
+///
+/// A new `@TaskLocal` that the reducer reads must be added here too (CTO rule, 12-23): read it
+/// in the stored properties below and set it again in `run`, or tests that set it see its default.
 final class DeepRun {
     var state: AppState
     let actions: [Action]
