@@ -105,9 +105,9 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             let look = short ? PhoneLook.outer43(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
                 : PhoneLook(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
             ZStack(alignment: .topLeading) {
-                PhoneShell(shell: parts.shell)
+                PhoneShell(shell: parts.shell).modifier(OpeningShell(shell: parts.shell))
                 PhoneBezel(screen: look.screen, border: parts.border)
-                    .modifier(OpeningPart(part: .screen))  // first run: the opening draws the device
+                    .modifier(OpeningPart(part: .frame(parts.border)))  // first run: the opening draws the device
                 screen()
                     // The screens ask for covers by the pixels they take after this scale.
                     .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
