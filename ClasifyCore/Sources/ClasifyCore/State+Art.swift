@@ -1,0 +1,169 @@
+import Foundation
+
+/// Tech debt row 1 (12-26): moved unchanged from `State.swift`. Album art: the art pool, its renew loop and the covers to remember.
+extension AppState {
+    /// Picks the covers of the main menu's right side for `artRow`, into `mainArt`:
+    /// - Now Playing: the playing track's cover only.
+    /// - Playlists: albums from the playlists already read, or `albumsList` until one is read.
+    /// - Liked Songs, Shuffle Songs and Settings: `artPool`, the covers that Cover Flow shows
+    ///   (CLA-303): albums from `albumsList` (Liked Songs on Spotify, the library on Apple
+    ///   Music), which setup reads, and on Apple Music its outside albums and playlists too.
+    /// - A playlist on the Playlists screen, or an artist on the Artists screen (CLA-222): albums
+    ///   from its songs. Until they are read, or when the read failed or has no covers, the covers
+    ///   that show stay.
+    /// - An album on the Albums screen: that album's cover.
+    /// Up to `mainArtCount` albums, each cover once, in a random order that `artSeed` sets.
+    /// With none of these, the playing track's cover. Tracks with no cover are left out.
+    public mutating func refreshArt() {
+        let playing = current.flatMap { track($0) }.flatMap { $0.coverID == nil ? nil : $0 }
+        let liked = tracks(in: albumsList)
+        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365
+        var pool: [Track]
+        switch artRow {
+        case .playlist(let id)?, .artist(let id)?, .album(let id)?:
+            let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
+            let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
+            if !picks.isEmpty { mainArt = picks; artPicked = nil }
+            return
+        case .nowPlaying?:
+            pool = []
+        case .playlists?:
+            pool = library.filter { !Playlist.isHidden($0.id) && loadedTracks.contains($0.id) }
+                .flatMap(\.tracks).filter { offline?.has($0) ?? true }  // CLA-365: offline, downloaded songs only
+            if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
+        default:
+            pool = artPool  // CLA-303: Cover Flow's albums and playlists
+            // CLA-315 (Jason 01:11 JST 12-15: the cover changed several times on the first load):
+            // the pool grows with each library read, and a bigger pool gave another set each time.
+            // A full set that shows stays while all its covers are still in the pool; the new ones
+            // join at the next set (`renewArt`).
+            if artPicked == artSeed, mainArt.count == mainArtCount,
+               Set(mainArt.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) {
+                nextArtPool = -1  // the pool may have changed: `armArtLoop` picks the next set again (Codex on #869)
+                return
+            }
+        }
+        // CLA-303: after a loop, the set that `renewArt` took (the same seed, skip and avoid).
+        let skip = artRow.map(Self.renews) ?? true ? artSkip : []
+        var picks = Self.artSet(pool, skip: skip, avoid: artAvoid, seed: artSeed, count: mainArtCount)
+        let fromPool = !picks.isEmpty && !(artRow.map { $0 == .nowPlaying || $0 == .playlists } ?? false)
+        if picks.isEmpty, let playing { picks = [playing] }
+        mainArt = takeOverRemembered(picks)
+        artPicked = fromPool ? artSeed : nil
+    }
+
+    /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
+    /// of Cover Flow. One track for each album of `albumTracks` (the library's albums, and with
+    /// `albumsHaveAll` the outside albums, CLA-250), then a cover-only track for each playlist
+    /// that Cover Flow shows (`coverFlowPlaylists`, CLA-220) with its Cover Flow cover (CLA-254).
+    /// A cover that two of them share is in once. On Spotify the same covers as `albumsList`'s.
+    /// Kept in `albumLists` until an input changes, as `albums` is: `refreshArt` runs often.
+    var artPool: [Track] { albumLists.artPool { makeArtPool() } }
+
+    private func makeArtPool() -> [Track] {
+        makeArtPool(offline: features.offlineMode ? offlineBox.value.filter : nil, playlists: coverFlowPlaylists)  // CLA-365 (Codex on #1000)
+    }
+
+    /// The pool with these downloaded songs only (nil: all) and these playlists. `downloadedArt`
+    /// asks it with the downloaded set while online too.
+    func makeArtPool(offline: DownloadedSet?, playlists: [Playlist]) -> [Track] {
+        var seen: Set<String> = []
+        var albums: Set<String> = []
+        var pool: [Track] = []
+        for track in albumTracks where offline?.has(track) ?? true {
+            // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
+            guard let id = track.coverID else { continue }
+            if let album = track.album?.id, !albums.insert(album).inserted { continue }
+            guard seen.insert(id).inserted else { continue }
+            pool.append(track)
+        }
+        for playlist in playlists {
+            guard let cover = Self.coverFlowCover(playlist), seen.insert(cover.small).inserted else { continue }
+            pool.append(Track(id: playlist.id, title: playlist.name, artist: "", duration: 0, coverID: cover.small, largeCoverID: cover.large))
+        }
+        return pool
+    }
+
+    /// CLA-303: a main menu row whose covers come from `artPool`, so they change set after each
+    /// loop. Now Playing, Playlists and the rows with their own covers keep theirs.
+    static func renews(_ row: Row) -> Bool {
+        switch row {
+        case .playlist, .artist, .album, .nowPlaying, .playlists: false
+        default: true
+        }
+    }
+
+    /// CLA-303: the main menu's covers change set: Apple Music, the main menu on top with a
+    /// default row (`renews`), and more covers in the pool than a set holds.
+    var artRenews: Bool {
+        service == .appleMusic && top.screen == .main && (artRow.map(Self.renews) ?? true)
+            && artPool.count > mainArtCount
+    }
+
+    /// CLA-303: `count` covers of `pool` in `seed`'s order, those not in `skip` first, then
+    /// those in it, never `avoid` first. With an empty `skip`, `albums`.
+    static func artSet(_ pool: [Track], skip: Set<String>, avoid: String?, seed: Int, count: Int) -> [Track] {
+        guard !skip.isEmpty else { return albums(pool, seed: seed, count: count) }
+        let fresh = albums(pool.filter { !skip.contains($0.coverID ?? "") }, seed: seed, count: count)
+        let old = albums(pool.filter { skip.contains($0.coverID ?? "") && $0.coverID != avoid }, seed: seed, count: count - fresh.count)
+        let picks = fresh + old
+        return picks.first?.coverID == avoid ? Array(picks.dropFirst()) : picks
+    }
+
+    /// CLA-303: the next time a set changes, after `now`: the end of a loop of `MainArt`,
+    /// counted from `artSetAt`, less `artLead`.
+    func nextArtLoop(after now: Double) -> Double {
+        let period = mainArtSlot * Double(max(mainArt.count, 1))
+        let loops = max(1, ((now - artSetAt + Self.artLead) / period).rounded(.down) + 1)
+        return artSetAt + loops * period - Self.artLead
+    }
+
+    /// CLA-303: after each action. A set that (re)started on the screen starts its clock and
+    /// picks the next set. While the covers change set, the next change is due at the end of
+    /// the loop; otherwise nothing is due.
+    mutating func armArtLoop(now: Double, restarted: Bool, seed: () -> Int) {
+        if restarted || artSetAt == 0 { artSetAt = now }
+        guard artRenews else { artLoopUntil = 0; nextArt = []; return }
+        let pool = artPool
+        if restarted || nextArt.isEmpty || pool.count != nextArtPool {
+            if restarted || nextArt.isEmpty { nextArtSeed = seed() }  // a grown pool keeps the seed
+            nextArt = Self.artSet(pool, skip: Set(mainArt.compactMap(\.coverID)), avoid: mainArt.last?.coverID, seed: nextArtSeed, count: mainArtCount)
+            nextArtPool = pool.count
+        }
+        if restarted || artLoopUntil == 0 { artLoopUntil = nextArtLoop(after: now) }
+    }
+
+    /// CLA-303: the next set takes over; `refreshArt` keeps it (same seed, skip and avoid).
+    mutating func renewArt() {
+        guard artRenews, !nextArt.isEmpty else { artLoopUntil = 0; return }
+        artSkip = Set(mainArt.compactMap(\.coverID))
+        artAvoid = mainArt.last?.coverID
+        artSeed = nextArtSeed
+        artPicked = nextArtSeed  // CLA-315: this set stays as the pool grows, as a picked one
+        mainArt = nextArt
+        nextArt = []
+        artLoopUntil = 0
+    }
+
+    /// CLA-202: with no covers of its own yet, the main menu keeps the remembered ones. Once it
+    /// has its own, they take over and the remembered ones are forgotten. When they are the same
+    /// covers, they keep the remembered order, so the panel does not fade to itself.
+    mutating func takeOverRemembered(_ picks: [Track]) -> [Track] {
+        guard !rememberedArt.isEmpty else { return picks }
+        guard !picks.isEmpty else { return rememberedArt.map(\.track) }
+        let order = rememberedArt.map(\.coverID)
+        rememberedArt = []
+        guard Set(picks.compactMap(\.coverID)) == Set(order) else { return picks }
+        return picks.sorted { (order.firstIndex(of: $0.coverID ?? "") ?? 0) < (order.firstIndex(of: $1.coverID ?? "") ?? 0) }
+    }
+
+    /// CLA-202: the main menu covers to keep for the next launch: the ones that show, while
+    /// signed in, and only covers that `CoverDisk` keeps (Apple's image server). No song names or
+    /// other library data. Empty when signed out, so the app forgets them.
+    public var coversToRemember: [RememberedCover] {
+        guard signedIn else { return [] }
+        return mainArt.compactMap { track in
+            track.coverID.map { RememberedCover(coverID: $0, largeCoverID: track.largeCoverID) }
+        }.filter(\.allowed)
+    }
+}

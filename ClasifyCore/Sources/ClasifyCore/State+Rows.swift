@@ -1,0 +1,193 @@
+import Foundation
+
+/// Tech debt row 1 (12-26): moved unchanged from `State.swift`. The menus: the top frame, the rows each screen shows, the half screens and Settings.
+extension AppState {
+    public var top: Frame {
+        get { stack[stack.count - 1] }
+        set { stack[stack.count - 1] = newValue }
+    }
+
+    /// CLA-257: the song's row in an album's song panel: by its ID, else by its title and artist
+    /// (a playlist's copy of a song can have another ID than the album's).
+    func panelRow(of song: Track, in album: String) -> Int? {
+        let songs = tracks(in: album)
+        return songs.firstIndex { $0.id == song.id } ?? songs.firstIndex { $0.title == song.title && $0.artist == song.artist }
+    }
+
+    /// The list rows that show at once: `visibleRows`, or `Features.twoLineRows` for the taller
+    /// two-line song and album rows (`trackRows` for Activation's).
+    public var shownRows: Int {
+        switch top.screen {
+        case .tracks, .albums: return features.twoLineRows  // two-line rows: 5 on the Mac, 6 on the iPhone
+        case .activation: return trackRows  // card BF.2: Activation's row
+        case .search: return searchRows  // card CS
+        case .albumPanel: return panelRows
+        default: return visibleRows
+        }
+    }
+
+    /// The selected row of the main menu, or nil on another screen.
+    public var mainRow: Row? {
+        guard top.screen == .main else { return nil }
+        let rows = rows(for: top)
+        return rows.indices.contains(top.sel) ? rows[top.sel] : nil
+    }
+
+    /// The screen is a half screen: a list pane on the left half with the covers on its right: the
+    /// main menu, Playlists, Artists (CLA-222) and Albums.
+    public func isHalf(_ screen: Screen) -> Bool {
+        screen == .main || screen == .playlists || screen == .artists || screen == .albums
+    }
+
+    /// The selected row of a half screen, whose covers show. Nil on other screens, and while
+    /// the list has no rows.
+    public var halfRow: Row? {
+        guard isHalf(top.screen) else { return nil }
+        let rows = rows(for: top)
+        return rows.indices.contains(top.sel) ? rows[top.sel] : nil
+    }
+
+    /// This platform has Spotify: not the phone, not the store app.
+    var hasSpotify: Bool { features.services.contains(.spotify) }
+
+    /// The way to another service from Apple Music's dead ends: "Use Spotify" on the Mac, "Pick
+    /// Your Music" in the store app (On This Mac), none on the phone.
+    var otherService: [Row] { hasSpotify ? [.useSpotify] : features.serviceChoice ? [.pickYourMusic] : [] }
+
+    /// The Settings rows. CLA-196: Body above Color, only with `bodyOn`.
+    /// CLA-365: the Settings row Offline Mode, right after Repeat (the seam that CLA-373's
+    /// grouped list uses too). The phone only.
+    var offlineModeRows: [Row] { features.offlineMode ? [.offlineMode] : [] }
+
+    var settingsRows: [Row] {
+        if features.settingsGroups { return groupedSettingsRows }
+        var rows: [Row] = features.serviceChoice ? [.service] : []
+        rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
+        rows += offlineModeRows  // CLA-365 (CTO, CLA-373 groups): right after Repeat
+        if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223: after Repeat
+        if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220: where Album Art was
+        if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259: after Cover Flow
+        if bodyOn { rows.append(.body) }
+        if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
+        if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227: before Clicker
+        if features.brightness { rows.append(.brightness) }  // CLA-360: after Screen, before Screen On
+        if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226: after Screen
+        rows.append(.clicker)
+        if features.lockScreen { rows.append(.lockScreen) }  // CLA-224
+        if features.audioBadge { rows.append(.audioQuality) }  // CLA-272: after Lock Screen
+        if features.menuBar { rows.append(.menuBar) }
+        rows.append(.about)
+        // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.
+        // CLA-275: no Log out row on the iPhone.
+        if launchBuild { rows.append(activated ? .signOut : .signIn) } else if service != .local && features.settingsLogOut { rows.append(.logOut) }
+        return rows
+    }
+
+    public func rows(for frame: Frame) -> [Row] {
+        switch frame.screen {
+        case .login: restoring ? [] : [.logIn]
+        case .main:
+            (current == nil ? [] : [.nowPlaying])
+                + (words.libraryRows
+                    ? [.coverFlow, .playlists, .artists, .albums, .songs, .shuffleSongs]  // card BN
+                    : [.coverFlow, .playlists, .artists, .albums, .likedSongs, .shuffleSongs])  // CLA-195
+                + (searchOn && features.search ? [.search] : []) + [.settings]  // CLA-183, card CS; CLA-202
+        case .playlists:
+            // Card BN: Favorite Songs first. Card CR: none On This Mac, whose read has no favorites.
+            // CLA-365: offline, Favorite Songs shows unless its read songs hold no downloaded one.
+            (words.libraryRows && service != .local && (!downloadedOnly || !loadedTracks.contains(Playlist.likedSongsID)
+                || !tracks(in: Playlist.likedSongsID).isEmpty) ? [.playlist(Playlist.likedSongsID)] : [])
+                + library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }.map { .playlist($0.id) }  // CLA-365
+        case .artists: artistRows.filter { showsOffline(artist: $0) }.map { .artist($0.id) }  // CLA-250 step E; CLA-365
+        case .albums: albums.map { .album($0.id) }
+        case .coverFlow: coverFlowAlbums.map { .album($0.id) }  // CLA-220: a playlist's row has its ID
+        case .tracks(let pl), .albumPanel(let pl): tracks(in: pl).map { .track($0.id) }
+        // No Skin row: 1.0 has only the Pocket skin. Dark and Aqua come later (design doc).
+        // CLA-174: no Now Playing Bar row; the saved setting still shows the bar.
+        // Card CR: On This Mac has no account, so no Log out.
+        // CLA-202: the phone has one service and no menu bar icon.
+        case .settings: settingsRows
+        case .confirm: [.cancel, launchBuild ? .confirmSignOut : .confirmLogOut]
+        case .color: shownBody.colors.map { .color($0) }
+        case .pickBody: DeviceBody.allCases.map { .pickBody($0) }
+        case .auth: [.openBrowser, .cancel]
+        case .loginFailed: [.tryAgain, .cancel]
+        case .spotifyApp: [.getSpotifyApp]
+        // Card BM, change 259: Apple Music has "Use Spotify" in place of "Log out".
+        // The store app has no Spotify: "Pick Your Music" in its place (Codex on #634), so On This Mac stays reachable.
+        case .premium: [.checkPremium, .getPremium] + (service == .spotify ? [.premiumLogOut] : otherService)
+        case .pickMusic:  // card CR: On This Mac is the third row. The store app: no Spotify row.
+            ((appleMusicFirst ? [.appleMusic, .spotify] : [.spotify, .appleMusic]) + [.local])
+                .filter { features.services.contains($0) }.map { .pickService($0) }
+        case .accessOff: [.openPrivacy] + otherService  // CLA-202
+        case .noSongs: [.checkLibrary, .pickYourMusic]  // card CR
+        case .search: searchResults.map(Row.init)  // CLA-183
+        case .betaSoon, .betaNew: [.getNewBeta, .later]
+        case .activate:  // card BW
+            switch activateStep {
+            case .join: [.openActivate]
+            case .browserOpen: [.openActivateAgain, .cancelActivate]
+            case .checkMail: [.sendAgain, .useAnotherEmail]
+            case .stopped: [.checkMail, .sendAgain, .useAnotherEmail]
+            case .confirmed: []  // a press goes on to Your Music
+            case .full, .off: [.checkMail]
+            case .mailBusy, .offline: [.tryActivateAgain]
+            }
+        case .betaEnded: [.getNewBeta, .quit]
+        case .licenses: License.all.indices.map { .license($0) }
+        case .activation: [.activatedAs]
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: []
+        case .settingsGroup(let group): rows(in: group)  // CLA-373
+        }
+    }
+
+    /// CLA-373: the iPhone's top Settings list: Shuffle, Repeat, Offline Mode (`offlineModeRows`),
+    /// the groups that have a row to show, Lock Screen, About. Sign in / Sign out as the flat list.
+    var groupedSettingsRows: [Row] {
+        var list: [Row] = [.shuffle, .repeatMode] + offlineModeRows
+        list += SettingsGroup.allCases.filter { !rows(in: $0).isEmpty }.map { .settingsGroup($0) }
+        if features.lockScreen { list.append(.lockScreen) }  // CLA-224
+        list.append(.about)
+        if launchBuild { list.append(activated ? .signOut : .signIn) }
+        return list
+    }
+
+    /// CLA-373: one group's rows, each behind the switch it had in the flat list.
+    func rows(in group: SettingsGroup) -> [Row] {
+        var rows: [Row] = []
+        switch group {
+        case .music:  // Library, Artists, Cover Flow, Audio Quality
+            if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223
+            if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259
+            if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220
+            if features.audioBadge { rows.append(.audioQuality) }  // CLA-272
+        case .screen:  // Color (the Screen setting), Brightness, Stay On (Screen On)
+            if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227
+            if features.brightness { rows.append(.brightness) }  // CLA-360
+            if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226
+        case .wheel:  // Color (the wheel's color), Clicker, Haptics
+            if features.wheelColor { rows.append(.wheelColor) }
+            rows.append(.clicker)
+            if features.haptics { rows.append(.haptics) }
+        }
+        return rows
+    }
+
+    /// The first album of the next letter (`step` 1) or of the previous one (`step` -1) from
+    /// index `i` of `albums`, which are in A to Z order. On the last letter it stays, and on
+    /// the first letter it goes to the first album.
+    static func letterJump(from i: Int, by step: Int, in albums: [Album]) -> Int {
+        let letters = albums.map { Album.letter($0.name) }
+        func start(_ j: Int) -> Int {  // the first album of the letter at j
+            var j = j
+            while j > 0 && letters[j - 1] == letters[j] { j -= 1 }
+            return j
+        }
+        if step > 0 {
+            let next = letters[i...].firstIndex { $0 != letters[i] }
+            return next ?? i
+        }
+        let here = start(i)
+        return here > 0 ? start(here - 1) : 0
+    }
+}
