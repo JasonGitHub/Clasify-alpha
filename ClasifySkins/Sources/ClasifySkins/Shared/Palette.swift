@@ -11,13 +11,14 @@ extension Color {
 
 extension Font {
     /// The mockup's font, Helvetica Neue. `fixedSize`: the device's text keeps its size with any
-    /// text size setting of the iPhone (#1423, Jason 03:47 JST 12-27).
+    /// text size setting of the iPhone (#1423, Jason 03:47 JST 12-27). Whole points, because
+    /// `custom(_:size:)`, used before, drew every size at the nearest whole point.
     static func helvetica(_ size: CGFloat, bold: Bool = false) -> Font {
-        .custom("Helvetica Neue", fixedSize: size).weight(bold ? .bold : .regular)
+        .custom("Helvetica Neue", fixedSize: size.rounded()).weight(bold ? .bold : .regular)
     }
 
     static func helvetica(_ size: CGFloat, weight: Font.Weight) -> Font {
-        .custom("Helvetica Neue", fixedSize: size).weight(weight)
+        .custom("Helvetica Neue", fixedSize: size.rounded()).weight(weight)
     }
 }
 
