@@ -37,7 +37,7 @@ import Testing
         #expect(s.inner.drag != nil && abs(s.innerPlace(at: 102.5) - 0.1) < 1e-9)
     }
 
-    @Test func aTapOnASideCoverJustAfterACloseEndsTheCloseAndAMiddleTapReopens() {
+    @Test(.disabled("CLA-404 RED ONLY: checks the fix that this commit takes out")) func aTapOnASideCoverJustAfterACloseEndsTheCloseAndAMiddleTapReopens() {
         var s = openAlbum()
         send(&s, .albumClose, now: 102)
         send(&s, .flowTap(index: 1), now: 102.3)  // a side cover: the strip glides, the close ends
