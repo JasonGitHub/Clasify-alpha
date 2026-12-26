@@ -55,7 +55,6 @@ import Testing
         let tests = PocketSnapshotTests()
         for phone in PocketSnapshotTests.phones {
             var s = tests.phoneLibrary()
-            s.bodyBuildTest = true
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
             let shots = try [BodyBuild.invisible, .silver].map { (build: BodyBuild) -> [UInt8] in
                 s.bodyBuild = build
@@ -108,7 +107,6 @@ import Testing
         try AppState.$firstRunFadeOn.withValue(true) {
             let tests = FirstHelloSnapshotTests()
             var s = tests.hello()
-            s.bodyBuildTest = true
             for build in [BodyBuild.graphite, .silver, .silverBlack] {
                 s.bodyBuild = build
                 #expect(s.shownBuild == build && s.helloOpens)

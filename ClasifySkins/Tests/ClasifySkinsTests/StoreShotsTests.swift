@@ -132,16 +132,16 @@ extension PocketSnapshotTests {
         try storePhoneShot(open([], sel: 1), "main-menu")
         // 4. A playlist's songs, the fourth one selected.
         try storePhoneShot(open([.playlists, .tracks(playlist: "applemusic:playlist:road")], sel: 3), "playlist-songs")
-        // 5. Settings > Wheel > Color, in three colors.
+        // 5. Settings > Wheel > Color, in three colors, as in the app before the bodies (CLA-408).
         for color in [WheelColor.black, .red, .cosmicOrange] {
-            let wheel = open([.settings, .settingsGroup(.wheel)], sel: 0) { $0.wheelColor = color }
+            let wheel = open([.settings, .settingsGroup(.wheel)], sel: 0) { $0.wheelColor = color; $0.bodyBuildOff = true }
             var shot = wheel
             shot.top.sel = try #require(wheel.rows(for: wheel.top).firstIndex(of: .wheelColor))
             try storePhoneShot(shot, "wheel-\(Self.fileName(color))")
         }
         // The main menu in every wheel color, so the set matches.
         for color in WheelColor.allCases {
-            try storePhoneShot(open([], sel: 1) { $0.wheelColor = color }, "main-menu-wheel-\(Self.fileName(color))")
+            try storePhoneShot(open([], sel: 1) { $0.wheelColor = color; $0.bodyBuildOff = true }, "main-menu-wheel-\(Self.fileName(color))")
         }
         // Now Playing in Offline Mode: the built airplane mark in the title bar.
         let offline = open([.now], sel: 0) { $0.offlineSetting = true }

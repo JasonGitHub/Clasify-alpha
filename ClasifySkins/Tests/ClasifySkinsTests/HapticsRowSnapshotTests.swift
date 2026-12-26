@@ -26,7 +26,7 @@ extension PocketSnapshotTests {
         for phone in Self.phones where phone.name != "16" {
             var s = phoneLibrary()
             s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
-            #expect(s.rows(for: s.top) == [.wheelColor, .clicker, .haptics])
+            #expect(s.rows(for: s.top) == [.clicker, .haptics])
             s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .haptics))
             for level in HapticsLevel.allCases {
                 s.haptics = level
