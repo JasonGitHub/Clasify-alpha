@@ -134,11 +134,12 @@ struct PocketCoverFlow: View {
                                     EmptyCoverStrip().compositingGroup().opacity(1 - shown)
                                 }
                             }
-                            .overlay {
-                                if phase != .over && !reduceMotion {
-                                    LoadingSweep(phase: LoadArrival.phase(at: now))
-                                        .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
-                                }
+                            if phase != .over && !reduceMotion {
+                                // Beside the covers, not an overlay on them: their layout ends `flowTop` above the
+                                // reflections' ends, and an overlay cut the sweep off there. So it fills
+                                // the screen under the title bar, to the bottom edge, as in the mock.
+                                LoadingSweep(phase: LoadArrival.phase(at: now))
+                                    .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
                             }
                             strip(.names).id(key).opacity(phase.loading ? 0 : 1)
                             if phase.loading {

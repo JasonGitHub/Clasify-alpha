@@ -52,7 +52,7 @@ extension PocketSnapshotTests {
         empty.setupDone = true; failed.setupDone = true
         var report = aboutState(off: AppState.aboutStatusStep)  // Report a Problem, selected
         report.setupDone = true; report.darkMode = .auto
-        return [
+        var screens: [(String, AppState)] = [
             ("main", darkModePhone(sel: 1)),
             ("songs", darkModePhone([.playlists, .tracks(playlist: "spotify:playlist:a")], sel: 1)),
             ("settings-screen", darkModePhone([.settings, .settingsGroup(.screen)])),
@@ -63,6 +63,16 @@ extension PocketSnapshotTests {
             ("loading-covers", darkModePhone([.coverFlow]) { $0.top.loading = true }),
             ("toast", darkModePhone([.playlists]) { $0.toast = "Offline Mode On"; $0.toastUntil = .infinity }),
         ]
+        // The battery in the title bar.
+        let batteries: [(name: String, level: Double, power: Bool)] = [
+            ("battery-60", 0.6, false), ("battery-low", 0.15, false), ("battery-charging", 0.6, true),
+            ("battery-low-charging", 0.15, true), ("battery-full", 1, true),
+        ]
+        for b in batteries {
+            let battery = Battery(level: b.level, charging: b.power && b.level < 1, onPower: b.power)
+            screens.append((b.name, darkModePhone { $0.battery = battery }))
+        }
+        return screens
     }
 
     @Test func darkModeDrawsTheListsMessagesAndToast() throws {
@@ -82,6 +92,30 @@ extension PocketSnapshotTests {
                     #expect((0...0.4).contains(lightness(dark, y)), "\(name) \(screen) dark at \(y)")
                 }
             }
+        }
+    }
+
+    /// The light sweep of Cover Flow's loading look runs to the bottom edge of the screen (Designer 3's
+    /// MATCH, 23:35 JST 12-26: it stopped on a hard line at y 239 of 284.5, in White and in Dark). Down a
+    /// strip at x 278...282, where the band is at this time, no 2 points differ from the next 2 by more
+    /// than the band's own slope.
+    @Test(arguments: ["se", "pro-max"]) func theLoadingSweepRunsToTheBottomEdge(name: String) throws {
+        let phone = try #require(Self.phones.first { $0.name == name })
+        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let state = try #require(darkModeScreens.first { $0.0 == "loading-covers" }).1
+        for system in [ColorScheme.light, .dark] {
+            let grey = CoverEdgeTests.Grey(try #require(try darkModeShot(state, phone, system: system).cgImage))
+            /// The mean grey from `y` to `y + 2`, in screen points.
+            func mean(_ y: CGFloat) -> Double {
+                let rows = Int(((look.screen.minY + y * look.scale) * 3).rounded())..<Int(((look.screen.minY + (y + 2) * look.scale) * 3).rounded())
+                let columns = Int((look.screen.minX + 278 * look.scale) * 3)...Int((look.screen.minX + 282 * look.scale) * 3)
+                var sum = 0.0
+                for row in rows { for column in columns { sum += grey[column, row] } }
+                return sum / Double(rows.count * columns.count)
+            }
+            let steps = stride(from: 210.0, through: 276.0, by: 0.5).map { (y: $0, step: abs(mean($0) - mean($0 + 2))) }
+            let worst = try #require(steps.max { $0.step < $1.step })
+            #expect(worst.step < 2.5, "\(name) \(system): a step of \(worst.step) at y \(worst.y + 2)")
         }
     }
 
