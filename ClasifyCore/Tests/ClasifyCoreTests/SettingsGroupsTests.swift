@@ -21,7 +21,7 @@ import Testing
         #expect(Features(.phone).settingsGroups && !Features(.mac).settingsGroups && !Features(.macStore).settingsGroups)
         let s = phoneSettings()
         #expect(s.rows(for: s.top)
-            == [.shuffle, .repeatMode, .offlineMode, .settingsGroup(.music), .settingsGroup(.screen), .settingsGroup(.wheel), .lockScreen, .about])
+            == [.shuffle, .repeatMode, .offlineMode, .settingsGroup(.music), .settingsGroup(.screen), .bodies, .settingsGroup(.wheel), .lockScreen, .about])
         // The Mac with the same words: today's flat list, no group row.
         var mac = s
         mac.platform = .mac
@@ -33,7 +33,7 @@ import Testing
         let s = phoneSettings()
         #expect(s.rows(for: Frame(screen: .settingsGroup(.music))) == [.songsScope, .artistShows, .coverFlowShows, .audioQuality])
         #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.darkMode, .brightness, .keepScreenOn])
-        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // Wheel › Color
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.clicker, .haptics])  // CLA-408: the color is in Body
         #expect(SettingsGroup.allCases.allSatisfy { Screen.settingsGroup($0).isList })
     }
 

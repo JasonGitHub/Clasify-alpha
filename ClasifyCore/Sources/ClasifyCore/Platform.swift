@@ -143,8 +143,8 @@ public struct Features: Equatable, Sendable {
     /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
     public var wheelColor: Bool
     /// CLA-408 (Jason "lets build it" 23:23 JST 12-26): the device draws its build (`BodyBuild`),
-    /// not the wheel's color. Off for everyone; tests turn it on with `AppState.bodyBuildTest`. No
-    /// Settings row and no saved value yet: Jason is still shaping the menu. The phone only.
+    /// not the wheel's color. Settings has the Body row, and the Wheel group no Color row. The
+    /// phone only; tests turn it off with `AppState.bodyBuildOff`.
     public var bodyBuild: Bool
     /// Designer 3's haptics test build spec (Jason 👍 00:48 JST 12-19): Settings › Wheel ›
     /// Haptics sets the taps (`HapticsLevel`), and Clicker the sound only. The phone only; the
@@ -193,7 +193,7 @@ public struct Features: Equatable, Sendable {
         screenGlassChoice = false  // Dark Mode has its place
         darkMode = !mac
         artistAlbums = !mac
-        bodyBuild = false
+        bodyBuild = !mac
         keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
@@ -251,7 +251,7 @@ extension AppState {
     public var features: Features {
         var features = Features(platform)
         if artistAlbumsOff { features.artistAlbums = false }
-        if platform == .phone && bodyBuildTest { features.bodyBuild = true }
+        if bodyBuildOff { features.bodyBuild = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

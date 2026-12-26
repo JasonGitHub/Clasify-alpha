@@ -64,16 +64,16 @@ extension PocketSnapshotTests {
     /// On the phone: the line reads in both looks, the button is where the centered group puts it,
     /// and the title bar's right end (battery, no play mark) is that of the "Can't reach" screen.
     @Test func accessIsOffFillsThePhonesScreen() throws {
-        let state = accessOffPhone()
-        #expect(Labels.playMark(in: state) == nil)
-        var reach = state
-        reach.stack = [Frame(screen: .main), Frame(screen: .tracks(playlist: Playlist.songsID))]
-        reach.top.error = true
         let words = try drawn(Text("Open Settings").font(.helvetica(12, bold: true)).fixedSize(), scale: 4)
         let pillLeft = 150 - (CGFloat(words.width) / 4 + 36) / 2
-        let top = 19 + (PocketMeasures.phone.screenHeight - 19 - 155) / 2  // the group: 63 + 24 + 16 + 22 + 30
-        for phone in Self.phones where phone.name != "16" {
-            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        for phone in Self.buildPhones where phone.name != "16" {  // the SE, the Pro Max and the Duo's front
+            let state = shaped(accessOffPhone(), phone), look = buildLook(phone)
+            #expect(Labels.playMark(in: state) == nil)
+            var reach = state
+            reach.stack = [Frame(screen: .main), Frame(screen: .tracks(playlist: Playlist.songsID))]
+            reach.top.error = true
+            let height = (state.phoneScreen == .short ? PocketMeasures.phone43 : .phone).screenHeight
+            let top = 19 + (height - 19 - 155) / 2  // the group: 63 + 24 + 16 + 22 + 30
             for (name, system) in [("white", ColorScheme.light), ("dark", .dark)] {
                 let shot = try darkModeShot(state, phone, system: system)
                 if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
