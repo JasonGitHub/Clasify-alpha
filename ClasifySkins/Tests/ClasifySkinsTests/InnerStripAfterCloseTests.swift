@@ -33,7 +33,16 @@ import Testing
     /// Where an album's cover (album 4's unless named) is drawn: the mean x, in window points,
     /// of the pixels in its own colour, and how many there are.
     static func coverX(_ rig: Rig, _ name: String = "c4") throws -> (x: Double, count: Int) {
-        let image = try #require(CoverEdgeTests.windowImage(rig.window), "no window picture")
+        coverX(in: try picture(rig), rig, name)
+    }
+
+    /// The window's picture now.
+    static func picture(_ rig: Rig) throws -> CGImage {
+        try #require(CoverEdgeTests.windowImage(rig.window), "no window picture")
+    }
+
+    /// Where an album's cover is drawn in a picture of the window taken before.
+    static func coverX(in image: CGImage, _ rig: Rig, _ name: String) -> (x: Double, count: Int) {
         let w = image.width, h = image.height
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
         bytes.withUnsafeMutableBytes { raw in
@@ -143,7 +152,10 @@ import Testing
     /// two albums away, so the glide spans several frame reads even on a loaded Mac (run
     /// 51411080206 read one frame early in a one-album glide). For each frame read in the
     /// glide's first 0.4 s: where album 6's cover is drawn, and how far (in albums) the strip's
-    /// place still is from album 6 just after the read. Then where the cover rests.
+    /// place still is from album 6 just after the window's picture is taken. CLA-404: the albums
+    /// left are counted before the picture's pixels are searched, as that search is slow on a
+    /// loaded runner (run 51929165671: a picture of the glide's start, 207 pt, was counted at
+    /// 0.34 albums left). Then where the cover rests.
     static func tapSix(_ rig: Rig, _ name: String) async throws -> (reads: [(x: Double, left: Double)], rest: Double) {
         rig.send(.flowTap(index: 6))
         let start = now
@@ -151,9 +163,11 @@ import Testing
         var reads: [(x: Double, left: Double)] = []
         while now - start < 0.4 {
             try await wait(1.0 / 60)
-            let (x, n) = try coverX(rig, "c6")
+            let image = try picture(rig)
+            let left = abs(rig.model.state.innerPlace(at: now) - 6)
+            let (x, n) = coverX(in: image, rig, "c6")
             try #require(n > 50, "\(name): album 6's cover not found (\(n) pixels)")
-            reads.append((x, abs(rig.model.state.innerPlace(at: now) - 6)))
+            reads.append((x, left))
         }
         try await wait(2)  // the glide has rested
         let (rest, n) = try coverX(rig, "c6")
@@ -176,18 +190,31 @@ import Testing
         }
     }
 
-    @Test func aTapOnASideCoverJustAfterACloseGlidesAsBeforeTheOpen() async throws {
-        let control = Rig(InnerFrameRateTests.resting())
-        try await Self.wait(0.5)
-        Self.expectGlide(try await Self.tapSix(control, "never opened"), "never opened")
-        control.close()
+    /// CLA-404: a new screen, made ready by `prepare`, then the tap on album 6 and its checks.
+    /// A slow runner can make no read early in the glide (no read with more than 0.5 albums
+    /// left): then the case is made again from a new screen, at most 3 times. A jump to the
+    /// middle fails at the first try that has an early read, so the retry hides no fault.
+    static func tapCase(_ name: String, _ prepare: @MainActor (Rig) async throws -> Void) async throws {
+        for attempt in 1...3 {
+            let rig = Rig(InnerFrameRateTests.resting())
+            defer { rig.close() }
+            try await prepare(rig)
+            let got = try await tapSix(rig, name)
+            if attempt == 3 || got.reads.contains(where: { $0.left > 0.5 }) {
+                expectGlide(got, name)
+                return
+            }
+            print("Inner strip tap \(name): no read early in the glide on try \(attempt), so the case is made again")
+        }
+    }
 
-        let rig = Rig(InnerFrameRateTests.resting())
-        defer { rig.close() }
-        try await Self.open(rig)
-        rig.send(.albumClose)
-        #expect(!rig.model.state.inner.open)
-        try await Self.wait(0.4)  // the cover looks closed; its spring has not rested yet
-        Self.expectGlide(try await Self.tapSix(rig, "after close"), "after close")
+    @Test func aTapOnASideCoverJustAfterACloseGlidesAsBeforeTheOpen() async throws {
+        try await Self.tapCase("never opened") { _ in try await Self.wait(0.5) }
+        try await Self.tapCase("after close") { rig in
+            try await Self.open(rig)
+            rig.send(.albumClose)
+            #expect(!rig.model.state.inner.open)
+            try await Self.wait(0.4)  // the cover looks closed; its spring has not rested yet
+        }
     }
 }
