@@ -660,8 +660,7 @@ public final class AppleMusicLibrary: Library {
             return await AppleMusicReads.tracks(songs)
         }
         // "Favorite Songs" is not in the playlist list, so it reads by itself.
-        guard let playlist = try await AppleMusicReads.playlist(id) else { return [] }  // no "Favorite Songs" yet: empty
-        let songs = try await AppleMusicReads.songs(of: playlist)
-        return await AppleMusicReads.tracks(songs)
+        guard let read = try await AppleMusicReads.playlistAndSongs(id) else { return [] }  // no "Favorite Songs" yet: empty
+        return await AppleMusicReads.tracks(read.songs)
     }
 }

@@ -19,6 +19,10 @@ public enum TimeLimit {
     /// #1423: the on-device library's playlist list (all its batches), the same as the album list
     /// (Jason 03:47 JST 12-27: "Can’t reach" after 60 seconds, as Albums).
     public static let playlistList = albumList
+    /// #1423: one playlist or Favorite Songs, with its songs (all their batches), and the artist
+    /// list (all its batches): the same (Jason 04:23 JST 12-27, "Yes, all of them").
+    public static let playlistSongs = albumList
+    public static let artistList = albumList
     /// One album's songs, on the device.
     public static let albumSongs = Duration.seconds(20)
     /// The subscription check at sign-in.
