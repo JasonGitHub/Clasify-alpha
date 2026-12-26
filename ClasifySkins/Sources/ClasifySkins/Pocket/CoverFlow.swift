@@ -281,6 +281,7 @@ struct CoverLeap: View, Animatable {
     let image: CGImage?
     /// CLA-202: the strip's and Now Playing's covers (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
 
     // `Animatable` is nonisolated while `View` is on the main actor. `leap` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -312,6 +313,13 @@ struct CoverLeap: View, Animatable {
         MainWork.shared.measure("body:CoverLeap") { coverLeapBody }
     }
 
+    /// The Dark edge's width before `LeapEffect` scales it: the strip's 0.5 at 0, and at 1 what
+    /// lands as Now Playing's `PocketPalette.coverEdgeWidth`.
+    static func edgeWidth(_ leap: Double, m: PocketMeasures) -> CGFloat {
+        let f = CGFloat(min(max(leap, 0), 1)), end = PocketPalette.coverEdgeWidth * m.flowSide / m.nowCoverSide
+        return 0.5 + (end - 0.5) * f
+    }
+
     @ViewBuilder private var coverLeapBody: some View {
         // Card CI fix (Jason 21:45 JST 11-23): the cover carries its reflection the whole way, so
         // the reflection does not go at the start and come back at the end.
@@ -320,7 +328,14 @@ struct CoverLeap: View, Animatable {
         let r = Self.reflection(leap, m: m)
         VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-                .overlay { Rectangle().strokeBorder(.black.opacity(r.border), lineWidth: 0.5) }
+                .overlay {
+                    // Dark: Now Playing's cover has an edge too, so the line stays the whole way.
+                    if let edge = palette.coverEdge {
+                        Rectangle().strokeBorder(edge, lineWidth: Self.edgeWidth(leap, m: m))
+                    } else {
+                        Rectangle().strokeBorder(.black.opacity(r.border), lineWidth: 0.5)
+                    }
+                }
             art.reflection(side: side, height: r.height, fade: r.fade)
         }
         .frame(width: side, height: side + r.height, alignment: .top)
@@ -383,6 +398,7 @@ struct CoverFlowStrip: View, Animatable {
     @Environment(\.doorsStage) private var doors
     /// CLA-202: the covers' sizes and places (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     /// CLA-363: the clear points above and below each cover's flat layer (`FlatLayer`), so a
     /// turned side cover's top and bottom edges are smooth. 0 only in tests (the old drawing).
@@ -472,8 +488,8 @@ struct CoverFlowStrip: View, Animatable {
             // The names change when a cover passes the middle.
             if let shown, part != .covers {
                 VStack(spacing: 0) {
-                    name(shown.name, color: .black)
-                    name(Labels.coverFlowLine(shown), color: Pocket.ink)  // CLA-220: "Playlist" for a playlist
+                    name(shown.name, color: palette.flowName)
+                    name(Labels.coverFlowLine(shown), color: palette.flowArtist)  // CLA-220: "Playlist" for a playlist
                 }
                 .offset(y: m.flowTop + m.flowSide + 22 - 2)  // 22 under the covers; the mockup's 14 pt lines start 2 pt above the text
                 .opacity(hidesMiddle ? 0 : doors.names)
@@ -504,7 +520,7 @@ struct CoverFlowStrip: View, Animatable {
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-                .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
+                .overlay { Rectangle().strokeBorder(palette.flowEdge, lineWidth: 0.5) }
             art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)  // #828
         }
         .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
@@ -704,6 +720,7 @@ extension CoverFlowStrip {
 /// 0.3 s, so they all fade in together.
 struct EmptyCoverStrip: View {
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
     /// CLA-363: as `CoverFlowStrip.edgeBorder`.
     var edgeBorder = FlatTilt.border
 
@@ -730,7 +747,7 @@ struct EmptyCoverStrip: View {
         let art = CoverArt(image: nil, notesSize: 51)
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-                .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
+                .overlay { Rectangle().strokeBorder(palette.flowEdge, lineWidth: 0.5) }
             art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
         }
         .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
@@ -751,11 +768,12 @@ struct LoadingNames: View {
     static let albumWidth: CGFloat = 84, artistWidth: CGFloat = 58
     @Environment(\.doorsStage) private var doors
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         VStack(spacing: 0) {
-            line(Self.albumWidth, ShapeRow.firstColor)
-            line(Self.artistWidth, ShapeRow.secondColor)
+            line(Self.albumWidth, palette.shapeFirst)
+            line(Self.artistWidth, palette.shapeSecond)
         }
         .offset(y: m.flowTop + m.flowSide + 22 - 2)  // as `CoverFlowStrip`'s name lines
         .opacity(doors.names)
