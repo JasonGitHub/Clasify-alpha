@@ -11,7 +11,8 @@ extension AppState {
     /// - A playlist on the Playlists screen, or an artist on the Artists screen (CLA-222): albums
     ///   from its songs. Until they are read, or when the read failed or has no covers, the covers
     ///   that show stay.
-    /// - An album on the Albums screen: that album's cover.
+    /// - "All" on an artist's albums (CLA-406): as the artist's row, so its covers stay at the open.
+    /// - An album on the Albums screen, or on an artist's albums: that album's cover.
     /// Up to `mainArtCount` albums, each cover once, in a random order that `artSeed` sets.
     /// With none of these, the playing track's cover. Tracks with no cover are left out.
     public mutating func refreshArt() {
@@ -20,7 +21,7 @@ extension AppState {
         let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365
         var pool: [Track]
         switch artRow {
-        case .playlist(let id)?, .artist(let id)?, .album(let id)?:
+        case .playlist(let id)?, .artist(let id)?, .artistSongs(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
             let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
             if !picks.isEmpty { mainArt = picks; artPicked = nil }
@@ -88,7 +89,7 @@ extension AppState {
     /// loop. Now Playing, Playlists and the rows with their own covers keep theirs.
     static func renews(_ row: Row) -> Bool {
         switch row {
-        case .playlist, .artist, .album, .nowPlaying, .playlists: false
+        case .playlist, .artist, .artistSongs, .album, .nowPlaying, .playlists: false
         default: true
         }
     }
