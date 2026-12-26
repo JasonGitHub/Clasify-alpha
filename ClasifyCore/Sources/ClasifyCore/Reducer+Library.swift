@@ -349,7 +349,9 @@ extension ReducerRun {
             // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
             let onTop = top.loading && top.token == token
             let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
-            guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop else { return }  // stale load
+            // #1264 point 5: a retry read that MENU left: its songs are kept, no screen changes.
+            let left = s.firstRunBox.value.leftRetries.remove(token) != nil
+            guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop || left else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 // Saved lists: the file came in while this read ran (Codex on #1080).
@@ -371,6 +373,7 @@ extension ReducerRun {
                 // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
                 if !innerSongs { return }
             }
+            if left { return }
             if late { return firstRunLateRead(ok: tracks != nil) }
             if s.firstRunBox.value.retryRead == token && top.token == token { return firstRunRetryAnswered(ok: tracks != nil) }
             if inner { return innerReadAnswered(ok: tracks != nil) }
