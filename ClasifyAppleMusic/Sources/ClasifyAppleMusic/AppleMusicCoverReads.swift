@@ -1,0 +1,323 @@
+// MusicKit's request types are not Sendable in the macOS 15 SDK; this file uses them only on
+// the main actor (as AppleMusicReads.swift, whose cover reads moved here unchanged).
+import ClasifyCore
+import Foundation
+@preconcurrency import MusicKit
+
+/// The cover reads of `AppleMusicReads`: library covers, catalog covers, playlist covers, and
+/// the store `Track` made from a song with its cover.
+extension AppleMusicReads {
+    /// Covers from Apple's iTunesLibrary framework (`AppleMusicArt`) for library songs with no
+    /// usable cover: opaque `LibraryCover` IDs that `ArtworkLoader` reads in memory.
+    static func libraryCovers(_ songs: [Song]) async -> [MusicItemID: Cover] {
+        guard !songs.isEmpty else { return [:] }
+        let keys = songs.map { (id: $0.id.rawValue, key: LibraryKey.of(title: $0.title, artist: $0.artistName, album: $0.albumTitle)) }
+        let found = await Self.covers.covers(keys)
+        var covers: [MusicItemID: Cover] = [:]
+        for song in songs {
+            guard let pid = found[song.id.rawValue] else { continue }
+            covers[song.id] = Cover(
+                small: LibraryCover.coverID(persistentID: pid, side: 300), large: LibraryCover.coverID(persistentID: pid, side: 640))
+        }
+        return covers
+    }
+
+    /// A cover's two addresses, for `Track.coverID` and `Track.largeCoverID`.
+    struct Cover: Sendable { let small: String, large: String }
+
+    /// The cover addresses of an Artwork that `CoverURL` allows, or nil:
+    /// - its own URL, when that is https on `*.mzstatic.com` (catalog songs);
+    /// - for a library song, whose URL is `musicKit://artwork/...` (build 188, macOS 27), the
+    ///   https address in its `aat` query item, with any size template filled. Its `fat` item
+    ///   (a local file) is never used: covers come only from Apple's image server.
+    nonisolated static func cover(_ art: Artwork?) -> Cover? {
+        guard let art else { return nil }
+        func at(_ size: Int) -> String? {
+            art.url(width: size, height: size).flatMap { CoverURL.artwork($0, size: size) }
+        }
+        guard let small = at(300) else { return nil }
+        return Cover(small: small, large: at(640) ?? small)
+    }
+
+    /// CLA-230 (for CLA-235's playlist covers): one play log line about a library playlist: its
+    /// name, its artwork's scheme and host only, and its play parameters' keys, with only whether
+    /// "globalId" and "catalogId" start with "pl.". No other value.
+    static func logLine(_ playlist: MusicKit.Playlist) -> String {
+        var art = "none"
+        if let artwork = playlist.artwork {
+            let url = artwork.url(width: 300, height: 300)
+            art = [url?.scheme, url?.host].compactMap { $0 }.joined(separator: " ")
+            if art.isEmpty { art = "no url" }
+        }
+        var params = "no play parameters"
+        if let p = playlist.playParameters, let data = try? JSONEncoder().encode(p),
+           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            params = json.keys.sorted().map { key in
+                guard key == "globalId" || key == "catalogId" else { return key }
+                return key + ((json[key] as? String)?.hasPrefix("pl.") == true ? "=pl." : "=other")
+            }.joined(separator: ",")
+        }
+        return "playlist \(playlist.name): art \(art), params \(params)"
+    }
+
+    /// Catalog IDs that the ISRC reads found, by library song ID. The
+    /// play parameters have no catalog ID on macOS 27 (build 188), so `catalogID(_:)` also looks here.
+    static var foundCatalogIDs: [MusicItemID: String] = [:]
+
+    /// Covers from the catalog for library songs with no usable cover of their own: by their
+    /// catalog ID when the play parameters have one, else by ISRC, 100 per read. An ISRC can
+    /// name the same recording on several releases, so the release with the song's own album
+    /// title wins, and only that one gives the song a catalog ID (`catalogID(_:)`). A
+    /// failed read leaves those songs without a cover; the list is never lost.
+    static func catalogCovers(_ songs: [Song]) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
+        var byID: [String: [Song]] = [:], byISRC: [String: [Song]] = [:]
+        named("catalog keys") {
+            for song in songs where cover(song.artwork) == nil {
+                if let id = catalogID(song) { byID[id, default: []].append(song) }
+                else if let isrc = song.isrc, !isrc.isEmpty { byISRC[isrc, default: []].append(song) }
+            }
+        }
+        var covers: [MusicItemID: Cover] = [:]
+        let (ids, idsComplete) = await catalogRead(Array(byID.keys)) {
+            MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
+        }
+        named("catalog covers") {
+            for item in ids {
+                for song in byID[item.id.rawValue] ?? [] where covers[song.id] == nil { covers[song.id] = cover(item.artwork) }
+            }
+        }
+        let (byRecording, recordingsComplete) = await catalogRead(Array(byISRC.keys)) {
+            MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0)
+        }
+        named("catalog covers") {
+            for (isrc, mine) in byISRC {
+                let found = byRecording.filter { $0.isrc == isrc }
+                guard let any = found.first else { continue }
+                for song in mine {
+                    let same = found.first { $0.albumTitle?.lowercased() == song.albumTitle?.lowercased() }
+                    if let same, foundCatalogIDs[song.id] == nil { foundCatalogIDs[song.id] = same.id.rawValue }
+                    if covers[song.id] == nil { covers[song.id] = cover((same ?? any).artwork) }
+                }
+            }
+        }
+        // CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
+        // whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
+        // so they keep a cover ID known before. A read that answered says "no cover".
+        var unknown: Set<MusicItemID> = []
+        if !idsComplete { for song in byID.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
+        if !recordingsComplete { for song in byISRC.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
+        return (covers, unknown)
+    }
+
+    /// CLA-220 (Jason, build 22: "Classical Concentration" showed the notes): a library playlist
+    /// with no usable cover of its own, such as an Apple Music editorial playlist, whose artwork URL
+    /// has no https address. Its play parameters name the catalog playlist it came from, and the
+    /// catalog playlist's artwork is on Apple's image server. A playlist the user made has none,
+    /// so it keeps the notes. 100 per read, like the songs.
+    static func catalogCovers(_ playlists: [MusicKit.Playlist]) async -> [MusicItemID: Cover] {
+        var byID: [String: [MusicItemID]] = [:]
+        named("playlist catalog keys") {
+            for playlist in playlists where cover(playlist.artwork) == nil {
+                guard let params = playlist.playParameters, let data = try? JSONEncoder().encode(params),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let id = CatalogPlaylist.id(playParameters: json) else { continue }
+                byID[id, default: []].append(playlist.id)
+            }
+        }
+        // One try, no waits: the playlist list never waits for covers (CTO). A failed read gives no covers.
+        // CLA-235: the API answer's artwork URL, not MusicKit's `Playlist`, whose catalog
+        // artwork is a `musicKit://` URL that `CoverURL` rejects (build 29: 0 of 8).
+        let templates = await catalogPlaylistTemplates(Array(byID.keys))
+        var covers: [MusicItemID: Cover] = [:]
+        for (id, template) in templates {
+            let small = CoverURL.apple(template: template, size: 300)
+            PlayLog.shared.add("catalog playlist cover: " + (small == nil ? "template rejected" : "ok"))  // no value
+            guard let small else { continue }
+            let art = Cover(small: small, large: CoverURL.apple(template: template, size: 640) ?? small)
+            for playlist in byID[id] ?? [] { covers[playlist] = art }
+        }
+        if !byID.isEmpty {  // CLA-235
+            let returned = Set(templates.keys)
+            PlayLog.shared.add("playlist covers from catalog data: \(covers.count) of \(byID.values.joined().count) found, "
+                + "\(byID.keys.filter { !returned.contains($0) }.count) catalog playlists with no artwork")
+        }
+        return covers
+    }
+
+    /// CLA-235: the cover templates of catalog playlists, by ID, from the Apple Music API
+    /// (`MusicDataRequest`, Apple's MusicKit, signed with the app's own MusicKit token), 100 IDs
+    /// per read, one try each. A failed read sets `missedCovers`, so a later library read tries
+    /// again. Read-only.
+    private static func catalogPlaylistTemplates(_ ids: [String]) async -> [String: String] {
+        guard !ids.isEmpty else { return [:] }
+        guard NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: the known covers stay (`playlistCovers`)
+            PlayLog.shared.add("catalog playlist read \(ids.count) keys skipped: no network")
+            return [:]
+        }
+        let started = ContinuousClock.now
+        guard let storefront = try? await MusicDataRequest.currentCountryCode else {
+            missedCovers = true
+            PlayLog.shared.add("catalog playlist covers: no storefront")
+            return [:]
+        }
+        var templates: [String: String] = [:], failed = 0
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            var parts = URLComponents()
+            parts.scheme = "https"
+            parts.host = "api.music.apple.com"
+            parts.path = "/v1/catalog/\(storefront)/playlists"
+            parts.queryItems = [URLQueryItem(name: "ids", value: ids[start..<min(start + 100, ids.count)].joined(separator: ","))]
+            guard let url = parts.url else { failed += 1; continue }
+            do {
+                let answer = try await MusicDataRequest(urlRequest: URLRequest(url: url)).response()
+                named("playlist catalog answer") {
+                    templates.merge(CatalogPlaylist.artworkTemplates(fromResponse: answer.data)) { a, _ in a }
+                }
+            } catch {
+                failed += 1
+            }
+        }
+        if failed > 0 { missedCovers = true }
+        PlayLog.shared.add("catalog playlist read \(ids.count) keys: \(templates.count) with artwork"
+            + (failed > 0 ? ", \(failed) reads failed" : "") + ", \(PlayLog.ms(since: started)) ms")
+        return templates
+    }
+
+    /// CLA-235 (CTO: "Loading…" is Jason's main pain): `catalogCovers`, but the playlist list waits
+    /// at most `limit`. CLA-246 (Jason OK 12:39 JST 12-13): a slow read keeps the covers of the
+    /// last read (`playlistCovers`) and sets `missedCovers`, so the next library read tries again;
+    /// its late answer is kept for that read. Before, a slow read gave no covers and wiped them.
+    static func catalogCovers(_ playlists: [MusicKit.Playlist], limit: Duration) async -> [MusicItemID: Cover] {
+        let generation = playlistCovers.generation  // a log out during the read drops its answer
+        let answer = await withCheckedContinuation { (done: CheckedContinuation<[MusicItemID: Cover]?, Never>) in
+            let once = Once(done, generation: generation)
+            Task { once.finish(await catalogCovers(playlists)) }
+            Task { try? await Task.sleep(for: limit); once.finish(nil) }
+        }
+        let byID = answer.map(byRawID)
+        if let byID { playlistCovers.keep(byID, from: generation) }
+        let covers = playlistCovers.covers(for: playlists.map(\.id.rawValue), answer: byID)
+        if answer == nil { PlayLog.shared.add("playlist covers: time limit hit, \(covers.count) kept from the last read") }
+        return Dictionary(uniqueKeysWithValues: covers.map { (MusicItemID($0.key), $0.value) })
+    }
+
+    /// CLA-246: the library playlists' last known covers, by playlist ID. Memory only;
+    /// `AppleMusicLibrary.logOut` forgets them.
+    static var playlistCovers = PlaylistCoverMemory<Cover>()
+
+    private static func byRawID(_ covers: [MusicItemID: Cover]) -> [String: Cover] {
+        Dictionary(uniqueKeysWithValues: covers.map { ($0.key.rawValue, $0.value) })
+    }
+
+    /// Whichever of the cover read and its time limit ends first answers. CLA-246: a read that
+    /// ends after the limit goes into `playlistCovers`. Main actor, so both tasks can hold it.
+    @MainActor private final class Once {
+        private let done: CheckedContinuation<[MusicItemID: Cover]?, Never>
+        private let generation: Int
+        private var over = false
+        init(_ done: CheckedContinuation<[MusicItemID: Cover]?, Never>, generation: Int) {
+            self.done = done
+            self.generation = generation
+        }
+        func finish(_ covers: [MusicItemID: Cover]?) {
+            guard !over else {
+                if let covers, let kept = playlistCovers.keep(byRawID(covers), from: generation) {
+                    PlayLog.shared.add("late answer kept: \(kept)")
+                }
+                return
+            }
+            over = true
+            if covers == nil { missedCovers = true }
+            done.resume(returning: covers)
+        }
+    }
+
+    /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
+    /// 1 s and 3 s (`Retry.catalogWaits`); after the first read that still fails, the later
+    /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
+    /// `missedCovers` (CLA-202: covers that came only later).
+    private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
+        _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: @escaping @MainActor ([String]) -> MusicCatalogResourceRequest<Item>
+    ) async -> (items: [Item], complete: Bool) {
+        guard values.isEmpty || NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: no network, no tries
+            PlayLog.shared.add("catalog read \(values.count) keys skipped: no network")
+            return ([], false)
+        }
+        let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
+        let started = ContinuousClock.now
+        var limitHit = false  // CLA-398
+        catalogReadsInFlight += 1  // CLA-321 (log only)
+        defer { catalogReadsInFlight -= 1 }
+        let read = await Retry.batches(batches, waits: waits, tried: { index, tries in  // CLA-314
+            if let line = Retry.batchLine(index: index, count: batches.count, tries: tries, kind: errorKind) {
+                PlayLog.shared.add(line)
+            }
+        }) { batch in
+            // CLA-398: a request with no answer counts as a failed try; the covers stay unknown.
+            // After one, the later tries of this call fail at once: the catalog does not answer.
+            if limitHit { throw TimeLimit.Hit(limit: TimeLimit.catalogRequest) }
+            do {
+                return try await limited(TimeLimit.catalogRequest, "catalog read") { try await request(batch).response().items }
+            } catch let hit as TimeLimit.Hit {
+                limitHit = true
+                throw hit
+            }
+        }
+        if read.failed { missedCovers = true }
+        if !batches.isEmpty {  // CLA-230
+            PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
+                + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms"
+                + (NetworkPathLog.shared.gate.satisfied == nil ? ", network not known yet" : ""))  // CLA-367
+        }
+        return named("catalog answer") { (items: read.values.flatMap { Array($0) }, complete: !read.failed) }
+    }
+
+    /// CLA-314: an error's kind for the play log: its NSError domain and code only, never its text.
+    private static func errorKind(_ error: any Error) -> String {
+        let ns = error as NSError
+        return "\(ns.domain) \(ns.code)"
+    }
+
+    /// CLA-321 (log only): the catalog song reads (`catalogRead`) that run now, and when the
+    /// library was last read again after a change (`AppleMusicLibrary.libraryChanged`).
+    static var catalogReadsInFlight = 0
+    static var lastReread: ContinuousClock.Instant?
+
+    /// A catalog read failed after its tries, so some songs have no cover. The library reads
+    /// it and sets it back to false (`AppleMusicLibrary.askRereadForCovers`).
+    static var missedCovers = false
+
+    /// CLA-333 (plan b): the outside album keys, fixed for the app run (`OutsideAlbumKeys`).
+    static var outsideKeys = OutsideAlbumKeys()
+
+    /// A store `Track` from a MusicKit song. The cover is the song's own (`cover(_:)`), or else
+    /// `cover`, found in the catalog. The album ID is made from its title and a cover picture
+    /// (CLA-333, `OutsideAlbumKeys`): its own, else its catalog cover's when that came from its
+    /// own catalog entry, else the one it got before in this run, else its title and artist. A
+    /// song has no album ID without one more read per song. "Its own catalog entry" is
+    /// `catalogID(song) != nil`: the catalog ID in its play parameters, or the one an ISRC read
+    /// matched by the same album title (`foundCatalogIDs`, set by `catalogCovers` before the
+    /// keys are made). An ISRC read of another release gives a cover but no catalog ID.
+    static func track(_ song: Song, cover catalog: Cover? = nil, coverUnknown: Bool = false) -> ClasifyCore.Track {
+        track(song, cover: catalog, coverUnknown: coverUnknown, keys: &outsideKeys, found: foundCatalogIDs)
+    }
+
+    /// `track(_:cover:coverUnknown:)` on copies of `outsideKeys` and `foundCatalogIDs`, off the
+    /// main thread (way A, PR 3). The caller joins `keys` back (`OutsideAlbumKeys.take`).
+    nonisolated static func track(_ song: Song, cover catalog: Cover? = nil, coverUnknown: Bool = false,
+                                  keys: inout OutsideAlbumKeys, found: [MusicItemID: String]) -> ClasifyCore.Track {
+        let own = Self.cover(song.artwork)
+        let art = own ?? catalog
+        let album = song.albumTitle.map { title in
+            let key = keys.key(song: song.id.rawValue, title: title, artist: song.artistName, own: own?.small,
+                               catalog: catalog?.small, catalogExact: catalogID(song, found: found) != nil)
+            return ClasifyCore.Album(id: AppleMusicID.albumPrefix + key, name: title, artist: song.artistName)
+        }
+        return ClasifyCore.Track(
+            id: AppleMusicID.song(song.id), title: song.title, artist: song.artistName,
+            duration: song.duration ?? 0, coverID: art?.small,
+            album: album, disc: song.discNumber, number: song.trackNumber, largeCoverID: art?.large,
+            coverUnknown: coverUnknown  // CLA-367 PR 3: the catalog read could not say
+        )
+    }
+}
