@@ -215,8 +215,6 @@ enum Pocket {
     /// Card CR: a missing song's title and artist, and the same row selected.
     static let missing = Color(hex: 0x9aa3ac)
     static let missingSelected = Color.white.opacity(0.62)
-    /// The faint 1 point line between two-line rows (card AI).
-    static let divider = Color.black.opacity(0.02)
     /// The LCD's glass, behind the lists.
     static var glass: LinearGradient { .vertical(Color(hex: 0xf4f8fb), Color(hex: 0xd6e2ec)) }
     /// CLA-227: the screens' background with the iPhone's Screen setting: Blue is `glass`, White
@@ -261,6 +259,8 @@ struct PocketScreen: View {
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     /// CLA-227: the list pane's fill follows the Screen setting (`PaneGlassKey`).
     @Environment(\.paneFollowsScreenGlass) private var paneFollowsScreenGlass
+    /// The colors of the look (`PhonePalette` sets them on the iPhone).
+    @Environment(\.pocketPalette) private var palette
     let state: AppState
     var input: @MainActor (Action) -> Void = { _ in }
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
@@ -450,7 +450,7 @@ struct PocketScreen: View {
                 if top.screen != .hello {  // Hello fills the whole screen, with no title bar
                     VStack(spacing: 0) {
                         header
-                        Pocket.line.frame(height: 1)
+                        palette.titleBarLine.frame(height: 1)
                     }
                     .overlay(alignment: .topLeading) {
                         // Move-120 (log only): a marker rides with the title bar too, which the
@@ -487,7 +487,7 @@ struct PocketScreen: View {
             .background {
                 if split {
                     // Like the covers, the pane's glass stays while it widens over them.
-                    Pocket.glass(paneFollowsScreenGlass ? state.screenGlass : .blue).shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
+                    (paneFollowsScreenGlass ? palette : .mac).glass.fill.shadow(color: palette.paneShadow, radius: 5, x: 4, y: 0)
                         .transition(stay)
                 }
             }
@@ -546,7 +546,7 @@ struct PocketScreen: View {
                 }
             }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                .background { if top.screen == .coverFlow { Pocket.glass(state.screenGlass) } }
+                .background { if top.screen == .coverFlow { palette.glass.fill } }
                 .modifier(FirstRunFadeIn(flow: firstRunFlow))
                 .id(state.wholeSeq)
                 .transition(whole)
@@ -607,7 +607,7 @@ struct PocketScreen: View {
             }
         }
         .frame(width: Pocket.screenWidth, height: screenHeight)
-        .background(Pocket.glass(state.screenGlass))  // the photo's glass has no inner shadow
+        .background(palette.glass.fill)  // the photo's glass has no inner shadow
         .clipShape(RoundedRectangle(cornerRadius: 2))
         // The bezel: 6.6 points at the sides and the top, 7.8 at the bottom, with a thin white
         // highlight under it.
@@ -620,7 +620,7 @@ struct PocketScreen: View {
                     .shadow(color: .white.opacity((spinColor ?? state.shownColor) == .black ? 0.18 : 0.7), radius: 0, y: 1)
             }
         }
-        .foregroundStyle(Pocket.ink)
+        .foregroundStyle(palette.ink)
         // .contain, not .combine: the shuffle and repeat buttons on Now Playing must stay
         // separate VoiceOver controls.
         .accessibilityElement(children: .contain)
@@ -662,7 +662,7 @@ struct PocketScreen: View {
         .font(Pocket.headerType.font())
         .padding(EdgeInsets(top: 1, leading: 9, bottom: 0, trailing: 8))
         .frame(height: Pocket.headerHeight)  // 19 with the line under it, as in the mockup
-        .background(LinearGradient.vertical(.white, Color(hex: 0xc9d2db)))
+        .background(palette.titleBar.fill)
     }
 
     /// Card BI v2, change 279: the grey BETA pill, 11 points tall, before the play mark.
@@ -767,12 +767,12 @@ struct PocketScreen: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 13)
             .background {
-                // #1b1f24 at 60% over a blur of the screen behind it, with 6 point corners (card
+                // The box color (#1b1f24 at 60%) over a blur of the screen behind it, with 6 point corners (card
                 // BD, change 194). The mockup's blur is 10 points. SwiftUI has no material
                 // with a set blur radius, so this keeps `.ultraThinMaterial`.
                 ZStack {
                     Rectangle().fill(.ultraThinMaterial)
-                    Color(hex: 0x1b1f24, opacity: 0.6)
+                    ToastTint()
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
@@ -780,6 +780,12 @@ struct PocketScreen: View {
             .frame(maxWidth: 272)  // the box fits its text inside this
             .padding(.bottom, bottom)
     }
+}
+
+/// The toast's color over its blur.
+private struct ToastTint: View {
+    @Environment(\.pocketPalette) private var palette
+    var body: some View { palette.toastBox }
 }
 
 /// A first-time hint's tip (card BA, change 195), in the toast look, 16 points above the
@@ -837,6 +843,7 @@ struct HintTip: View {
 struct PocketList: View {
     /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    @Environment(\.pocketPalette) private var palette
     let state: AppState
 
     var body: some View {
@@ -956,7 +963,7 @@ struct PocketList: View {
     private func scrollBar(first: Int, count: Int) -> some View {
         GeometryReader { geo in
             let thumb = Self.thumb(height: geo.size.height, shown: state.shownRows, count: count, first: first)
-            Capsule().fill(Color(hex: 0x5d6772))
+            Capsule().fill(palette.scrollBar)
                 .frame(height: thumb.length)
                 .offset(y: thumb.offset)
         }
@@ -977,11 +984,12 @@ struct PocketRow: View {
     /// A scroll bar shows, so the row leaves room for it.
     let scrolls: Bool
     var height: CGFloat = 22.9
+    @Environment(\.pocketPalette) private var palette
 
     /// The second line's color. Card CR: a missing song's artist is as gray as its title.
     private var detailColor: Color {
         if text.missing { return selected ? Pocket.missingSelected : Pocket.missing }
-        return selected ? Pocket.detailSelected : Pocket.detail
+        return selected ? Pocket.detailSelected : palette.detail
     }
 
     var body: some View {
@@ -1007,12 +1015,12 @@ struct PocketRow: View {
                 if !text.value.isEmpty {
                     // A setting's value: bold and blue (gray for "Not activated"), or white on the selected row.
                     Text(text.value).pocketFont(12, bold: true)
-                        .foregroundStyle(selected ? Color.white : text.grayValue ? Pocket.grayValue : Pocket.blue)
+                        .foregroundStyle(selected ? Color.white : text.grayValue ? Pocket.grayValue : palette.value)
                 }
                 if text.playing {
                     // The photo's soft blue, or white on the selected row.
                     IconView(.speakerLoud, width: 13, height: 11, label: "Now playing")
-                        .foregroundStyle(selected ? Color.white : Color(hex: 0x6993c5))
+                        .foregroundStyle(selected ? Color.white : palette.rowSpeaker)
                 }
                 // Only the selected row shows its chevron, in white.
                 if text.opens && selected { IconView(.chevron, width: 8, height: 12) }
@@ -1022,7 +1030,7 @@ struct PocketRow: View {
         .padding(.leading, 9)
         .padding(.trailing, scrolls ? 14 : 10)
         .frame(height: height)
-        .foregroundStyle(text.missing ? (selected ? Pocket.missingSelected : Pocket.missing) : selected ? Color.white : Pocket.ink)
+        .foregroundStyle(text.missing ? (selected ? Pocket.missingSelected : Pocket.missing) : selected ? Color.white : palette.ink)
         .background { if selected { Pocket.selection } }
         .overlay {
             // Two-line rows have a faint line between them, except under the selection.
@@ -1039,6 +1047,7 @@ struct PocketRow: View {
 /// The phone scales the screen (`PocketMeasures.pointsPerUnit`): there the line is the whole
 /// pixels of one unit, rounded down, and the move is in units.
 struct RowDivider: View {
+    @Environment(\.pocketPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     @Environment(\.pocketMeasures.pointsPerUnit) private var pointsPerUnit
 
@@ -1056,7 +1065,7 @@ struct RowDivider: View {
         GeometryReader { g in
             let line = Self.place(bottom: g.frame(in: .global).maxY, rowHeight: g.size.height,
                                   displayScale: displayScale, pointsPerUnit: pointsPerUnit)
-            Pocket.divider
+            palette.rowLine
                 .frame(width: g.size.width, height: line.height)
                 .offset(y: line.top)
         }
@@ -1111,6 +1120,7 @@ extension Marquee {
 /// A screen with no list: a spinner, a title and a line of help.
 struct MessageView: View {
     let message: Labels.Message
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         VStack(spacing: 8) {
@@ -1118,7 +1128,7 @@ struct MessageView: View {
             Text(message.title).pocketFont(14, bold: true)
             if !message.body.isEmpty {
                 SharpText { b in Text(message.body).font(.helvetica(11 * b)).lineSpacing(2 * b) }
-                    .foregroundStyle(Pocket.gray)
+                    .foregroundStyle(palette.messageDetail)
             }
         }
         .multilineTextAlignment(.center)
@@ -1128,12 +1138,13 @@ struct MessageView: View {
 
 /// The mockup's spinner: a gray ring with a dark top quarter that turns every 0.8 s.
 struct Spinner: View {
+    @Environment(\.pocketPalette) private var palette
     var body: some View {
         TimelineView(.animation) { context in
             let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8
             ZStack {
-                Circle().stroke(Color(hex: 0x9aa6b2), lineWidth: 2)
-                Circle().trim(from: 0.625, to: 0.875).stroke(Pocket.ink, lineWidth: 2)
+                Circle().stroke(palette.spinnerRing, lineWidth: 2)
+                Circle().trim(from: 0.625, to: 0.875).stroke(palette.spinnerArc, lineWidth: 2)
             }
             .rotationEffect(.degrees(turn * 360))
         }

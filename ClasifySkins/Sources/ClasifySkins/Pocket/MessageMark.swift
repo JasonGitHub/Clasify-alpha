@@ -14,8 +14,7 @@ struct MessageMarkView: View {
     /// The old title and help line, read by VoiceOver (the spec's suggestion).
     let label: String
 
-    /// The mark's gradient, top to bottom of the glyph.
-    static let top = Color(hex: 0xc3cfdc), bottom = Color(hex: 0x93a5b9)
+    @Environment(\.pocketPalette) private var palette
     /// The mock's line: 13 bold, CSS line-height 16.
     static let fontSize: CGFloat = 13, lineBox: CGFloat = 16
 
@@ -48,7 +47,7 @@ struct MessageMarkView: View {
                         .offset(y: box.height)
                 }
             SharpText { b in Text(line).font(.helvetica(Self.fontSize * b, bold: true)).lineSpacing(extra * b) }
-                .foregroundStyle(Pocket.ink)
+                .foregroundStyle(palette.ink)
                 .padding(.vertical, extra / 2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, gap)
@@ -66,7 +65,7 @@ struct MessageMarkView: View {
         let fit = shape.fit(in: box)
         let (y1, y2) = MessageMarkShape.gradientY(mark.kind)
         return shape
-            .fill(LinearGradient(colors: [Self.top, Self.bottom],
+            .fill(LinearGradient(colors: [palette.messageMark.top, palette.messageMark.bottom],
                                  startPoint: UnitPoint(x: 0.5, y: (fit.ty + y1 * fit.scale) / box.height),
                                  endPoint: UnitPoint(x: 0.5, y: (fit.ty + y2 * fit.scale) / box.height)))
             .frame(width: box.width, height: box.height)

@@ -292,3 +292,18 @@ extension EnvironmentValues {
         set { self[PocketPaletteKey.self] = newValue }
     }
 }
+
+/// The iPhone's colors: the look that Core gives for the setting and the iPhone's Light or Dark Mode.
+/// The mode is read here, in the drawing pass, so a change shows on all parts in the same frame.
+struct PhonePalette: ViewModifier {
+    let state: AppState
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let look = state.screenLook(systemDark: colorScheme == .dark)
+        content.environment(\.pocketPalette, .set(look))
+            // The toast's blur is a system material, which takes the system's mode: Dark is the
+            // same with the setting on On and the iPhone in Light Mode. White stays as built.
+            .environment(\.colorScheme, look == .dark ? .dark : colorScheme)
+    }
+}
