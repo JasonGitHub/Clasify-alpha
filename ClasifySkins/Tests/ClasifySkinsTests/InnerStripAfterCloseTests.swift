@@ -31,7 +31,8 @@ import Testing
     }
 
     /// Where an album's cover (album 4's unless named) is drawn: the mean x, in window points,
-    /// of the pixels in its own colour, and how many there are.
+    /// of the pixels in its own colour, and how many there are. CLA-409: only above the Now
+    /// Playing bar, as the bar shows the playing song's small cover in the same colour.
     static func coverX(_ rig: Rig, _ name: String = "c4") throws -> (x: Double, count: Int) {
         coverX(in: try picture(rig), rig, name)
     }
@@ -51,8 +52,10 @@ import Testing
             c?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
         let want = colour(name)
+        let k = Double(w) / Double(rig.window.frame.width)
+        let barTop = min(Int(InnerMeasures.duo.barTop * k), h)
         var sum = 0, n = 0
-        for y in stride(from: 0, to: h, by: 2) {
+        for y in stride(from: 0, to: barTop, by: 2) {
             for x in stride(from: 0, to: w, by: 2) {
                 let i = (y * w + x) * 4
                 if abs(Int(bytes[i]) - want.r) <= 10 && abs(Int(bytes[i + 1]) - want.g) <= 10 && abs(Int(bytes[i + 2]) - want.b) <= 10 {
@@ -60,7 +63,6 @@ import Testing
                 }
             }
         }
-        let k = Double(w) / Double(rig.window.frame.width)
         return (n == 0 ? -1 : Double(sum) / Double(n) / k, n)
     }
 
@@ -196,8 +198,8 @@ import Testing
     }
 
     /// CLA-409: the first picture read in the glide, for `SNAPSHOT_DIR`, and what it shows of
-    /// albums 4 and 6. Early reads found album 6's colour at 207 pt, left of the middle, where
-    /// album 6 is not drawn: the picture tells what those pixels are.
+    /// albums 4 and 6. Its pictures showed what early reads found at 207 pt, left of the middle:
+    /// the small cover in the Now Playing bar, as the tap puts album 6's song there at once.
     static func saveFirst(_ image: CGImage, _ rig: Rig, _ name: String) throws {
         let four = coverX(in: image, rig, "c4"), six = coverX(in: image, rig, "c6")
         print("Inner strip tap \(name), first read: album 4 x \(Int(four.x)) (\(four.count) pixels), album 6 x \(Int(six.x)) (\(six.count) pixels)")
