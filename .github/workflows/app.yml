@@ -42,7 +42,17 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/snapshots"
           swift build -Xswiftc -warnings-as-errors
-          SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" swift test -Xswiftc -warnings-as-errors
+          SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" swift test -Xswiftc -warnings-as-errors --enable-code-coverage  # TEMP coverage only, never merge
+      - name: TEMP coverage report (never merge)
+        working-directory: ClasifySkins
+        run: |
+          prof="$(find -L .build -name default.profdata | head -1)"
+          bundle="$(find -L .build/debug/ -maxdepth 1 -name '*PackageTests.xctest' | head -1)"
+          bin="$bundle/Contents/MacOS/$(basename "$bundle" .xctest)"
+          echo "profile: $prof binary: $bin"
+          xcrun llvm-cov report "$bin" -instr-profile "$prof" -ignore-filename-regex='(\.build|/Tests/|/ClasifyCore/)' > coverage.txt
+          cat coverage.txt
+          { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the snapshots so a person can compare them with the mockup
         if: always()
         uses: actions/upload-artifact@v4
