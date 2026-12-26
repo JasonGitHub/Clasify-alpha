@@ -281,7 +281,7 @@ extension Screen {
         case .playlists: "playlists"
         case .albums: "albums"
         case .tracks: "songs"
-        case .settings, .brightness, .settingsGroup: "settings"  // CLA-360, CLA-373: no new value; part of Settings
+        case .settings, .brightness, .settingsGroup, .bodies, .customBody, .bodyColor: "settings"  // CLA-360, CLA-373, CLA-408: no new value; part of Settings
         case .confirm: "confirm"
         case .about: "about"
         case .now, .nowLoading: "now_playing"  // CLA-347: the empty Now Playing too

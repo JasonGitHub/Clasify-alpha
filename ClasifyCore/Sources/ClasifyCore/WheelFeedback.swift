@@ -7,6 +7,7 @@ public func wheelMoved(from old: AppState, to new: AppState) -> Bool {
     if new.top.screen.isList || new.top.screen == .coverFlow { return old.top.sel != new.top.sel }
     if new.top.screen == .about { return old.top.off != new.top.off }  // card BF: the page moved
     if new.top.screen == .brightness { return old.brightness != new.brightness }  // CLA-360: none at the ends
+    if case .bodyColor = new.top.screen { return old.custom != new.custom }  // CLA-408: as Brightness
     if case .license = new.top.screen { return old.top.off != new.top.off }  // change 213: the text moved
     guard new.top.screen == .now, old.nowMode == new.nowMode else { return false }
     switch new.nowMode {

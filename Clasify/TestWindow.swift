@@ -160,6 +160,9 @@ private struct TestPanel: View {
         case .pay: "myPod"
         case .brightness: "Brightness"  // CLA-360: the phone only
         case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
+        case .bodies: "Body"  // CLA-408: the phone only
+        case .customBody: "Custom"
+        case .bodyColor: "Color"
         }
     }
 
@@ -199,6 +202,12 @@ private struct TestPanel: View {
         case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365
         case .brightness: "Brightness"  // CLA-360: the phone only
         case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
+        case .bodies: "Body: \(state.bodyBuild.rawValue)"  // CLA-408: the phone only
+        case .build(let build): build.rawValue
+        case .customShell: "Shell: \(state.custom.shell.rawValue)"
+        case .customWheel: "Wheel Color"
+        case .customTextMode: "Wheel Text: \(state.custom.text == nil ? "Auto" : "Custom")"
+        case .customText: "Text Color"
         case .haptics: "Haptics: \(state.haptics.rawValue)"  // the phone only
         case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         case .about: "About"

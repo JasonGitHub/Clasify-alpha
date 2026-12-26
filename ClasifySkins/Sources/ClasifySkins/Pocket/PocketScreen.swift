@@ -744,6 +744,8 @@ struct PocketScreen: View {
             PocketSearch(state: state)  // CLA-183, card CS
         } else if top.screen == .brightness {
             PocketBrightness(level: state.brightness)  // CLA-360
+        } else if case .bodyColor(let part) = top.screen {
+            PocketBodyColor(color: state.custom.color(part), bar: state.bodyColorBar)  // CLA-408
         } else {
             PocketList(state: state)
         }
@@ -1011,12 +1013,13 @@ struct PocketRow: View {
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: text.opens && !text.value.isEmpty ? 6 : 4) {  // card BF.2: 6 pt from "Activated"
+            HStack(spacing: text.opens && (!text.value.isEmpty || text.swatch != nil) ? 6 : 4) {  // card BF.2: 6 pt from "Activated"
                 if !text.value.isEmpty {
                     // A setting's value: bold and blue (gray for "Not activated"), or white on the selected row.
                     Text(text.value).pocketFont(12, bold: true)
                         .foregroundStyle(selected ? Color.white : text.grayValue ? Pocket.grayValue : palette.value)
                 }
+                if let swatch = text.swatch { BodySwatch(code: swatch, side: 10, selected: selected) }  // CLA-408
                 if text.playing {
                     // The photo's soft blue, or white on the selected row.
                     IconView(.speakerLoud, width: 13, height: 11, label: "Now playing")
