@@ -357,6 +357,8 @@ public enum Row: Equatable, Sendable {
     case audioQuality
     /// CLA-227: the iPhone's "Screen" row, before Clicker: Blue or White (`ScreenGlass`).
     case screenGlass
+    /// The iPhone's "Dark Mode" row, the first row of Settings › Screen: Auto, On or Off (`DarkMode`).
+    case darkMode
     /// CLA-360: the iPhone's "Brightness" row, after Screen, before Screen On. It opens `Screen.brightness`.
     case brightness
     /// The iPhone's wheel color row, "Color", the first row of Settings › Wheel (CLA-373): `WheelColor`.
@@ -619,8 +621,11 @@ public enum HapticsLevel: String, CaseIterable, Sendable {
     }
 }
 
+/// The screens' look: the Mac's Blue, White, or Dark (`AppState.screenLook`). The raw values also
+/// go to the lock screen card, so they stay.
 public enum ScreenGlass: String, CaseIterable, Codable, Sendable {
-    case blue = "Blue", white = "White"
+    case blue = "Blue", white = "White", dark = "Dark"
+    /// The old Color row's next value: Blue and White only.
     public var next: ScreenGlass { self == .blue ? .white : .blue }
 }
 
@@ -1082,6 +1087,13 @@ public struct AppState: Equatable, Sendable {
     /// CLA-227: the Screen setting (iPhone only, `Features.screenGlassChoice`). The phone loads
     /// White when no choice is saved (`AppState.settings`); the Mac stays Blue.
     public var screenGlass = ScreenGlass.blue
+    /// The Dark Mode setting (iPhone only, `Features.darkMode`). Auto for everyone (Jason "ok"
+    /// 21:01 JST 12-26). The screens take it through `screenLook(systemDark:)`.
+    public var darkMode = DarkMode.auto
+    /// The iPhone's own look, as the app last saw it in front (`.systemLook`). Memory only.
+    public internal(set) var systemDark = false
+    /// Turns `Features.darkMode` on before the app does. Only tests set it.
+    public var darkModeTest = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the

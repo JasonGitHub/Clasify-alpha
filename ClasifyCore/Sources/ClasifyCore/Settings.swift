@@ -46,6 +46,10 @@ public struct Settings: Equatable, Sendable {
     /// (no key, or an unknown value), which the phone shows as White (Jason 17:34 JST 12-14).
     /// The Mac, which has no such row, keeps nil, so it writes nothing new.
     public var screenGlass: ScreenGlass?
+    /// The iPhone's Dark Mode setting. Saved only as "On" or "Off": Auto removes the key, so a
+    /// Mac, which has no such row, writes nothing new. No key or an unknown value reads as Auto.
+    /// The old `screenGlass` value is not used for it (Jason "ok" 21:01 JST 12-26).
+    public var darkMode = DarkMode.auto
     /// CLA-226: the iPhone's Keep Screen On setting. Off by default. Saved only as "true": Off
     /// removes the key, so a Mac, which has no such row, writes nothing new.
     public var keepScreenOn = false
@@ -119,6 +123,7 @@ public struct Settings: Equatable, Sendable {
         static let lockScreen = "settings.lockScreen"
         static let audioQuality = "settings.audioQuality"
         static let screenGlass = "settings.screenGlass"
+        static let darkMode = "settings.darkMode"
         static let keepScreenOn = "settings.keepScreenOn"
         static let brightness = "settings.brightness"
         static let offlineMode = "settings.offlineMode"
@@ -166,6 +171,7 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.lockScreen).flatMap({ Bool($0) }) { lockScreen = v }
         if let v = store.string(forKey: Key.audioQuality).flatMap({ Bool($0) }) { audioQuality = v }
         screenGlass = store.string(forKey: Key.screenGlass).flatMap(ScreenGlass.init(rawValue:))
+        darkMode = store.string(forKey: Key.darkMode).flatMap(DarkMode.init(rawValue:)) ?? .auto
         keepScreenOn = store.string(forKey: Key.keepScreenOn) == "true"
         offlineMode = store.string(forKey: Key.offlineMode) == "true"  // CLA-365
         // CLA-360: an unknown or too high value reads as full; a low one as the lowest step.
@@ -242,6 +248,7 @@ public struct Settings: Equatable, Sendable {
         store.set(String(lockScreen), forKey: Key.lockScreen)
         store.set(audioQuality ? nil : "false", forKey: Key.audioQuality)  // CLA-272
         store.set(screenGlass?.rawValue, forKey: Key.screenGlass)  // CLA-227: Blue is saved too
+        store.set(darkMode == .auto ? nil : darkMode.rawValue, forKey: Key.darkMode)  // absent = Auto
         store.set(keepScreenOn ? "true" : nil, forKey: Key.keepScreenOn)  // CLA-226
         store.set(offlineMode ? "true" : nil, forKey: Key.offlineMode)  // CLA-365
         store.set(brightness < 100 ? String(brightness) : nil, forKey: Key.brightness)  // CLA-360: absent = full
@@ -291,6 +298,7 @@ extension AppState {
             v.menuBar = menuBar
             v.audioQuality = audioQuality
             v.screenGlass = features.screenGlassChoice ? screenGlass : nil  // CLA-227: the Mac saves nothing
+            v.darkMode = darkMode
             v.keepScreenOn = keepScreenOn
             v.offlineMode = offlineSetting
             v.brightness = brightness
@@ -324,6 +332,7 @@ extension AppState {
             audioQuality = newValue.audioQuality
             // CLA-227: the phone shows White until a choice is saved; the Mac is always Blue.
             screenGlass = features.screenGlassChoice ? newValue.screenGlass ?? .white : .blue
+            darkMode = platform == .phone ? newValue.darkMode : .auto  // never on the Mac
             keepScreenOn = features.keepScreenOn && newValue.keepScreenOn  // CLA-226: never on the Mac
             offlineSetting = features.offlineMode && newValue.offlineMode  // CLA-365: never on the Mac
             brightness = features.brightness ? newValue.brightness : 100  // CLA-360: the Mac is always full

@@ -220,10 +220,8 @@ enum Pocket {
     /// The LCD's glass, behind the lists.
     static var glass: LinearGradient { .vertical(Color(hex: 0xf4f8fb), Color(hex: 0xd6e2ec)) }
     /// CLA-227: the screens' background with the iPhone's Screen setting: Blue is `glass`, White
-    /// is #ffffff to #f0f1f3. The Mac has no Screen row, so it stays Blue.
-    static func glass(_ screenGlass: ScreenGlass) -> LinearGradient {
-        screenGlass == .white ? .vertical(Color(hex: 0xffffff), Color(hex: 0xf0f1f3)) : glass
-    }
+    /// is #ffffff to #f0f1f3. The Mac has no Screen row, so it stays Blue. Dark: `PocketPalette`.
+    static func glass(_ screenGlass: ScreenGlass) -> LinearGradient { PocketPalette.set(screenGlass).glass.fill }
     static var selection: LinearGradient { .vertical(Color(hex: 0x5aa3f0), Color(hex: 0x1f6fd1)) }
     /// The empty part of the four Now Playing bars, with no border. CLA-266: shaded like a glass tube, with a thin grey
     /// line at the top and bottom, a light upper half, a step at the middle and a slightly darker lower half.

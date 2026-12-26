@@ -405,6 +405,7 @@ extension ReducerRun {
             case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
             case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
             case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
+            case .darkMode: s.darkMode = s.darkMode.next  // the skin draws the new look at once
             case .keepScreenOn: s.keepScreenOn.toggle()  // CLA-226: the phone shell sets the idle timer
             case .offlineMode: s.offlineSetting.toggle()  // CLA-365: no toast; open lists change at once
             case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
