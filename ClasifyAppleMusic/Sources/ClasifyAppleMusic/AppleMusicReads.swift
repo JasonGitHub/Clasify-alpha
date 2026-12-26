@@ -163,12 +163,18 @@ public enum AppleMusicReads {
     /// merged Songs list both use it.
     static func libraryPlaylists() async throws -> [MusicKit.Playlist] {
         try await playlistList.value("") {
-            var batch = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
-            var lists = named("playlist list") { Array(batch) }
-            while batch.hasNextBatch {
-                guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-                named("playlist list") { lists += next }
-                batch = next
+            // #1423: a time limit, as the album list has (`readLibrary`). At the limit the read
+            // fails: Playlists shows "Can’t reach", `playlistList` drops the read, and the next ask
+            // (Center, or a new open) reads again.
+            let lists = try await limited(TimeLimit.playlistList, "library playlist list") {
+                var batch = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
+                var lists = named("playlist list") { Array(batch) }
+                while batch.hasNextBatch {
+                    guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
+                    named("playlist list") { lists += next }
+                    batch = next
+                }
+                return lists
             }
             // CLA-274: a list with a playlist that has no name is not ready yet: used, not kept.
             if !named("playlist list", { PlaylistReadCheck.keep(names: lists.map(\.name)) }) {

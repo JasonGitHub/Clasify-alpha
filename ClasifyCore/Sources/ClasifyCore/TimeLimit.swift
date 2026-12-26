@@ -16,6 +16,9 @@ public enum TimeLimit {
     /// The on-device library's album list (all its batches): logs read all 13-32 albums and
     /// their songs in 90-189 ms.
     public static let albumList = Duration.seconds(60)
+    /// #1423: the on-device library's playlist list (all its batches), the same as the album list
+    /// (Jason 03:47 JST 12-27: "Can’t reach" after 60 seconds, as Albums).
+    public static let playlistList = albumList
     /// One album's songs, on the device.
     public static let albumSongs = Duration.seconds(20)
     /// The subscription check at sign-in.

@@ -51,7 +51,7 @@ import Testing
         start.top.sel = start.rows(for: start.top).firstIndex(of: .playlists) ?? -1
         let store = Store(player: FakePlayer(), library: library, state: start, env: Dependencies(now: { 30 }, random: { _ in 0 }), platform: .phone)
         store.send(.select)
-        #expect(await until { library.asked == 1 })
+        #expect(await until { library.asked == 1 && library.limits == [.seconds(60)] })
         #expect(store.state.top.screen == .playlists && store.state.top.loading && store.state.isOffline == setting)
         library.passLimit()
         #expect(await until { store.state.top.error }, "the loading look never ends")
@@ -68,7 +68,7 @@ import Testing
         start.top.sel = start.rows(for: start.top).firstIndex(of: .playlists) ?? -1
         let store = Store(player: FakePlayer(), library: library, state: start, env: Dependencies(now: { 30 }, random: { _ in 0 }), platform: .phone)
         store.send(.select)
-        #expect(await until { library.asked == 1 })
+        #expect(await until { library.asked == 1 && !library.limits.isEmpty })
         store.send(.menu)
         library.passLimit()
         #expect(await until { library.running == 0 }, "the hung read is still kept")
@@ -78,9 +78,9 @@ import Testing
         library.end()
     }
 
-    /// Up to 2 s for work on other threads (a read's answer is prepared off the main thread).
+    /// Up to 10 s for work on other threads (a read's answer is prepared off the main thread).
     @MainActor private func until(_ ok: () -> Bool) async -> Bool {
-        for _ in 0..<400 {
+        for _ in 0..<2000 {
             if ok() { return true }
             try? await Task.sleep(for: .milliseconds(5))
         }
@@ -152,18 +152,21 @@ import Testing
 }
 
 /// A library whose first playlist read never answers; the next ones do. It reads as the app does
-/// (`AppleMusicReads.libraryPlaylists`): one shared read, kept while it runs.
+/// (`AppleMusicReads.libraryPlaylists`): one shared read with a time limit.
 @MainActor private final class HungLibrary: Library {
     let words = LibraryWords.appleMusic
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
     private let list = SharedReads<String, [Playlist]>()
-    private var hung: [CheckedContinuation<Void, Never>] = []
+    private var hung: [CheckedContinuation<Void, Never>] = [], waits: [CheckedContinuation<Void, Never>] = []
+    private(set) var limits: [Duration] = []
     private(set) var asked = 0, running = 0
 
     func playlists() async -> [Playlist]? {
         running += 1
         defer { running -= 1 }
-        return try? await list.value("") { await self.request() }
+        return try? await list.value("") {
+            try await TimeLimit.run(TimeLimit.playlistList, sleep: { await self.wait($0) }) { await self.request() }
+        }
     }
 
     /// MusicKit's request.
@@ -173,10 +176,15 @@ import Testing
         return [focusInfo]
     }
 
-    /// The read's time limit passes. The app's read has none.
-    func passLimit() {}
+    /// The limit's wait: it passes only at `passLimit`, so the test needs no real 60 s.
+    private func wait(_ limit: Duration) async {
+        limits.append(limit)
+        await withCheckedContinuation { waits.append($0) }
+    }
+    /// The read's time limit passes.
+    func passLimit() { waits.forEach { $0.resume() }; waits = [] }
     /// The hung request ends, so the test leaves nothing behind.
-    func end() { hung.forEach { $0.resume() }; hung = [] }
+    func end() { hung.forEach { $0.resume() }; hung = []; passLimit() }
 
     func rereadPlaylists() async -> [Playlist]? { await playlists() }
     func tracks(of playlist: String) async -> [Track]? { [] }
