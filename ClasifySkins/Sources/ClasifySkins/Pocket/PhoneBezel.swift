@@ -5,13 +5,29 @@ import SwiftUI
 /// point #0e0e0e line runs outside the frame, and a 1 point white 7 % line shows under it.
 struct PhoneBezel: View {
     let screen: CGRect
-    /// CLA-408: the build's border. Both draw the built one until the black one is drawn.
+    /// CLA-408: the build's border. The metal builds have the black one: 5 points of pure black
+    /// outside the screen on every side, with 11 point corners. The screen keeps its place and size.
     var border = BuildParts.Border.built
     static let rimWidth: CGFloat = 2, outerRadius: CGFloat = 8, glassRadius: CGFloat = 6
+    static let blackWidth: CGFloat = 5, blackRadius: CGFloat = 11
 
     var body: some View {
+        switch border {
+        case .built: built
+        case .black: black
+        }
+    }
+
+    private var black: some View {
+        let edge = screen.insetBy(dx: -Self.blackWidth, dy: -Self.blackWidth)
+        return RoundedRectangle(cornerRadius: Self.blackRadius).fill(Color.black)
+            .frame(width: edge.width, height: edge.height).offset(x: edge.minX, y: edge.minY)
+            .allowsHitTesting(false)
+    }
+
+    private var built: some View {
         let rim = screen.insetBy(dx: -Self.rimWidth, dy: -Self.rimWidth), line = rim.insetBy(dx: -1, dy: -1)
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: Self.outerRadius + 1).fill(Color.white.opacity(0.07))
                 .frame(width: line.width, height: line.height).offset(x: line.minX, y: line.minY + 1)
             RoundedRectangle(cornerRadius: Self.outerRadius + 1).fill(Color(hex: 0x0e0e0e))
