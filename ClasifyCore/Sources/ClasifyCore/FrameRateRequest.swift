@@ -131,7 +131,7 @@ public struct FrameRateRequest: Sendable, Equatable {
         guard let move, move.seq == seq else { return nil }
         self.move = nil
         let asked: Asked = !enabled ? .switchOff : move.held ? .held : move.capHit ? .capHit : .yes
-        return MoveReport(asked: asked, period: Self.median(move.periods), ticks: move.periods.count,
+        return MoveReport(asked: asked, period: LogText.median(move.periods), ticks: move.periods.count,
                           drawn: move.drawn.count, drawnTimes: move.drawn, clocked: move.clocked)
     }
 
@@ -247,13 +247,7 @@ public struct FrameRateRequest: Sendable, Equatable {
         } else {
             asked = .notAsked
         }
-        return MoveReport(asked: asked, period: Self.median(inside.map(\.period)), ticks: inside.count)
-    }
-
-    private static func median(_ values: [Double]) -> Double? {
-        guard !values.isEmpty else { return nil }
-        let sorted = values.sorted()
-        return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+        return MoveReport(asked: asked, period: LogText.median(inside.map(\.period)), ticks: inside.count)
     }
 
     /// The glide line's part: what the glide asked.

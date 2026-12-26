@@ -100,8 +100,6 @@ final class PhoneModel {
     @ObservationIgnored private let accountWatch: PhoneAccountWatch
     /// CLA-367 PR 3: the songs' cover IDs between launches (`coverIDs.json` in Caches).
     @ObservationIgnored private let coverIDs = PhoneCoverIDs()
-    /// Saved lists PR 3: the library lists between launches (`lists.json` in Caches).
-    @ObservationIgnored private let savedLists = PhoneSavedLists()
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
@@ -196,10 +194,11 @@ final class PhoneModel {
         let covers = PhoneCovers()
         store.send(.coversRemembered(covers.remembered))
         coverIDs.load(into: store)  // CLA-367 PR 3: comes in a moment later, off the main actor
-        // Saved lists PR 3: the lists come in a moment later, off the main actor; the file's
-        // account keys let the watch check the account at once (CTO point 1).
-        savedLists.accountKeys = { [accountWatch] in accountWatch.baseKeys }
-        savedLists.load(into: store) { [accountWatch] keys in accountWatch.seed(keys) }
+        // The saved lists are gone (Jason 16:18 JST 12-26): a `lists.json` left by builds
+        // 142-143 is removed, unread, off the main actor.
+        if let leftOver = LeftOverLists.inCaches() {
+            Task { if let line = await leftOver.remove() { PlayLog.shared.add(line) } }
+        }
         store.send(.launch)  // restores the stored login
         PhoneFounder.ask(store)  // #1360: the founder line on About, in memory only
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
@@ -231,7 +230,7 @@ final class PhoneModel {
         }
         MainWork.shared.clock = { CACurrentMediaTime() }  // first-run freezes: the frames' clock
         MainWork.shared.onChange = { PhoneRunLoopWork.shared.set(on: $0) }  // smooth moves PR 1: "draw", "main tasks"
-        ticker = Task { [weak self, weak store, artwork, covers, coverIDs, savedLists, lock, backlight, batteryLog, badgeLog, frameRate] in
+        ticker = Task { [weak self, weak store, artwork, covers, coverIDs, lock, backlight, batteryLog, badgeLog, frameRate] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             // One step; `state` is the copy read at the top of the beat.
             @MainActor func runStep(_ step: BeatStep, _ state: AppState) {
@@ -241,7 +240,6 @@ final class PhoneModel {
                 case .rememberCovers:
                     covers.update(from: state)
                     coverIDs.update(from: state)  // CLA-367 PR 3
-                    savedLists.update(from: state)  // saved lists PR 3
                 case .updateLockCard: lock.update(from: state, artwork: artwork)
                 case .badgeLog: badgeLog.tick(state)  // CLA-318
                 case .backlight(let dark):
@@ -327,8 +325,7 @@ final class PhoneModel {
             downloadedCount = count
             downloadedCountSince = .now
         }
-        let held = ContinuousClock.now - downloadedCountSince
-        let heldSeconds = Double(held.components.seconds) + Double(held.components.attoseconds) / 1e18
+        let heldSeconds = (ContinuousClock.now - downloadedCountSince).inSeconds
         guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied, offline: state.offlineSetting),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
@@ -657,7 +654,6 @@ final class PhoneModel {
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
         if !active { coverIDs.update(from: store.state, leaving: true) }  // CLA-367 PR 3: a changed table goes to disk now
-        if !active { savedLists.update(from: store.state, leaving: true) }  // saved lists PR 3: the same
         if !active { writeTinyFile(store.state, leaving: true) }  // tiny on disk: changed copies go to disk now
     }
 

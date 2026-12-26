@@ -31,17 +31,10 @@ final class PhoneAccountWatch {
     private let started = ContinuousClock.now
     private var updates: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
-    /// Saved lists PR 3 (CTO point 1): the base came from the saved lists file, so the first
-    /// check runs at once after the login check, not after `settle`.
-    private var seeded = false
-    /// The base keys, kept in the saved lists file for the next launch.
-    var baseKeys: Set<String>? { keys }
     /// CLA-365 PR B: runs on each media library change notice (a download is one).
     var onLibraryChange: (() -> Void)?
     /// A library sync can send many notices at once: one check, this long after the last one.
     static let settle = Duration.seconds(2)
-    /// Saved lists PR 3: with a base from the file, the wait while the login check runs.
-    static let seededWait = Duration.milliseconds(200)
     /// After one empty read, the second read comes this long after it.
     static let emptyRecheck = Duration.seconds(5)
 
@@ -90,17 +83,6 @@ final class PhoneAccountWatch {
             + ", " + LibraryChangeLine.sincePlay(modified: changedAt, lastPlaying: AppleMusicReads.lastPlayingAt))  // repeat work (log only)
     }
 
-    /// Saved lists PR 3: the saved lists file's keys become the base when there is none yet, and
-    /// the check runs at once. A new account then sends `.accountChanged` (the file's lists go)
-    /// after one keys read, not only after the first full library read. Counts only in the log.
-    func seed(_ saved: Set<String>) {
-        guard keys == nil, !saved.isEmpty else { return }
-        keys = saved
-        seeded = true
-        PlayLog.shared.add("account watch: base from the saved lists, keys \(saved.count)")
-        schedule(after: .zero)
-    }
-
     /// A signal: one log line, then a check after `settle`.
     func notice(_ signal: String) {
         PlayLog.shared.add("account watch: \(signal)")
@@ -111,7 +93,6 @@ final class PhoneAccountWatch {
     private func schedule(after wait: Duration = settle) {
         check?.cancel()
         var wait = wait
-        if seeded { wait = min(wait, Self.seededWait) }  // saved lists: the first check stays soon
         if let at = secondReadAt { wait = max(wait, at - ContinuousClock.now) }  // a signal never brings the second empty read closer
         check = Task { [weak self] in
             try? await Task.sleep(for: wait)
@@ -125,9 +106,8 @@ final class PhoneAccountWatch {
         // A sign in that still runs (the launch's restore, or the one after `.accountChanged`):
         // the base stays, and the check runs again after it. So the check after an account
         // change compares the new account with itself: "same account", never a second change.
-        if state.restoring { return schedule(after: seeded ? Self.seededWait : Self.settle) }
+        if state.restoring { return schedule(after: Self.settle) }
         // Signed out: no base, so a later sign in starts a new one.
-        seeded = false
         guard state.signedIn, state.service == .appleMusic else {
             keys = nil
             emptyBefore = false
@@ -190,8 +170,5 @@ final class PhoneAccountWatch {
         store.send(.libraryStale)  // the open list and Playlists read again in place
     }
 
-    private func seconds() -> Double {
-        let d = started.duration(to: clock.now).components
-        return Double(d.seconds) + Double(d.attoseconds) / 1e18
-    }
+    private func seconds() -> Double { started.duration(to: clock.now).inSeconds }
 }

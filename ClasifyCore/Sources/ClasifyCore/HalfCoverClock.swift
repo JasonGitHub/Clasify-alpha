@@ -108,7 +108,7 @@ public struct HalfCoverWatch: Sendable, Equatable {
         let read = watch.readMs.map { "read \($0) ms" } ?? "read none"
         let lib = watch.library
         let order = lib.map { "order \($0.orderMs) ms" } ?? "order -"
-        let running = lib.map { $0.running ? "yes" : "no" } ?? "-"
+        let running = LogText.yesNo(lib?.running, unknown: "-")
         let songs = lib.map { "\($0.songs)" } ?? "-"
         return "\(watch.kind) covers: rest -> first cover \(Self.ms(now - watch.restAt)) ms (\(read), \(order), "
             + "library read running \(running), reads waiting \(watch.waiting.map(String.init) ?? "-"), "
@@ -138,8 +138,7 @@ public final class HalfCoverClock: Sendable {
 
     /// Seconds on one steady clock, for every caller.
     private var now: Double {
-        let d = ContinuousClock.now - start
-        return Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+        (ContinuousClock.now - start).inSeconds
     }
 
     /// True while a watch has picked covers: the loader then reports arrivals and draws.

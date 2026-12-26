@@ -9,7 +9,7 @@ public struct CoverFlowSpring: Equatable, Sendable {
     /// The built glide's response (`CoverFlowStrip.glide`).
     public static let response = 0.3
     /// The spring's angular speed: 2 pi / response.
-    public static var omega: Double { 2 * .pi / response }
+    static var omega: Double { 2 * .pi / response }
     /// Closer than this to its target, and slower than `restSpeed`, the strip is at rest.
     public static let restGap = 0.0005
     public static let restSpeed = 0.01
