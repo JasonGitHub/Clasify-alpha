@@ -116,7 +116,7 @@ extension PocketSnapshotTests {
         let art = Artwork { _ in cover }
         func state(_ stack: [Screen], _ level: Int, glass: ScreenGlass = .white, _ change: (inout AppState) -> Void = { _ in }) -> AppState {
             var s = phoneLibrary()
-            s.screenGlass = glass
+            s.phoneLook = glass
             s.stack = stack.map { Frame(screen: $0) }
             s.brightness = level
             change(&s)
@@ -127,7 +127,7 @@ extension PocketSnapshotTests {
             ("screen-100-white", state(brightness, 100)),
             ("screen-50-white", state(brightness, 50)),
             ("screen-0-white", state(brightness, 0)),
-            ("screen-50-blue", state(brightness, 50, glass: .blue)),
+            ("screen-50-dark", state(brightness, 50, glass: .dark)),
             ("now-50", state([.main, .now], 50)),
             ("albums-50", state([.main, .albums], 50)),
             ("cover-flow-50", state([.main, .coverFlow], 50)),

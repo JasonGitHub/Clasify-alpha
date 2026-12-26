@@ -32,7 +32,7 @@ import Testing
     @Test func eachGroupHoldsItsRowsInTheSpecOrder() {
         let s = phoneSettings()
         #expect(s.rows(for: Frame(screen: .settingsGroup(.music))) == [.songsScope, .artistShows, .coverFlowShows, .audioQuality])
-        #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.screenGlass, .brightness, .keepScreenOn])
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.darkMode, .brightness, .keepScreenOn])
         #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // Wheel › Color
         #expect(SettingsGroup.allCases.allSatisfy { Screen.settingsGroup($0).isList })
     }
@@ -95,13 +95,13 @@ import Testing
         old.clicker = false
         old.brightness = 45
         old.keepScreenOn = true
-        old.screenGlass = .white
+        old.darkMode = .off
         old.save(to: store)
         let keys = Set(store.values.keys)
-        #expect(keys.isSuperset(of: ["settings.brightness", "settings.keepScreenOn", "settings.screenGlass"]))
+        #expect(keys.isSuperset(of: ["settings.brightness", "settings.keepScreenOn", "settings.darkMode"]))
         #expect(!keys.contains { $0.lowercased().contains("group") })  // no new key
         var s = phoneSettings()
         s.settings = Settings(from: store)
-        #expect(!s.clicker && s.brightness == 45 && s.keepScreenOn && s.screenGlass == .white)
+        #expect(!s.clicker && s.brightness == 45 && s.keepScreenOn && s.darkMode == .off)
     }
 }

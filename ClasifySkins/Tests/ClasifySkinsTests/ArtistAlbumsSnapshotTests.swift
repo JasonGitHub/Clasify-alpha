@@ -20,7 +20,7 @@ import Testing
     /// The phone with one artist's `albums`, two songs in each. The other artists have one album.
     func library(_ albums: [String], name: String = "The Paper Tides") -> AppState {
         var s = PocketSnapshotTests().phoneLibrary()
-        s.artistAlbumsTest = true; s.darkModeTest = true; s.setupDone = true
+        s.artistAlbumsTest = true; s.setupDone = true
         let songs = albums.enumerated().flatMap { i, album in
             (1...2).map { n in
                 Track(id: "p\(i)-\(n)", title: "Tide \(i + 1).\(n)", artist: name, duration: 200, coverID: "p\(i)",

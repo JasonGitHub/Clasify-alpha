@@ -56,7 +56,7 @@ extension PocketSnapshotTests {
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .about)]
         s.top.off = off
-        s.screenGlass = glass
+        s.phoneLook = glass
         s.library.append(Playlist(id: s.shuffleTarget, name: "", tracks: s.library[0].tracks))
         s.loadedTracks.insert(s.shuffleTarget)
         if !known { s.loadedTracks = []; s.playlistsLoaded = false }
@@ -102,7 +102,7 @@ extension PocketSnapshotTests {
         let view = PocketMeasures.phone.screenHeight - 19
         func blue(_ p: [(Int, Int, Int)]) -> Int { p.filter { $0.2 > $0.0 + 60 && $0.2 > 150 }.count }
         func shape(_ p: [(Int, Int, Int)]) -> Int { p.filter { abs($0.0 - 0xcf) < 14 && abs($0.1 - 0xd8) < 14 && abs($0.2 - 0xe2) < 14 }.count }
-        for glass in [ScreenGlass.white, .blue] {
+        for glass in [ScreenGlass.white] {
             for scale in [1, 2] {
                 let g = glass.rawValue.lowercased(), probe = glass == .white  // the Blue glass's tint is near the shape's grey
                 // Known counts: blue numbers in the value column; no shape.
@@ -215,7 +215,7 @@ extension PocketSnapshotTests {
                 if scale == 1 { #expect(goldPixels(glint) > 0 && goldPixels(after) > 0) }
                 _ = try renderAbout(aboutState(off: AppState.aboutStatusStep), promax, "founder-report-white", scale: scale, time: 3)
                 _ = try renderAbout(aboutState(off: 2), promax, "founder-end-white", scale: scale, time: 3)
-                _ = try renderAbout(aboutState(glass: .blue), promax, "founder-open-blue", scale: scale, time: 3)
+                _ = try renderAbout(aboutState(glass: .dark), promax, "founder-open-dark", scale: scale, time: 3)
                 for (off, name) in [(0, "open"), (AppState.aboutStatusStep, "report"), (2, "end")] {
                     _ = try renderAbout(onDuoOuter(aboutState(off: off)), Self.duoOuter, "founder-\(name)-white", scale: scale, time: 3)
                 }

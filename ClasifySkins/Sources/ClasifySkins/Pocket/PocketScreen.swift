@@ -902,7 +902,7 @@ struct PocketList: View {
             if let footnote, !footnote.isEmpty {  // at the bottom, as on the color pick
                 Text(footnote)
                     .pocketFont(10)
-                    .foregroundStyle(Color(hex: 0x5d6772))
+                    .foregroundStyle(palette.setupDetail)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(EdgeInsets(top: 0, leading: 9, bottom: 10, trailing: 6))

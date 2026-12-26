@@ -118,15 +118,15 @@ struct BadgeWordsTests {
 }
 
 /// Pictures for the design check: Now Playing with Lossless and Hi-Res Lossless (words as a
-/// shape) and Dolby Atmos (#1159: Dolby's picture), Pro Max and SE, White and Blue screen, 3x, 2x and 1x:
+/// shape) and Dolby Atmos (#1159: Dolby's picture), Pro Max and SE, White and Dark screen, 3x, 2x and 1x:
 /// `phone-<phone>-badge-words-<badge>-<glass>-<n>x.png`.
 extension PocketSnapshotTests {
     @Test func badgeWordsPicturesForTheDesignCheck() throws {
         for badge in [AudioBadge.lossless, .hiResLossless, .dolbyAtmos] {
             for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white, .dark] {
                     var s = badgeNow(badge)
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     for scale in [3, 2, 1] {
                         let skin = PocketSkin(state: s, interactive: false, phone: true)
                             .environment(\.phoneSafeArea, phone.safe)

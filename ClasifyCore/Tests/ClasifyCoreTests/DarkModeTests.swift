@@ -3,27 +3,33 @@ import Testing
 
 /// The iPhone's Dark Mode setting (Designer 3's dark-mode-build-spec.md, Jason's build OK 20:59 JST
 /// 12-26): Settings › Screen › Dark Mode, Auto, On or Off, in the Color row's place. Everyone
-/// starts on Auto. Behind `Features.darkMode`, off until its screens are drawn.
+/// starts on Auto. The iPhone only.
 @Suite struct DarkModeTests {
-    func phone(on: Bool = true) -> AppState {
+    func phone() -> AppState {
         var s = mainMenu()
         s.platform = .phone
-        s.darkModeTest = on
         return s
     }
 
     func rows(_ s: AppState) -> [Row] { s.rows(for: Frame(screen: .settingsGroup(.screen))) }
 
-    @Test func itIsOffForEveryoneForNow() {
-        for platform in [Platform.phone, .mac, .macStore] { #expect(!Features(platform).darkMode) }
-        var s = phone(on: false)
-        #expect(rows(s) == [.screenGlass, .brightness, .keepScreenOn])
-        // Off: the Color setting decides, whatever the iPhone's look and a saved Dark Mode say.
-        s.darkMode = .on
-        s.screenGlass = .white
-        #expect(s.screenLook(systemDark: true) == .white)
+    @Test func itIsOnForTheIPhoneOnlyAndColorIsGone() {
+        #expect(Features(.phone).darkMode)
+        for platform in [Platform.mac, .macStore] { #expect(!Features(platform).darkMode) }
+        for platform in [Platform.phone, .mac, .macStore] { #expect(!Features(platform).screenGlassChoice) }
+        // A Color value from before is not used.
+        var s = phone()
         s.screenGlass = .blue
-        #expect(s.screenLook(systemDark: true) == .blue)
+        #expect(s.screenLook(systemDark: false) == .white && s.screenLook(systemDark: true) == .dark)
+    }
+
+    @Test func theLogLineHasFixedWordsOnly() {
+        var s = phone()
+        #expect(s.lookLine == "look: White (Dark Mode Auto, iPhone light)")
+        send(&s, .systemLook(dark: true))
+        #expect(s.lookLine == "look: Dark (Dark Mode Auto, iPhone dark)")
+        s.darkMode = .off
+        #expect(s.lookLine == "look: White (Dark Mode Off, iPhone dark)")
     }
 
     @Test func darkModeIsTheFirstScreenRowAndColorIsGone() {
@@ -117,25 +123,21 @@ import Testing
         #expect(Settings(from: store).darkMode == .auto)  // an unknown value
     }
 
-    @MainActor @Test func theOldColorIsRemovedAtLaunchOnlyWithDarkMode() {
-        func launch(_ platform: Platform, on: Bool) -> FakeSettings {
+    @MainActor @Test func theOldColorIsRemovedAtLaunchOnTheIPhoneOnly() {
+        func launch(_ platform: Platform) -> FakeSettings {
             let store = FakeSettings()
             store.values["settings.screenGlass"] = "Blue"
-            var s = AppState()
-            s.darkModeTest = on
-            _ = Store(player: FakePlayer(), library: FakeLibrary(), state: s, settings: store, platform: platform)
+            _ = Store(player: FakePlayer(), library: FakeLibrary(), settings: store, platform: platform)
             return store
         }
-        #expect(launch(.phone, on: true).values["settings.screenGlass"] == nil)
-        #expect(launch(.phone, on: false).values["settings.screenGlass"] == "Blue")
-        #expect(launch(.mac, on: true).values["settings.screenGlass"] == "Blue")
+        #expect(launch(.phone).values["settings.screenGlass"] == nil)
+        #expect(launch(.mac).values["settings.screenGlass"] == "Blue")
     }
 
     @Test func theMacStaysBlueAndSavesNothing() {
         let store = FakeSettings()
         store.values["settings.darkMode"] = "On"  // not written by a Mac, but even so
         var mac = mainMenu()
-        mac.darkModeTest = true
         mac.settings = Settings(from: store)
         #expect(mac.darkMode == .auto && !mac.features.darkMode)
         #expect(mac.screenLook(systemDark: true) == .blue)

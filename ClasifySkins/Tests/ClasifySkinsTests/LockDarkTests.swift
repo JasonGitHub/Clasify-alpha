@@ -67,12 +67,6 @@ extension PocketSnapshotTests {
         s.current = TrackRef(playlist: "p", track: "t")
         let env = Dependencies(now: { 100 }, random: { _ in 0 })
         func look() -> ScreenGlass? { LockCardContent.now(in: s, at: Self.lockAt, cover: nil)?.screen }
-        // The switch is off: the Color setting, as before.
-        for color in [ScreenGlass.white, .blue] {
-            s.screenGlass = color
-            #expect(look() == color)
-        }
-        s.darkModeTest = true
         #expect(look() == .white)  // Auto, the iPhone in Light Mode
         _ = reduce(&s, .systemLook(dark: true), env)
         #expect(look() == .dark)
