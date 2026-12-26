@@ -96,10 +96,12 @@ import Testing
     /// The most stack one `reduce` may use. A macOS test thread has 512 KB, where the reducer
     /// crashed. The limit leaves room for `Store.sendNow` and the test around it, which are not in
     /// the number. Linux has its own limit, so the Linux tests fail too, before a macOS run.
-    /// Another toolchain can need more (608 KB on Swift 6.2.4 x86_64, before the splits): measure
-    /// again when it changes.
+    /// The number changes with the toolchain, so each has a limit of its own. The highest measured
+    /// (the refresh path): 241 KB on Linux with Swift 6.0, as CI, and 422 KB with Swift 6.2.4.
     #if canImport(Darwin)
     static let limit = 300 * 1024
+    #elseif compiler(>=6.1)
+    static let limit = 480 * 1024
     #else
     static let limit = 280 * 1024
     #endif
