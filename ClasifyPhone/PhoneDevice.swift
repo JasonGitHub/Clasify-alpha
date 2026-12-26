@@ -75,7 +75,7 @@ struct PhoneDevice: View {
                            + "mask \(PhoneOrientation.mask(scene).rawValue), shape \(seen)" + (shape == seen ? "" : ", sent \(shape)"))
         // #1184 (CTO): a window wider than high on the Duo's outer display, which never turns, for
         // Jason's hand test (log only, sizes only).
-        if size.width > size.height && side >= PhoneScreen.phoneMaxSide && side < PhoneScreen.innerMinSide {
+        if size.width > size.height && DisplayKind(shortSide: side) == .duoOuter {
             PlayLog.shared.add("sideways: wide frame on the outer display (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
         }
         guard shape != store.state.phoneScreen else { return }
