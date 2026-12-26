@@ -326,8 +326,7 @@ final class PhoneModel {
             downloadedCount = count
             downloadedCountSince = .now
         }
-        let held = ContinuousClock.now - downloadedCountSince
-        let heldSeconds = Double(held.components.seconds) + Double(held.components.attoseconds) / 1e18
+        let heldSeconds = (ContinuousClock.now - downloadedCountSince).inSeconds
         guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied, offline: state.offlineSetting),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1

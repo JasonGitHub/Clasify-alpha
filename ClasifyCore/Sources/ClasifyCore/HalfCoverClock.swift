@@ -138,8 +138,7 @@ public final class HalfCoverClock: Sendable {
 
     /// Seconds on one steady clock, for every caller.
     private var now: Double {
-        let d = ContinuousClock.now - start
-        return Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+        (ContinuousClock.now - start).inSeconds
     }
 
     /// True while a watch has picked covers: the loader then reports arrivals and draws.
