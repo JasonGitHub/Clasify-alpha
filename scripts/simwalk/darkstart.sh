@@ -1,0 +1,45 @@
+#!/bin/bash
+# Films a start of the iPhone app in the Simulator with the iPhone in Dark Mode, and looks for a
+# light frame (darkstart.py). Usage: darkstart.sh <device> <app id> <app path>
+# Fake music only (-SimWalk: made-up names, drawn covers). The film stays in the runner's temp
+# folder and is never uploaded: the log gets numbers.
+set -euo pipefail
+device=$1 app_id=$2 app=$3
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/darkstart.XXXXXX")
+
+film() {
+  # macOS 15 names: AVAssetReader has newer ones in macOS 27.
+  xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/film_frames" "$here/film_frames.swift"
+  xcrun simctl bootstatus "$device" -b  # the walk leaves it on; boots it when it is off
+  xcrun simctl ui "$device" appearance dark
+  # A new install: iOS keeps no launch picture of an earlier start.
+  xcrun simctl uninstall "$device" "$app_id"
+  xcrun simctl install "$device" "$app"
+  # Settings (dark) is in front first, so no light wallpaper is in the film.
+  xcrun simctl launch "$device" com.apple.Preferences
+  sleep 5
+  xcrun simctl io "$device" recordVideo --codec=h264 --force "$work/film.mov" > "$work/record.log" 2>&1 & recorder=$!
+  for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
+  grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
+  sleep 1
+  xcrun simctl launch --console-pty "$device" "$app_id" -SimWalk -setup.done true > "$work/log.txt" 2>&1 & launched=$!
+  # The film ends 1 s after the main menu has its lists.
+  for _ in $(seq 150); do grep -q "simwalk step main: ok" "$work/log.txt" && break; sleep 0.2; done
+  sleep 1
+  kill -INT "$recorder"
+  wait "$recorder" || true
+  xcrun simctl terminate "$device" "$app_id" || true
+  wait "$launched" || true
+  grep -q "simwalk step main: ok" "$work/log.txt" || { echo "the app did not reach the main menu"; return 1; }
+  "$work/film_frames" "$work/film.mov" > "$work/frames.bin"
+}
+
+# A subshell with its own -e: a failed command ends the film, and darkstart.py then gets no
+# frames and decides (GATE).
+set +e
+( set -e; film )
+[ $? -eq 0 ] || : > "$work/frames.bin"
+xcrun simctl ui "$device" appearance light
+xcrun simctl shutdown "$device"
+python3 "$here/darkstart.py" < "$work/frames.bin"
