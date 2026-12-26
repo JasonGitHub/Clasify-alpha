@@ -106,7 +106,7 @@ jobs:
 
 
           def zero_day():
-              return {p: {"downloads": 0, "redownloads": 0, "updates": 0, "paid_units": 0, "iap_units": 0}
+              return {p: {"downloads": 0, "redownloads": 0, "updates": 0, "paid_units": 0, "iap_units": 0, "refund_units": 0}
                       for p in PLATFORMS}
 
 
@@ -128,6 +128,11 @@ jobs:
                       raise SalesFormat() from None
                   counts = day[DEVICES.get((row["Device"] or "").strip(), "other")]
                   kind = (row["Product Type Identifier"] or "").strip()
+                  # Apple: "Negative values indicate refunds, or CMB credits ... when the CMB column
+                  # shows CMB-C". A refund is its own row. The counts below stay net, as before: a sale
+                  # and a refund on one day give 0 there and 1 here.
+                  if units < 0 and (row.get("CMB") or "").strip() != "CMB-C" and (iap or kind in DOWNLOADS):
+                      counts["refund_units"] += -units
                   if iap:
                       counts["iap_units"] += units
                   elif kind in DOWNLOADS:
