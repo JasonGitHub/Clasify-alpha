@@ -15,12 +15,6 @@ struct PhoneDevice: View {
     let send: (Action) -> Void
     /// Move-120 plan 3: the phone's move clock (`PhoneModel.moveDriver`).
     var moveDriver: MoveDriver? = nil
-    /// The iPhone's Light or Dark Mode, for the look (`DarkMode.auto`).
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// What the look depends on. Core takes the iPhone's mode only in front, so it goes again when
-    /// the app comes back.
-    private struct Look: Equatable { var dark: Bool, front: Bool, setting: DarkMode }
 
     var body: some View {
         // iPhone Duo outer display: the whole window's size, safe area included, gives its shape at
@@ -35,11 +29,10 @@ struct PhoneDevice: View {
         }
             // The screens read the mode themselves in the same frame (`PhonePalette`); this one is for
             // the lock screen card and the log.
-            .onChange(of: Look(dark: colorScheme == .dark, front: store.state.appFront, setting: store.state.darkMode), initial: true) { _, look in
-                guard look.front else { return }
-                store.send(.systemLook(dark: look.dark))
+            .modifier(LookReport(state: store.state) { dark in
+                store.send(.systemLook(dark: dark))
                 Self.logLook(store.state.lookLine)
-            }
+            })
             .overlay { PhoneFoldCoverView() }  // #1293: black while a closed Duo's window is still wide
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only

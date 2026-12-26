@@ -312,3 +312,26 @@ struct PhonePalette: ViewModifier {
             .environment(\.colorScheme, look == .dark ? .dark : colorScheme)
     }
 }
+
+/// Tells the app the iPhone's Light or Dark Mode, for Core (`.systemLook`): the lock screen card and
+/// the log need it. Three moments: when the view first shows (the launch), when the mode changes in
+/// front, and when the app is in front again. Never while the app is not in front: iOS then draws
+/// the app in both looks for the app switcher. A change of the setting reports again, for the log.
+public struct LookReport: ViewModifier {
+    private struct Look: Equatable { var dark: Bool, front: Bool, setting: DarkMode }
+
+    let state: AppState
+    let report: @MainActor (_ dark: Bool) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(state: AppState, report: @escaping @MainActor (_ dark: Bool) -> Void) {
+        self.state = state
+        self.report = report
+    }
+
+    public func body(content: Content) -> some View {
+        content.onChange(of: Look(dark: colorScheme == .dark, front: state.appFront, setting: state.darkMode), initial: true) { _, look in
+            if look.front { report(look.dark) }
+        }
+    }
+}

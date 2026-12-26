@@ -121,6 +121,49 @@ import Testing
         #expect((shares.max() ?? 1) < 0.2, "a light frame: \(shares)")
     }
 
+    /// The app's own report (`LookReport`, on `PhoneDevice`), with the reducer behind it, in a window
+    /// whose appearance changes as the system changes it.
+    @MainActor final class Reports: ObservableObject {
+        @Published var state = DarkModeWindowTests.at([.main])
+        var sent: [Bool] = []
+        func send(_ action: Action) { _ = reduce(&state, action, Dependencies(now: { 100 }, random: { _ in 0 })) }
+    }
+
+    struct Reporter: View {
+        @ObservedObject var app: Reports
+        var body: some View {
+            Color.gray.modifier(LookReport(state: app.state) { dark in
+                app.sent.append(dark)
+                app.send(.systemLook(dark: dark))
+            })
+        }
+    }
+
+    /// The lock screen card's look on Auto at the three moments: the launch, a change in front, and
+    /// back in front after a change in the background. No report comes from the background.
+    @Test func theAppReportsTheIPhonesLook() async throws {
+        let app = Reports()
+        #expect(app.state.cardLook == .white && app.state.darkMode == .auto)
+        let window = TestWindow.make(size: CGSize(width: 40, height: 40))
+        func system(_ name: NSAppearance.Name) async throws {
+            window.appearance = NSAppearance(named: name)
+            try await BrightnessFadeTests.wait(0.2)
+        }
+        try await system(.darkAqua)
+        TestWindow.show(window, Reporter(app: app))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(0.2)
+        #expect(app.sent == [true] && app.state.cardLook == .dark, "launch on a dark iPhone: \(app.sent)")
+        try await system(.aqua)
+        #expect(app.sent == [true, false] && app.state.cardLook == .white, "a change in front: \(app.sent)")
+        app.send(.appInactive)
+        try await system(.darkAqua)
+        #expect(app.sent == [true, false] && app.state.cardLook == .white, "in the background: \(app.sent)")
+        app.send(.appActive)
+        try await BrightnessFadeTests.wait(0.2)
+        #expect(app.sent == [true, false, true] && app.state.cardLook == .dark, "in front again: \(app.sent)")
+    }
+
     /// Screen On's dimmed copy (`DarkScreen`) draws the screen again with the environment it gets, so
     /// it has the look's colors.
     @Test func theDimmedCopyHasTheDarkColors() throws {
