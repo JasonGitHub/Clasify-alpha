@@ -103,16 +103,12 @@ public struct CoverFlowVisitLog: Sendable {
     /// loads from disk: 820, median 45 ms, max 900 ms, disk part median 30 ms; read again 610;
     /// most waiting 24; taken off the line 5; fastest 1 s 18 moves"
     public func line() -> String {
-        func ms(_ seconds: Double) -> String { "\(Int((seconds * 1000).rounded())) ms" }
+        func ms(_ seconds: Double) -> String { "\(LogText.ms(seconds)) ms" }
         return "cover flow: empty draws: \(loading) loading, \(notStarted) not started, \(dropped) dropped before, "
             + "longest empty \(ms(longestEmpty)); loads from disk: \(diskLoads.count), median \(ms(Self.median(diskLoads))), "
             + "max \(ms(diskLoads.max() ?? 0)), disk part median \(ms(Self.median(diskParts))); read again \(readAgain); "
             + "most waiting \(mostWaiting); taken off the line \(takenOff); fastest 1 s \(fastest) moves"
     }
 
-    static func median(_ values: [Double]) -> Double {
-        guard !values.isEmpty else { return 0 }
-        let sorted = values.sorted(), mid = sorted.count / 2
-        return sorted.count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-    }
+    static func median(_ values: [Double]) -> Double { LogText.median(values) ?? 0 }
 }

@@ -145,7 +145,7 @@ public struct FirstRunFlow: Equatable, Sendable {
         let parts = "library \(ms(libraryAt)), playlists \(ms(playlistsAt)), all \(all), cover list \(ms(allAt)), "
             + "menu covers \(ms(menuCoversAt))"
         if failedAt != nil { return "first run ready: first read failed at \(ms(failedAt)); \(parts)" }
-        return "first run ready: \(parts), ready \(ms(readyAt)), all set \(ms(allSetAt)), capped \(capped ? "yes" : "no")"
+        return "first run ready: \(parts), ready \(ms(readyAt)), all set \(ms(allSetAt)), capped \(LogText.yesNo(capped))"
     }
 }
 
