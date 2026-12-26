@@ -201,6 +201,7 @@ final class PhoneModel {
         savedLists.accountKeys = { [accountWatch] in accountWatch.baseKeys }
         savedLists.load(into: store) { [accountWatch] keys in accountWatch.seed(keys) }
         store.send(.launch)  // restores the stored login
+        PhoneFounder.ask(store)  // #1360: the founder line on About, in memory only
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
         LockKeys.press = { [weak store, lock] key in

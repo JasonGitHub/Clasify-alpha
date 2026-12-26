@@ -136,6 +136,10 @@ public enum Action: Equatable, Sendable {
     /// library reads as after a sign in, under the main menu. The phone only
     /// (`Features.accountWatch`): on the Mac it does nothing.
     case accountChanged
+    /// #1360: the first download date StoreKit gave at launch (verified only), and whether it came
+    /// from Apple's sandbox (TestFlight, development builds); nil when not known (an error, no
+    /// network and no cache, unverified). Sets `founderNow`; About takes it at its next open.
+    case appFirstGot(Date?, sandbox: Bool)
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the app's window has this
     /// shape (`PhoneScreen.shape`), at launch and after each size change (a fold). The phone
     /// only: on the Mac it does nothing. Not saved.
@@ -556,6 +560,10 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         s.lastTouchAt = env.now()
         return []
     }
+    if case .appFirstGot(let date, let sandbox) = action {
+        s.founderNow = Founder.decide(firstGot: date, sandbox: sandbox)
+        return []
+    }
     // CLA-306: a tap on the middle cover is the center press. In its own function, with no
     // second `reduce` call: this frame is near the macOS test stack limit (CLA-187).
     // #1170: on the Duo's inner display the finger's actions move its own strip (`applyInnerFlow`).
@@ -823,7 +831,7 @@ extension ReducerRun {
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
+        case .wake, .touchDown, .appInactive, .appActive, .appFirstGot: break  // CLA-226, #1360: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }

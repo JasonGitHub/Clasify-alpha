@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ClasifyCore
 
@@ -98,16 +99,104 @@ import Testing
     }
 }
 
-/// #1312: the founder look is off for everyone until Jason decides who is a founder.
+/// #1312, #1360 (Jason's OK 22:31 JST 12-25): the founder look shows on the iPhone About to
+/// everyone who got the app before 1 January 2027 JST. About decides once, when it opens.
 @Suite struct FounderEditionTests {
-    @Test func offOnEveryPlatform() {
-        for platform in [Platform.mac, .macStore, .phone] {
-            #expect(!Features(platform).founderEdition)
-            #expect(!AppState(platform: platform).founderEdition)
+    static let cutoff = Founder.cutoff
+    static let sandbox2013 = Date(timeIntervalSince1970: 1_375_340_400)  // Apple's sandbox date
+
+    /// The phone's About, opened from Settings at `now`.
+    static func openAbout(_ s: inout AppState, now: Double = 1000) {
+        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .about) ?? -1
+        _ = send(&s, .select, now: now)
+    }
+
+    @Test func theCutOffIsMidnightJapanTimeOnNewYear() {
+        var jst = Calendar(identifier: .gregorian)
+        jst.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!  // JST, no daylight time
+        #expect(jst.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Self.cutoff)
+                == DateComponents(year: 2027, month: 1, day: 1, hour: 0, minute: 0, second: 0))
+    }
+
+    @Test func beforeTheCutOffIsAFounderAtOrAfterIsNot() {
+        #expect(Founder.decide(firstGot: Self.cutoff.addingTimeInterval(-1), sandbox: false) == true)
+        #expect(Founder.decide(firstGot: Self.cutoff, sandbox: false) == false)
+        #expect(Founder.decide(firstGot: Self.cutoff.addingTimeInterval(86_400), sandbox: false) == false)
+    }
+
+    @Test func notKnownIsNoAnswer() {
+        #expect(Founder.decide(firstGot: nil, sandbox: false) == nil)
+        #expect(Founder.decide(firstGot: nil, sandbox: true) == nil)
+    }
+
+    /// TestFlight and Xcode builds get the 2013 sandbox date: they show the line today; with the
+    /// switch off, the sandbox date is not known.
+    @Test func theSandboxDateFollowsItsSwitch() {
+        #expect(Founder.decide(firstGot: Self.sandbox2013, sandbox: true) == Founder.sandboxShowsLine)
+        #expect(Founder.decide(firstGot: Self.sandbox2013, sandbox: true, sandboxShowsLine: true) == true)
+        #expect(Founder.decide(firstGot: Self.sandbox2013, sandbox: true, sandboxShowsLine: false) == nil)
+    }
+
+    @Test func theLogLineHasFixedWordsAndNoDate() {
+        #expect(Founder.logLine(true) == "founder: yes")
+        #expect(Founder.logLine(false) == "founder: no")
+        #expect(Founder.logLine(nil) == "founder: not known")
+    }
+
+    /// The action: `founderNow` follows the answer; it changes nothing else on screen.
+    @Test func appFirstGotSetsTheAnswerOnly() {
+        var s = AboutCountsTests.phoneMenu()
+        let before = s.stack
+        _ = send(&s, .appFirstGot(Self.cutoff.addingTimeInterval(-60), sandbox: false))
+        #expect(s.founderNow == true && s.stack == before)
+        _ = send(&s, .appFirstGot(Self.cutoff.addingTimeInterval(60), sandbox: false))
+        #expect(s.founderNow == false)
+        _ = send(&s, .appFirstGot(nil, sandbox: false))
+        #expect(s.founderNow == nil)
+    }
+
+    @Test func anEarlyBuyerSeesItWhenAboutOpens() {
+        var s = AboutCountsTests.phoneMenu()
+        _ = send(&s, .appFirstGot(Self.cutoff.addingTimeInterval(-60), sandbox: false))
+        Self.openAbout(&s)
+        #expect(s.top.screen == .about && s.aboutFounder && s.founderEdition)
+    }
+
+    @Test func aLaterBuyerAndAnErrorSeeTheStandardAbout() {
+        for date in [Self.cutoff, nil] {
+            var s = AboutCountsTests.phoneMenu()
+            _ = send(&s, .appFirstGot(date, sandbox: false))
+            Self.openAbout(&s)
+            #expect(s.top.screen == .about && !s.founderEdition)
         }
     }
 
-    @Test func onlyATestTurnsItOn() {
+    /// No row moves: an answer that comes while About shows waits for the next open.
+    @Test func anAnswerWhileAboutShowsWaitsForTheNextOpen() {
+        var s = AboutCountsTests.phoneMenu()
+        Self.openAbout(&s)
+        #expect(!s.founderEdition)
+        _ = send(&s, .appFirstGot(Self.cutoff.addingTimeInterval(-60), sandbox: false))
+        #expect(s.top.screen == .about && !s.founderEdition)
+        _ = send(&s, .menu)
+        Self.openAbout(&s, now: 2000)
+        #expect(s.founderEdition)
+    }
+
+    @Test func theMacNeverShowsIt() {
+        for platform in [Platform.mac, .macStore] {
+            var s = mainMenu()
+            s.platform = platform
+            #expect(!Features(platform).founderEdition)
+            _ = send(&s, .appFirstGot(.distantPast, sandbox: false))
+            Self.openAbout(&s)
+            #expect(s.top.screen == .about && !s.founderEdition)
+        }
+        #expect(Features(.phone).founderEdition)
+    }
+
+    @Test func aTestCanStillForceIt() {
         AppState.$founderEditionOn.withValue(true) {
             #expect(AppState(platform: .phone).founderEdition)
         }

@@ -189,7 +189,7 @@ extension PocketSnapshotTests {
     /// app). Pro Max: open mid-glint (1.4 s) and after it (3 s), Report a Problem, the end. Duo
     /// front: open, report, end. Founders have no Wheel row.
     @Test func theFounderGoldLineOnTheIPhoneAbout() throws {
-        #expect(!AppState(platform: .phone).founderEdition)  // off for everyone in the app
+        #expect(!AppState(platform: .phone).founderEdition)  // #1360: off until About opens with a "yes"
         #expect(PhoneAboutGold.glint(at: 0.5, openedAt: 0) == 0 && PhoneAboutGold.glint(at: 3, openedAt: 0) == 1)
         #expect(abs(PhoneAboutGold.glint(at: 1.4, openedAt: 0) - 0.5) < 0.01)
         let promax = try #require(Self.phones.last)

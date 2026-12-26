@@ -26,6 +26,8 @@ extension Store {
             let shown = state.listsFromFile.count - before.listsFromFile.count
             log.add("saved lists: " + (state.savedListsBox.value.pending != nil ? "\(lists.listCount) lists wait for the login"
                 : shown > 0 ? "\(shown) of \(lists.listCount) lists shown from the file, \(lists.songCount) songs" : "none used"))
+        case .appFirstGot:  // #1360: fixed words, no date
+            log.add(Founder.logLine(state.founderNow))
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
