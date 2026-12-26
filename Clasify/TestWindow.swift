@@ -140,6 +140,7 @@ private struct TestPanel: View {
         case .coverFlow, .albumPanel: "Cover Flow"
         case .tracks(let id): state.listName(id) ?? state.album(id)?.name ?? "Tracks"
         case .artists: "Artists"
+        case .artistAlbums(let id): state.listName(id) ?? "Albums"  // CLA-406: the phone only
         case .settings: "Settings"
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"
         case .about: "About"
@@ -176,6 +177,7 @@ private struct TestPanel: View {
         case .artists: "Artists"
         case .songs: "Songs"
         case .artist(let id): state.listName(id) ?? id
+        case .artistSongs: "All"  // CLA-406: the phone only
         case .album(let id): state.album(id)?.name ?? id
         case .track(let id): trackLabel(id)
         case .service: "Service: \((state.pendingService ?? state.service).rawValue)"

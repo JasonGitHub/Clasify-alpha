@@ -374,6 +374,7 @@ extension ReducerRun {
             case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
             case .artist(let id): open(.tracks(playlist: s.artistList(id)))  // CLA-259: or its popular songs
+            case .artistSongs(let id): open(.tracks(playlist: id))  // CLA-406: all songs of the artist
             case .albums: open(.albums); readAllForAlbums()
             case .album(let id): open(.tracks(playlist: id))
             case .likedSongs: open(.tracks(playlist: Playlist.likedSongsID))

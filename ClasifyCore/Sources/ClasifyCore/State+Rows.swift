@@ -34,9 +34,9 @@ extension AppState {
     }
 
     /// The screen is a half screen: a list pane on the left half with the covers on its right: the
-    /// main menu, Playlists, Artists (CLA-222) and Albums.
+    /// main menu, Playlists, Artists (CLA-222), Albums and an artist's albums (CLA-406).
     public func isHalf(_ screen: Screen) -> Bool {
-        screen == .main || screen == .playlists || screen == .artists || screen == .albums
+        screen == .main || screen == .playlists || screen == .artists || screen == .albums || screen.artistOfAlbums != nil
     }
 
     /// The selected row of a half screen, whose covers show. Nil on other screens, and while
@@ -100,6 +100,7 @@ extension AppState {
                 + library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }.map { .playlist($0.id) }  // CLA-365
         case .artists: artistRows.filter { showsOffline(artist: $0) }.map { .artist($0.id) }  // CLA-250 step E; CLA-365
         case .albums: albums.map { .album($0.id) }
+        case .artistAlbums(let id): [.artistSongs(id)] + (artistAlbums(id) ?? []).map { .album($0.id) }  // CLA-406
         case .coverFlow: coverFlowAlbums.map { .album($0.id) }  // CLA-220: a playlist's row has its ID
         case .tracks(let pl), .albumPanel(let pl): tracks(in: pl).map { .track($0.id) }
         // No Skin row: 1.0 has only the Pocket skin. Dark and Aqua come later (design doc).

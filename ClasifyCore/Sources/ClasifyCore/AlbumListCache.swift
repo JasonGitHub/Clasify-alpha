@@ -26,6 +26,8 @@ final class AlbumListCache: Sendable, Equatable {
         var largeCovers: [String: String]?
         /// CLA-365: each list's downloaded songs, while the lists show downloaded music only.
         var downloaded: [String: [Track]] = [:]
+        /// CLA-406: `AppState.artistAlbums`, by artist ID.
+        var artistAlbums: [String: [Album]] = [:]
     }
     private let lists = Mutex(Lists())
     /// CLA-308: a number new for each box, so a reader outside the store can tell that an input
@@ -84,6 +86,14 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.artistRows }) { return kept }
         let made = ListBuilds.time("artist rows", make)
         lists.withLock { $0.artistRows = made }
+        return made
+    }
+
+    /// CLA-406: `artistAlbums(_:)`, by artist ID.
+    func artistAlbums(_ id: String, _ make: () -> [Album]) -> [Album] {
+        if let kept = lists.withLock({ $0.artistAlbums[id] }) { return kept }
+        let made = ListBuilds.time("artist albums", make)
+        lists.withLock { $0.artistAlbums[id] = made }
         return made
     }
 

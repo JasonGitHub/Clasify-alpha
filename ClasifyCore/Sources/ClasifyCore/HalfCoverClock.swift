@@ -48,7 +48,7 @@ public struct HalfCoverWatch: Sendable, Equatable {
     /// The kind word and list ID of a half screen's row, or nil for a row with no list.
     static func kind(_ row: Row?) -> (kind: String, list: String)? {
         switch row {
-        case .artist(let id)?: ("artist", id)
+        case .artist(let id)?, .artistSongs(let id)?: ("artist", id)
         case .playlist(let id)?: ("playlist", id)
         case .album(let id)?: ("album", id)
         default: nil

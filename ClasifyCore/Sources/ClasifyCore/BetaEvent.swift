@@ -299,7 +299,7 @@ extension Screen {
         case .accessOff: "access_off"
         case .licenses: "licenses"
         case .license: "license"
-        case .artists: "artists"
+        case .artists, .artistAlbums: "artists"  // CLA-406: no new value
         case .betaSoon: "beta_soon"
         case .betaEnded: "beta_ended"
         case .betaNew: "beta_new"
@@ -346,7 +346,7 @@ extension AppState {
         switch screen {
         case .playlists: return "playlists"
         case .artists: return "artists"
-        case .albums, .coverFlow, .yourMusic, .tracks, .albumPanel:
+        case .albums, .coverFlow, .yourMusic, .artistAlbums, .tracks, .albumPanel:
             let id = readKey(screen)
             if id == Playlist.likedSongsID { return "liked" }
             if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID { return "songs" }

@@ -24,7 +24,7 @@ extension AppState {
             !top.loading, !top.error else { return false }
         switch top.screen {
         case .main, .playlists, .albums, .tracks, .settings, .about, .coverFlow, .albumPanel, .licenses, .license, .artists, .brightness,
-            .settingsGroup:
+            .settingsGroup, .artistAlbums:
             return true
         // Now Playing itself, setup, sign-in, messages, Search (the Mac's) and the paid flow.
         case .now, .login, .auth, .confirm, .hello, .color, .spotifyApp, .yourMusic, .pickBody, .loginFailed, .loggedIn,
