@@ -255,13 +255,39 @@ struct StorePreparedProgressTests {
 
     /// Signed in on the phone with 20,000 songs read (Albums, All and 10 playlists), their lists built.
     nonisolated static func launchedAt20000Songs() -> (AppState, [Playlist]) {
-        var s = SavedListsStoreTests().launched()
-        let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.signedIn = true
+        s.service = .appleMusic; s.words = .appleMusic
+        s.stack = [Frame(screen: .main)]
+        let lists = library(songs: 20_000, albums: 2_000, playlists: 10)
         s.library = lists
         s.loadedTracks = Set(lists.map(\.id))
         for p in lists { s.readAt[p.id] = 100 }
         s.warmLists()
         return (s, lists)
+    }
+
+    /// A big Apple Music library: Albums, All and `playlists` playlists of up to 1,000 songs.
+    nonisolated static func library(songs: Int, albums: Int, playlists: Int) -> [Playlist] {
+        func small(_ c: String) -> String { "https://is1-ssl.mzstatic.com/image/thumb/Music/\(c)/300x300bb.jpg" }
+        func large(_ c: String) -> String { "https://is1-ssl.mzstatic.com/image/thumb/Music/\(c)/640x640bb.jpg" }
+        let covers = (0..<albums).map { "1\($0 % 9)6/v4/ab/cd/ef/\(UUID().uuidString.lowercased())/\(196_589 + $0).jpg" }
+        let albumList = (0..<albums).map { Album(id: "l.\(UUID().uuidString.prefix(8))", name: "Album name \($0)",
+                                                 artist: "Album Artist \($0 % 300)") }
+        let tracks = (0..<songs).map { i -> Track in
+            let a = i * albums / songs
+            return Track(id: "i.\(UUID().uuidString.prefix(14))", title: "A song title of some length \(i)",
+                         artist: "Artist Name \(a % 300)", duration: 201.5 + Double(i % 90), coverID: small(covers[a]),
+                         album: albumList[a], disc: 1, number: i % 12 + 1, largeCoverID: large(covers[a]))
+        }
+        var lists = [Playlist(id: Playlist.libraryID, name: "Albums", tracks: tracks),
+                     Playlist(id: Playlist.allSongsID, name: "All", tracks: tracks.reversed())]
+        for p in 0..<playlists {
+            lists.append(Playlist(id: "p.\(UUID().uuidString.prefix(14))", name: "Playlist \(p)",
+                                  tracks: Array(tracks.shuffled().prefix(min(songs, 1000))),
+                                  coverID: small(covers[p % albums]), largeCoverID: large(covers[p % albums])))
+        }
+        return lists
     }
 
     /// Whether two field values are equal: `==` when the value is Equatable, else their descriptions.

@@ -22,10 +22,6 @@ extension Store {
                 : found ? "another song showed first" : "song gone"))
         case .libraryAddEnded(let result, let id) where before.addsRunning[id] == true && state.current?.track != id:
             log.add("library add: ended \(result) after the song changed, no toast")  // CLA-320 (d), no IDs
-        case .listsRemembered(let lists):  // saved lists: counts only
-            let shown = state.listsFromFile.count - before.listsFromFile.count
-            log.add("saved lists: " + (state.savedListsBox.value.pending != nil ? "\(lists.listCount) lists wait for the login"
-                : shown > 0 ? "\(shown) of \(lists.listCount) lists shown from the file, \(lists.songCount) songs" : "none used"))
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
@@ -34,9 +30,6 @@ extension Store {
         if before.inner.early == nil, state.inner.early != nil {
             log.add("album screen: songs read early, \(Int(((now - state.inner.movedAt) * 1000).rounded())) ms after the last strip move")
         }
-        if state.savedListsDropped > before.savedListsDropped { log.add("saved lists: dropped, another account") }
-        if case .launch = action { launchedAt = now; firstListLogged = false }
-        if let line = firstListLine(now: now) { log.add(line) }
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
@@ -129,18 +122,6 @@ extension Settings {
     public var playValues: String {
         "settings library \(songsScope.rawValue), cover flow \(coverFlowShows.rawValue), "
             + "shuffle \(shuffle), repeat \(repeatMode.rawValue)"
-    }
-}
-
-extension Store {
-    /// Saved lists, PR 3 (CTO point 3): once per launch, when the first list is in the store, how
-    /// long after `.launch`, and whether it came from the file or from a read. Counts only.
-    func firstListLine(now: Double) -> String? {
-        guard state.savedListsUsed, !firstListLogged, let at = launchedAt,
-              state.playlistsLoaded || !state.loadedTracks.isEmpty else { return nil }
-        firstListLogged = true
-        let ms = Int(((now - at) * 1000).rounded())
-        return "saved lists: first list ready \(ms) ms after launch, " + (state.listsFromFile.isEmpty ? "from a read" : "from the file")
     }
 }
 

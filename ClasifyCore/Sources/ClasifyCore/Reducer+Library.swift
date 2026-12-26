@@ -109,9 +109,7 @@ extension ReducerRun {
             return fx.append(.refreshArtists)
         }
         let key = s.readKey(screen)
-        // Saved lists: a list shown from the file was never read in this launch: it reads now,
-        // whatever the clock says.
-        let old = s.savedListsBox.value.fromFile.contains(key) || now - (s.readAt[key] ?? 0) >= limit
+        let old = now - (s.readAt[key] ?? 0) >= limit
         guard !s.offline, old, !s.refreshing.contains(key) else { return }
         s.refreshing.insert(key)
         fx.append(key.isEmpty ? .refreshPlaylists : .refreshTracks(playlist: key))
@@ -284,9 +282,8 @@ extension ReducerRun {
                 return
             }
             let old = s.rows(for: Frame(screen: .playlists))
-            let again = s.playlistsLoaded && !s.savedListsBox.value.fromFile.contains(AppState.readKey(.playlists))
+            let again = s.playlistsLoaded
             setPlaylists(playlists)
-            savedPlaylistsAnswered()  // saved lists: the read list replaces the file's
             firstRunPlaylists(again: again)  // covers flow: the "playlists with covers" part
             keepSelection(on: .playlists, old: old)
             keepCoverFlow()
@@ -327,8 +324,6 @@ extension ReducerRun {
             s.rememberedCoverIDs = RememberedCoverIDs(table)
             s.fillRememberedCovers()
 
-        case .listsRemembered(let lists): listsRemembered(lists)
-
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 
         case .tracksLoaded(let token, let id, let tracks):
@@ -352,8 +347,6 @@ extension ReducerRun {
             guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
-                // Saved lists: the file came in while this read ran (Codex on #1080).
-                if s.savedListsBox.value.fromFile.contains(id) { savedListAnswered(id, read) }
                 let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
                 if let i = s.library.firstIndex(where: { $0.id == id }) {
                     s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
@@ -364,7 +357,6 @@ extension ReducerRun {
                 }
                 s.loadedTracks.insert(id)
                 s.readAt[id] = now
-                noteSavedListRead(id, read)  // saved lists
             }
             if innerEarly {
                 s.inner.early = nil
@@ -429,8 +421,6 @@ extension ReducerRun {
             // CLA-367 (Codex on #982): All is not the list on screen; it reads again by itself.
             defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
             guard let read = tracks, s.library.contains(where: { $0.id == id }) else { return }  // the playlist is gone
-            // Saved lists: first, as another account's file lists leave `library` (Codex on #1077).
-            if s.savedListsBox.value.fromFile.contains(id) { savedListAnswered(id, read) }
             guard let i = s.library.firstIndex(where: { $0.id == id }) else { return }
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
@@ -484,7 +474,6 @@ extension ReducerRun {
             }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
             s.readAt[id] = now
-            noteSavedListRead(id, read)  // saved lists
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
@@ -516,15 +505,10 @@ extension ReducerRun {
                 if let ref = s.current, ref.playlist == id, let shown = s.extraTracks.last(where: { $0.id == ref.track }),
                     let i = read.firstIndex(where: { $0.id == ref.track }) { kept?[i] = shown }
             }
-            // Saved lists: a list shown from the file takes its first read in place.
-            let file = s.savedListsBox.value.fromFile.contains(id)
-            guard let read = kept, !s.loadedTracks.contains(id) || file else { return }
-            if file { savedListAnswered(id, read) }
-            let oldSongs = file ? s.rows(for: Frame(screen: .tracks(playlist: id))) : nil
+            guard let read = kept, !s.loadedTracks.contains(id) else { return }
             if id == Playlist.allSongsID { firstRunSongCovers(read, all: true) }  // the All read at Allow: after the first read's
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             let albumsFrom = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll  // #1340
-                || file && id == Playlist.libraryID
             let oldAlbums = albumsFrom ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
             // Kept like an open's read, so opening the playlist later needs no read.
@@ -543,10 +527,8 @@ extension ReducerRun {
             }
             s.loadedTracks.insert(id)
             s.readAt[id] = now
-            noteSavedListRead(id, read)  // saved lists
             if let oldAlbums { keepAlbums(old: oldAlbums) }
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
-            if let oldSongs { keepSelection(on: .tracks(playlist: id), old: oldSongs); keepCoverFlow() }
         default: break
         }
     }

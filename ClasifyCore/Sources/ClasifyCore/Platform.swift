@@ -111,10 +111,6 @@ public struct Features: Equatable, Sendable {
     /// Cover Flow cover in memory (`CoverFlowTiny`), drawn while the real cover is not in memory.
     /// The phone only.
     public var coverFlowTiny: Bool
-    /// Saved library lists (Jason "yes do this" 15:34 JST 12-19): the lists of the last launches
-    /// show at once from a file in Caches (`SavedLists`), and the launch reads replace them. The
-    /// phone only.
-    public var savedLists: Bool
     /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
     /// "downloaded:" play-log lines. The phone only.
     public var downloadedProbe: Bool
@@ -197,7 +193,6 @@ public struct Features: Equatable, Sendable {
         brightness = !mac
         fastFrames = !mac
         coverFlowTiny = !mac
-        savedLists = false  // Jason 19:38 JST 12-19: off on the iPhone too; the code stays (tests turn it on)
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
