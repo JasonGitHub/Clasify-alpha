@@ -373,7 +373,10 @@ extension ReducerRun {
             case .playlists: open(.playlists)
             case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
-            case .artist(let id): open(.tracks(playlist: s.artistList(id)))  // CLA-259: or its popular songs
+            case .artist(let id):
+                // CLA-406: its albums, with "All" on top. Never loads: the albums are known.
+                if opensAlbums(ofArtist: id) { return open(.artistAlbums(artist: id)) }
+                open(.tracks(playlist: s.artistList(id)))  // CLA-259: or its popular songs
             case .artistSongs(let id): open(.tracks(playlist: id))  // CLA-406: all songs of the artist
             case .albums: open(.albums); readAllForAlbums()
             case .album(let id): open(.tracks(playlist: id))
@@ -473,5 +476,14 @@ extension ReducerRun {
             }
         default: break
         }
+    }
+}
+
+extension ReducerRun {
+    /// CLA-406: Center on artist `id` opens its albums: on Artists, with the Artists setting My
+    /// Songs, when its albums are known and there are two or more. Else its songs, as before.
+    private func opensAlbums(ofArtist id: String) -> Bool {
+        guard s.features.artistAlbums, s.stack.last?.screen == .artists, !s.artistsOpenPopular else { return false }
+        return (s.artistAlbums(id)?.count ?? 0) >= 2
     }
 }
