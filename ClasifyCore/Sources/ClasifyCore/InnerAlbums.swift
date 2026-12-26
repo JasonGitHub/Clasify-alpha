@@ -38,6 +38,12 @@ public struct InnerAlbums: Equatable, Sendable {
     /// #1259 way B: the strip's last finger action or middle change: its rest counts from here.
     public internal(set) var movedAt = 0.0
 
+    /// Debt clean-up C: a fold or an unfold stops every move on the strip and the open album:
+    /// no finger, glide, open move or page swipe, and the album is closed.
+    mutating func stopMotion() {
+        drag = nil; glide = nil; open = false; move = nil; page = nil
+    }
+
     public init() {}
 }
 
