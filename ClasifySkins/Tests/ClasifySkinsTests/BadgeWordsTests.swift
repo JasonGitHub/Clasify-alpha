@@ -16,7 +16,7 @@ struct BadgeWordsTests {
     func textWords(_ text: String) -> some View {
         Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
-                Text(text).font(.system(size: AudioBadgeLine.wordsSize, weight: .semibold)).foregroundStyle(AudioBadgeLine.ink)
+                Text(text).font(.system(size: AudioBadgeLine.wordsSize, weight: .semibold)).foregroundStyle(PocketPalette.mac.quality)
                     .lineLimit(1).fixedSize()
                     .offset(x: AudioBadgeLine.wordsLeft, y: AudioBadgeLine.wordsBaseline)
             }
@@ -27,7 +27,7 @@ struct BadgeWordsTests {
         Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: .topLeading) {
                 MarkShape(WaveMark.fillPath, viewBox: WaveMark.viewBox)
-                    .fill(AudioBadgeLine.ink, style: FillStyle(eoFill: true))
+                    .fill(PocketPalette.mac.quality, style: FillStyle(eoFill: true))
                     .frame(width: 14.3, height: 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width)
                     .fixedSize()
                     .offset(y: AudioBadgeLine.waveTop)
@@ -75,7 +75,7 @@ struct BadgeWordsTests {
         let words = BadgeWords.shape(text)
         return Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: .topLeading) {
-                PlacedShape(source: words.path).fill(AudioBadgeLine.ink)
+                PlacedShape(source: words.path).fill(PocketPalette.mac.quality)
                     .frame(width: words.width, height: words.ascent + words.descent)
                     .offset(x: AudioBadgeLine.wordsLeft, y: AudioBadgeLine.wordsBaseline - words.ascent)
             }
