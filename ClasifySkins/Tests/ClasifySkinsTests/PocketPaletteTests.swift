@@ -33,16 +33,17 @@ import Testing
         #expect(p == .mac)
     }
 
-    /// The Mac's set is what the views draw today (their own constants).
+    /// The Mac's set is what the views drew before the palette: their constants, or the numbers of
+    /// the constants that the palette replaced.
     @Test func theMacIsTodaysConstants() {
         let p = PocketPalette.mac
         #expect(p.ink == Pocket.ink && p.detail == Pocket.detail && p.value == Pocket.blue)
         #expect(p.titleBarLine == Pocket.line && p.messageDetail == Pocket.gray)
         expect(p.barTrack, Pocket.barTrackStops, "bar")
-        #expect(p.quality == AudioBadgeLine.ink && p.dolby == AudioBadgeLine.dolbyInk && p.sun == BrightnessSun.ink)
+        #expect(p.quality == color(0x292929) && p.dolby == color(0x1e2227) && p.sun == color(0x1b1f24))
         #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
         expect(p.messageMark, [(0, 0xc3cfdc), (1, 0x93a5b9)], "message mark")
-        #expect(p.panel == AlbumPanel.color)
+        #expect(p.panel == color(0xf4f6f8))
         #expect(p.coverEdge == nil && p.panelEdge == nil && p.emptyCoverDimTop == nil)
         #expect(p.emptyCoverDimBottom == nil && p.emptyCoverDimNote == nil)
     }
