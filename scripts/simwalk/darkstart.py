@@ -5,14 +5,14 @@ Mode. A pixel is light when it is near white or light grey: the light launch col
 White screen #ffffff to #f0f1f3 and its title bar. Text and marks are light too, but small. A
 frame with more than LIMIT light pixels is a light frame.
 
-It prints numbers only. GATE False: it reports and never fails the job. The pull request that
-turns `Features.darkMode` on sets GATE to True; then a light frame, or no usable film, fails.
+It prints numbers only. GATE True, since Dark Mode is on: a light frame, or no usable film, fails
+the job. GATE False: it only reports.
 Run: film_frames film.mov | python3 darkstart.py
 """
 import re
 import sys
 
-GATE = False
+GATE = True
 LIMIT = 0.05  # of the frame
 LIGHT = 0xC0  # the darkest channel of a light pixel
 GREY = 0x20  # the most its channels differ; the walk's drawn covers differ more or are darker
@@ -73,7 +73,7 @@ def main():
         lines, ok = ["dark start: FAIL, no usable film (%s)" % e], False
     print("\n".join(lines))
     if not ok and not GATE:
-        print("dark start: report only until Dark Mode is on (GATE in darkstart.py)")
+        print("dark start: report only (GATE in darkstart.py)")
     return 1 if GATE and not ok else 0
 
 
