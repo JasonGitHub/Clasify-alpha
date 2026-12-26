@@ -1,0 +1,137 @@
+import AppKit
+import ClasifyCore
+import QuartzCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// The iPhone's Dark Mode in a real window, frame by frame: the first frame is dark; and when the
+/// iPhone goes dark while a screen moves, both screens of the move are dark from then on (the
+/// leaving one too, which SwiftUI keeps only for its transition).
+@MainActor @Suite(.serialized, .windowTurn) struct DarkModeWindowTests {
+    typealias Move = ReduceMotionOffMoveTests
+
+    final class Model: ObservableObject {
+        @Published var state: AppState
+        @Published var system: ColorScheme
+        init(_ state: AppState, _ system: ColorScheme) { self.state = state; self.system = system }
+    }
+
+    struct Scene: View {
+        @ObservedObject var model: Model
+        let driver: MoveDriver
+        var body: some View {
+            PocketScreen(state: model.state, bezel: false)
+                .modifier(PhonePalette(state: model.state))
+                .environment(\.colorScheme, model.system)
+                .environment(\.pocketMeasures, Move.measures)
+                .environment(\.moveDriver, driver)
+                .environment(\.moveMarker, { AnyView(Color(red: 1, green: 0, blue: 0)) })
+                .environment(\.reduceMotionOverride, false)
+                .environment(\.animationTime, 1)
+                .frame(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight, alignment: .topLeading)
+                .clipped()
+        }
+    }
+
+    /// One window read: the move marker's place and the share of light pixels (grey over 150):
+    /// light glass, or light text on dark glass.
+    struct Read { let x: Double?, light: Double }
+
+    static func read(_ image: CGImage) -> Read {
+        let grey = CoverEdgeTests.Grey(image)
+        let light = grey.values.reduce(0) { $0 + ($1 > 150 ? 1 : 0) }
+        return Read(x: Move.markers(image).first { $0 > 10 && $0 < Move.size.width - 10 }, light: Double(light) / Double(grey.values.count))
+    }
+
+    static func at(_ screens: [Screen]) -> AppState {
+        var s = Move.at(screens)
+        s.setupDone = true
+        return s
+    }
+
+    /// The move from `from` to `to` on a stepped clock, one read per step. The iPhone goes dark
+    /// before step `flip`; nil = it is dark from the start (the control).
+    static func reads(_ from: [Screen], _ to: [Screen], flip: Int?, name: String) async throws -> [Read] {
+        let model = Model(at(from), flip == nil ? .dark : .light)
+        let driver = MoveDriver()
+        let window = TestWindow.open(size: Move.size, Scene(model: model, driver: driver))
+        defer { window.orderOut(nil); window.close() }
+        for _ in 0..<30 {
+            driver.tick(at: CACurrentMediaTime())
+            try await BrightnessFadeTests.wait(1.0 / 60)
+        }
+        model.state = Move.go(model.state, to: to)
+        var reads: [Read] = [], clock: Double?
+        for step in 0..<48 {
+            if step == flip { model.system = .dark }
+            if clock == nil, let begun = driver.moves.first(where: { $0.seq == model.state.navSeq }) {
+                clock = max(begun.start, driver.now)
+            } else if let c = clock {
+                clock = c + 1.0 / 60
+            }
+            driver.tick(at: clock ?? CACurrentMediaTime())
+            try await BrightnessFadeTests.wait(1.0 / 60)
+            guard let image = CoverEdgeTests.windowImage(window) else { continue }
+            reads.append(read(image))
+            if step == 11 || step == 14 || step == 20 { save(image, "\(name)-\(flip == nil ? "dark" : "auto-change")-\(step)") }
+        }
+        print("Dark Mode \(name) \(flip == nil ? "dark" : "auto change"): "
+              + reads.map { ($0.x.map { String(format: "%.0f", $0) } ?? "-") + String(format: ":%.3f", $0.light) }.joined(separator: " "))
+        return reads
+    }
+
+    static func save(_ image: CGImage, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("dark-mode-window-\(name).png"))
+    }
+
+    /// The whole-screen push (main menu, half screen) and the push between two lists. From the
+    /// second read after the change, each frame has the light pixels of the same frame of a phone
+    /// that was dark from the start: no light glass left, and the text is light on both screens.
+    @Test(arguments: [("whole", [Screen.main], [Screen.main, .settings]),
+                      ("lists", [.main, .settings], [.main, .settings, .settingsGroup(.screen)])])
+    func aChangeInTheMiddleOfAPushIsDarkOnBothScreens(name: String, from: [Screen], to: [Screen]) async throws {
+        let control = try await Self.reads(from, to, flip: nil, name: name)
+        let flip = 12
+        let changed = try await Self.reads(from, to, flip: flip, name: name)
+        let after = changed.dropFirst(flip + 2).filter { $0.x != nil }
+        #expect(after.count >= 2, "\(name): too few reads in the move after the change: \(after.count)")
+        for read in after {
+            let x = try #require(read.x)
+            let same = try #require(control.filter { $0.x != nil }.min { abs($0.x! - x) < abs($1.x! - x) }, "\(name): no control read in the move")
+            #expect(abs(read.light - same.light) < 0.004, "\(name) at \(x) pt: light share \(read.light), dark from the start \(same.light)")
+        }
+    }
+
+    /// No light frame at the start: the first reads of a new window on a dark iPhone.
+    @Test func theFirstFrameIsDark() async throws {
+        let window = TestWindow.open(size: Move.size, Scene(model: Model(Self.at([.main, .settings]), .dark), driver: MoveDriver()))
+        defer { window.orderOut(nil); window.close() }
+        var shares: [Double] = []
+        for _ in 0..<20 {
+            if let image = CoverEdgeTests.windowImage(window) { shares.append(Self.read(image).light) }
+            try await BrightnessFadeTests.wait(1.0 / 60)
+        }
+        #expect(shares.count >= 10, "too few window reads: \(shares.count)")
+        #expect((shares.max() ?? 1) < 0.2, "a light frame: \(shares)")
+    }
+
+    /// Screen On's dimmed copy (`DarkScreen`) draws the screen again with the environment it gets, so
+    /// it has the look's colors.
+    @Test func theDimmedCopyHasTheDarkColors() throws {
+        let screen = PocketScreen(state: Self.at([.main, .settings]), bezel: false)
+        func light(_ palette: PocketPalette) throws -> Double {
+            var env = EnvironmentValues()
+            env.pocketMeasures = .phone
+            env.pocketPalette = palette
+            let image = try #require(DarkScreen<PocketScreen>.dimmed(screen, env, size: Move.size, scale: 2))
+            let grey = CoverEdgeTests.Grey(image).values
+            return grey.reduce(0, +) / Double(grey.count)
+        }
+        let white = try light(.white), dark = try light(.dark)
+        #expect(dark < white, "mean grey: Dark \(dark), White \(white)")
+    }
+}
