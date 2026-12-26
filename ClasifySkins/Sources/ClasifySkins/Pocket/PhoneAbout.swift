@@ -12,6 +12,7 @@ struct PhoneAbout: View {
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     @Environment(\.aboutCountsFade) private var countsFade
     @Environment(\.aboutBarReady) private var barReadyOverride
+    @Environment(\.pocketPalette) private var palette
     let state: AppState
     @State private var barReady = false
 
@@ -54,9 +55,9 @@ struct PhoneAbout: View {
 
     private func page(_ layout: Layout) -> some View {
         ZStack(alignment: .top) {
-            PocketAbout.engraved(Text("myPod"), PocketType(18, bold: true), height: 23, PocketAbout.nameSteel)
-                .shadow(color: .white.opacity(0.9), radius: 0, y: 1)
-                .shadow(color: .black.opacity(0.18), radius: 0, y: -0.5)
+            PocketAbout.engraved(Text("myPod"), PocketType(18, bold: true), height: 23, palette.aboutName.fill)
+                .shadow(color: palette.plateBelow, radius: 0, y: 1)
+                .shadow(color: palette.plateAbove, radius: 0, y: -0.5)
                 .offset(y: layout.name)
             if state.founderEdition {
                 PhoneAboutGold(openedAt: state.aboutAt).offset(y: layout.gold)  // part 3: founders only
@@ -81,16 +82,16 @@ struct PhoneAbout: View {
             Text(label).pocketFont(Pocket.rowType).lineLimit(1)
             Spacer(minLength: 0)
             ZStack(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
-                Text(value ?? "0").pocketFont(12, bold: true).foregroundStyle(Pocket.blue).opacity(value == nil ? 0 : fade)
+                Text(value ?? "0").pocketFont(12, bold: true).foregroundStyle(palette.value).opacity(value == nil ? 0 : fade)
                 if override != nil || !known {
-                    TextLineShape(size: 12, bold: true, width: Self.shapeWidth, color: ShapeRow.firstColor, alignment: .trailing)
+                    TextLineShape(size: 12, bold: true, width: Self.shapeWidth, color: palette.shapeFirst, alignment: .trailing)
                         .overlay { sweep.mask { TextLineShape(size: 12, bold: true, width: Self.shapeWidth, color: .black, alignment: .trailing) } }
                         .opacity(1 - fade)
                 }
             }
             .animation(.easeInOut(duration: Self.countFade), value: known)
         }
-        .foregroundStyle(Pocket.ink)
+        .foregroundStyle(palette.ink)
         .padding(.leading, 9)
         .padding(.trailing, 14)
         .frame(width: Pocket.screenWidth, height: Layout.row)
@@ -115,7 +116,7 @@ struct PhoneAbout: View {
     /// taller page, a reader got the page's height (the bar filled the view, Designer 3's check).
     private func scrollBar(_ layout: Layout, _ off: Int) -> some View {
         let track = layout.view - 4, part = layout.view / layout.page
-        return Capsule().fill(Color(hex: 0x5d6772))
+        return Capsule().fill(palette.scrollBar)
             .frame(width: 3, height: track * part)
             .offset(y: track * (1 - part) * layout.stop(off) / max(layout.stop(state.aboutLastStep), 1))
             .animation(.easeOut(duration: 0.15), value: off)

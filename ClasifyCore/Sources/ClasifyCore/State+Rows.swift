@@ -161,7 +161,8 @@ extension AppState {
             if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259
             if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220
             if features.audioBadge { rows.append(.audioQuality) }  // CLA-272
-        case .screen:  // Color (the Screen setting), Brightness, Stay On (Screen On)
+        case .screen:  // Dark Mode or Color (the Screen setting), Brightness, Stay On (Screen On)
+            if features.darkMode { rows.append(.darkMode) }  // in Color's place
             if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227
             if features.brightness { rows.append(.brightness) }  // CLA-360
             if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226

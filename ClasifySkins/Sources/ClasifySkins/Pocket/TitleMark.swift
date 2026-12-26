@@ -8,6 +8,7 @@ import SwiftUI
 struct TitleMark: View {
     let icon: Icon
     let label: String
+    @Environment(\.pocketPalette) private var palette
 
     static let size = CGSize(width: 10, height: 11)
 
@@ -20,7 +21,7 @@ struct TitleMark: View {
             shape.stroke(LinearGradient(
                 stops: [.init(color: Color(hex: 0x3a4a66, opacity: 0.34), location: 0),
                         .init(color: Color(hex: 0x3a4a66, opacity: 0.14), location: 0.5),
-                        .init(color: .white.opacity(0.5), location: 0.78), .init(color: .white.opacity(0.95), location: 1)],
+                        .init(color: palette.markLightMiddle, location: 0.78), .init(color: palette.markLightEnd, location: 1)],
                 startPoint: Self.at(y: 0, in: box), endPoint: Self.at(y: 9, in: box)), lineWidth: 0.8)
                 .blur(radius: 0.1)
             // 2. The fill.
@@ -104,6 +105,7 @@ struct OfflineMark: View {
     /// 9 units -> 11 pt, both ways (the mock's SVG scales evenly).
     static let scale: CGFloat = 11 / 9
     static let size = CGSize(width: (box.width * 1.25 * 100).rounded() / 100, height: 11)
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         let shape = Self.shape
@@ -112,7 +114,7 @@ struct OfflineMark: View {
             shape.stroke(LinearGradient(
                 stops: [.init(color: Color(hex: 0x3a4a66, opacity: 0.34), location: 0),
                         .init(color: Color(hex: 0x3a4a66, opacity: 0.14), location: 0.5),
-                        .init(color: .white.opacity(0.5), location: 0.78), .init(color: .white.opacity(0.95), location: 1)],
+                        .init(color: palette.markLightMiddle, location: 0.78), .init(color: palette.markLightEnd, location: 1)],
                 startPoint: TitleMark.at(y: 0, in: box), endPoint: TitleMark.at(y: 9, in: box)), lineWidth: 0.8)
                 .blur(radius: 0.1)
             shape.fill(TitleMark.vertical(TitleMark.fillStops.map { .init(color: Color(hex: $0.1), location: $0.0) }, in: box))

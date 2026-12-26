@@ -13,7 +13,7 @@ import SwiftUI
 struct AudioBadgeLine: View {
     let badge: AudioBadge
 
-    static let ink = Color(hex: 0x292929), dolbyInk = Color(hex: 0x1e2227)
+    @Environment(\.pocketPalette) private var palette
     static let waveTop: CGFloat = 7.18, wordsBaseline: CGFloat = 14.84, wordsLeft: CGFloat = 17.9
     static let dolbyTop: CGFloat = 8.31, dolbyHeight: CGFloat = 9
     /// Designer 2's size: the system font's semibold at 9.52 has the pictures' cap height, 6.92.
@@ -46,11 +46,11 @@ struct AudioBadgeLine: View {
         let waveHeight = 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width
         return ZStack(alignment: .topLeading) {
             MarkShape(WaveMark.fillPath, viewBox: WaveMark.viewBox)
-                .fill(Self.ink, style: FillStyle(eoFill: true))  // the wave's rule
+                .fill(palette.quality, style: FillStyle(eoFill: true))  // the wave's rule
                 .frame(width: 14.3, height: waveHeight)
                 .offset(y: Self.waveTop)
             PlacedShape(source: words.path)
-                .fill(Self.ink)  // nonzero: the font's rule
+                .fill(palette.quality)  // nonzero: the font's rule
                 .frame(width: words.width, height: words.ascent + words.descent)
                 .offset(x: Self.wordsLeft, y: Self.wordsBaseline - words.ascent)
         }
@@ -71,7 +71,7 @@ struct AudioBadgeLine: View {
     static let atmosWidth: CGFloat = 62.97
     static var atmosHeight: CGFloat { atmosWidth * 95 / 665 }
 
-    /// A template tinted `dolbyInk`, drawn from the 95 px picture at the size it takes on screen
+    /// A template tinted `PocketPalette.dolby`, drawn from the 95 px picture at the size it takes on screen
     /// (largest about 53 px high), so it is never enlarged past 1:1.
     @ViewBuilder private var atmos: some View {
         if let picture = Self.atmosPicture {
@@ -80,7 +80,7 @@ struct AudioBadgeLine: View {
                 .resizable()
                 .interpolation(.high)
                 .antialiased(true)
-                .foregroundStyle(Self.dolbyInk)
+                .foregroundStyle(palette.dolby)
                 .frame(width: Self.atmosWidth, height: Self.atmosHeight)
                 .fixedSize()
                 .offset(y: Self.dolbyTop)
@@ -89,8 +89,8 @@ struct AudioBadgeLine: View {
 
     private func dolby(_ fill: Path, viewBox: CGRect, lines: Path? = nil) -> some View {
         ZStack {
-            MarkShape(fill, viewBox: viewBox).fill(Self.dolbyInk, style: FillStyle(eoFill: true))
-            if let lines { MarkShape(lines, viewBox: viewBox).fill(Self.dolbyInk) }  // nonzero: strokes and dot
+            MarkShape(fill, viewBox: viewBox).fill(palette.dolby, style: FillStyle(eoFill: true))
+            if let lines { MarkShape(lines, viewBox: viewBox).fill(palette.dolby) }  // nonzero: strokes and dot
         }
         .frame(width: Self.dolbyHeight * viewBox.width / viewBox.height, height: Self.dolbyHeight)
         .fixedSize()

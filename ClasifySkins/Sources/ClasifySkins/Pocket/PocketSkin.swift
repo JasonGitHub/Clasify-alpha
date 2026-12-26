@@ -171,6 +171,7 @@ public struct PocketSkin: View {
                 centerLight: Self.centerLight(on: state.top.screen))
         }
         .environment(\.firstRunOpening, opening)
+        .modifier(PhonePalette(state: state))
     }
 
     /// iPhone first run "Fade in": a launch on Hello opens with one line of light that draws the

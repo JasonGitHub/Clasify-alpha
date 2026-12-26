@@ -41,6 +41,7 @@ import SwiftUI
     static func start() {
         K3DFrameLog.sink = { log($0) }
         startHeartbeat()
+        watchRunLoop()
         // Reduce Motion or no Metal makes a Body switch plain (no spin): the log says which.
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         log("start body.on=\(UserDefaults.standard.string(forKey: "body.on") ?? "-") reduceMotion=\(reduce) canDraw=\(K3DFlip.canDraw)")
@@ -191,6 +192,45 @@ import SwiftUI
         guard now - lastHeart > heartbeatLate else { return }
         log("mainGap from=\(String(format: "%.4f", lastHeart)) ms=\(String(format: "%.0f", (now - lastHeart) * 1000))")
     }
+
+    // CLA-405 (log only, CTO 20:40 JST 12-26): what the main thread did in a turn's gap of over
+    // 100 ms ("mainDid"), from the steps of its run loop and its CPU time. The analyzer does not
+    // read the line.
+    private static var phases = K3DMainPhases()
+
+    private static func watchRunLoop() {
+        // Before every other observer: a step begins. After every other one: the drawing and Core
+        // Animation's commit, which are observers too, are over.
+        observe(order: .min) { step in
+            switch step {
+            case .beforeWaiting, .exit: .display
+            case .afterWaiting: .woke
+            case .entry, .beforeSources: .sources
+            default: nil
+            }
+        }
+        observe(order: .max) { step in
+            switch step {
+            case .beforeWaiting: .asleep
+            case .exit: .event
+            default: nil
+            }
+        }
+        K3DFrameLog.longGap = { from, to in log(phases.line(from: from, to: to, cpu: cpuTime())) }
+    }
+
+    private static func observe(order: CFIndex, _ phase: @escaping (CFRunLoopActivity) -> K3DMainPhases.Phase?) {
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, order) { _, step in
+            // An observer of the main run loop runs on the main thread.
+            MainActor.assumeIsolated {
+                if let phase = phase(step) { phases.enter(phase, at: CACurrentMediaTime(), cpu: cpuTime()) }
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
+    /// The CPU time of the thread that asks (the main thread here), in seconds.
+    private static func cpuTime() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9 }
 
     /// One line on stdout, only with the flag on.
     static func log(_ line: @autoclosure () -> String) {

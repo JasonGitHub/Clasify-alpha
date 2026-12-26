@@ -140,6 +140,10 @@ public enum Action: Equatable, Sendable {
     /// shape (`PhoneScreen.shape`), at launch and after each size change (a fold). The phone
     /// only: on the Mac it does nothing. Not saved.
     case screenShape(PhoneScreen)
+    /// The iPhone turned Dark Mode on or off, or the app read it at launch (`systemDark`). The
+    /// screens read the iPhone's look themselves; this is for what the app sends out, such as the
+    /// lock screen card (`cardLook`). Only in front, and the phone only. Not saved.
+    case systemLook(dark: Bool)
     /// #1170, the Duo inner display's album screen: a tap on the open album's cover or beside it
     /// closes it; the finger on the song page (`progress` 1 open to 0 closed) and its lift (its
     /// speed, a second); a tap on song row `row` of the open album plays it with no Now Playing;
@@ -842,6 +846,7 @@ extension ReducerRun {
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .systemLook: applySystemLook()
         case .screenShape: applyScreenShape()  // #1179: out of `applySession` (stack)
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
