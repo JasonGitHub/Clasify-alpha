@@ -34,6 +34,9 @@ jobs:
       - name: Test ClasifyCore on macOS
         working-directory: ClasifyCore
         run: swift build -Xswiftc -warnings-as-errors && swift test -Xswiftc -warnings-as-errors
+      - name: Test ClasifyShell on macOS (the cover loader, with a fake cover fetch)
+        working-directory: ClasifyShell
+        run: swift build -Xswiftc -warnings-as-errors && swift test -Xswiftc -warnings-as-errors
       - name: Build ClasifyAppleMusic on macOS
         working-directory: ClasifyAppleMusic
         run: swift build -Xswiftc -warnings-as-errors
