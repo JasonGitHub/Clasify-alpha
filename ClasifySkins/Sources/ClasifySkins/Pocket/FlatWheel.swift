@@ -5,6 +5,36 @@ extension ClickWheel {
     /// CLA-202: a flat wheel's colors.
     struct Flat: Equatable {
         var ring: [Color], center: [Color], label: Color
+        /// CLA-408: the wheel lies level in a metal shell: no edge line.
+        var flush = false
+        /// CLA-408: a center button of the shell's metal. Nil: the built black one (`center`).
+        var metal: Metal?
+        /// CLA-408: the color of the center hint light and the tour hints.
+        var hint = FirstRunLight.Hint.white
+        /// CLA-408: the strength of the dark press and turn spots: x 0.32 on a light wheel.
+        var spots = 1.0
+
+        /// Whether a wheel of color `rgb` is light: a luminance above 0.6 (the spec's formula).
+        /// White is; today's Silver wheel, 0.52, is not. A light wheel has blue hints and weaker spots.
+        static func isLight(_ rgb: UInt32) -> Bool {
+            func part(_ shift: UInt32) -> Double { pow(Double((rgb >> shift) & 0xff) / 255, 2.2) }
+            return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0) > 0.6
+        }
+
+        /// The metal center button's grey levels (0 to 255), from the lit side to the far one.
+        struct Metal: Hashable {
+            var first: Double, last: Double
+            static let graphite = Metal(first: 0x33, last: 0x29), silver = Metal(first: 0xe2, last: 0xbe)
+            /// Pressed (Designer 2): the tones x 0.90, no inner shadow, at `centerScale`.
+            var pressed: Metal { Metal(first: first * 0.9, last: last * 0.9) }
+
+            /// The level at `x`, `y` from the button's middle, as parts of its radius: light from
+            /// the top left, along (y + 0.25 x) / 1.03 from -1 to 1 (the spec's button.py).
+            func tone(x: Double, y: Double) -> Double {
+                let v = min(1, max(-1, (y + 0.25 * x) / 1.03))
+                return first + (last - first) * (v + 1) / 2
+            }
+        }
         /// The iPhone body (E5) with idea 3 (Jason 15:36 JST 12-12, Designer 2's values): ring
         /// #242424 to #181818, center #030303 to #0b0b0b, labels #999.
         static let phone = Flat(
@@ -28,11 +58,17 @@ extension ClickWheel {
             }
             return Flat(ring: [Color(hex: top), Color(hex: bottom)], center: Self.phone.center, label: Color(hex: label))
         }
-        /// CLA-408: the wheel and marks of a Body build. Every build has today's center and edge
-        /// line until the metal ones are drawn.
+        /// CLA-408: the wheel, marks and center button of a Body build.
         static func phone(parts: BuildParts) -> Flat {
-            Flat(ring: [Color(hex: parts.wheel.top), Color(hex: parts.wheel.bottom)], center: Self.phone.center,
-                 label: Color(hex: parts.marks))
+            let metal: Metal? = switch parts.center {
+            case .built: nil
+            case .graphite: .graphite
+            case .silver: .silver
+            }
+            let light = isLight(parts.wheel.top)
+            return Flat(ring: [Color(hex: parts.wheel.top), Color(hex: parts.wheel.bottom)], center: Self.phone.center,
+                        label: Color(hex: parts.marks), flush: parts.wheel.flush, metal: metal,
+                        hint: light ? .blue : .white, spots: light ? 0.32 : 1)
         }
         /// "Classic feel" (Jason 19:30 JST 12-12, Designer 2's values), in wheel units (225),
         /// so the labels grow with the wheel: MENU bold 14.4 with 0.61 letter spacing, and the
@@ -86,7 +122,7 @@ struct FlatRing: View {
 
     var body: some View {
         Circle().fill(LinearGradient(colors: flat.ring, startPoint: .top, endPoint: .bottom))
-            .overlay { Circle().strokeBorder(ClickWheel.Flat.ringEdge, lineWidth: 1) }
+            .overlay { if !flat.flush { Circle().strokeBorder(ClickWheel.Flat.ringEdge, lineWidth: 1) } }
             .frame(width: size, height: size)
     }
 }
@@ -104,11 +140,17 @@ struct FlatCenter: View {
         // CLA-229: a press makes it smaller and darker, with a deeper inner shadow. No line around it
         // (Jason 11:10 JST 12-13, as CLA-221).
         let u = wheelSize / ClickWheel.Flat.mockWheel
-        return Circle()
-            .fill(LinearGradient(colors: down ? ClickWheel.Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
-                .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
+        return Group {
+            if let metal = flat.metal {
+                MetalCenter(metal: metal, radius: radius, down: down)
+            } else {
+                Circle()
+                    .fill(LinearGradient(colors: down ? ClickWheel.Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
+                        .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
+            }
+        }
             // First run v2 (spec section 3): the light's soft wrap on the button edge.
-            .overlay { if let glowFrom, centerLight { CenterWrap(from: glowFrom, radius: radius) } }
+            .overlay { if let glowFrom, centerLight { CenterWrap(from: glowFrom, radius: radius, hint: flat.hint) } }
             .scaleEffect(down ? ClickWheel.Flat.centerScale : 1)
             .animation(down ? ClickWheel.Flat.down : ClickWheel.Flat.release, value: down)
             .frame(width: radius * 2, height: radius * 2)
@@ -117,8 +159,65 @@ struct FlatCenter: View {
             // and the Mac keep `CenterGlow`.
             .background {
                 if let glowFrom {
-                    if centerLight { CenterLight(from: glowFrom, radius: radius) } else { CenterGlow(from: glowFrom, radius: radius) }
+                    if centerLight { CenterLight(from: glowFrom, radius: radius, hint: flat.hint) } else { CenterGlow(from: glowFrom, radius: radius) }
                 }
             }
+    }
+}
+
+/// CLA-408: the center button of the shell's metal, level with the wheel: the soft light only, no
+/// outline, no bright edge, no shadow. The pressed tones fade in over the ones at rest.
+struct MetalCenter: View {
+    let metal: ClickWheel.Flat.Metal
+    let radius: CGFloat
+    let down: Bool
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        ZStack {
+            face(metal)
+            face(metal.pressed).opacity(down ? 1 : 0)
+        }
+        .frame(width: radius * 2, height: radius * 2)
+        .clipShape(Circle())
+    }
+
+    @ViewBuilder private func face(_ metal: ClickWheel.Flat.Metal) -> some View {
+        if let image = Self.cached(metal, radius: radius, scale: displayScale) {
+            Image(decorative: image, scale: displayScale).resizable()
+        }
+    }
+
+    private struct Key: Hashable { var metal: ClickWheel.Flat.Metal, radius: CGFloat, scale: CGFloat }
+    /// The drawn faces, in memory: each is drawn once per radius and pixel scale.
+    @MainActor private static var images: [Key: CGImage] = [:]
+
+    @MainActor static func cached(_ metal: ClickWheel.Flat.Metal, radius: CGFloat, scale: CGFloat) -> CGImage? {
+        let key = Key(metal: metal, radius: radius, scale: scale)
+        if let drawn = images[key] { return drawn }
+        let drawn = image(metal, radius: radius, scale: scale)
+        images[key] = drawn
+        return drawn
+    }
+
+    /// The button's square, `scale` pixels a point, opaque; the view cuts the circle. Each pixel
+    /// has a noise of half a grey level each way, as button.py: the tones cover so few levels
+    /// that a plain gradient shows bands.
+    static func image(_ metal: ClickWheel.Flat.Metal, radius: CGFloat, scale: CGFloat) -> CGImage? {
+        let side = max(1, Int((2 * radius * scale).rounded(.up))), r = Double(side) / 2
+        var bytes = [UInt8](repeating: 255, count: side * side * 4)
+        for y in 0..<side {
+            for x in 0..<side {
+                let tone = metal.tone(x: (Double(x) + 0.5 - r) / r, y: (Double(y) + 0.5 - r) / r)
+                let level = UInt8(min(255, max(0, (tone + 0.5 * SoftGlow.dither(x, y)).rounded())))
+                let i = (y * side + x) * 4
+                bytes[i] = level; bytes[i + 1] = level; bytes[i + 2] = level
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
