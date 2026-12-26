@@ -162,12 +162,9 @@ struct CoverArt: View {
                 .id(ObjectIdentifier(image))
                 .transition(.opacity)
         } else {
-            LinearGradient.vertical(tone(0xd5dee8), tone(0xa9b8c8))
-                .overlay { IconView(.note, width: notesSize, height: notesSize).foregroundStyle(tone(0xffffff)) }
+            EmptyCover(notesSize: notesSize, dim: dim)
         }
     }
-
-    private func tone(_ hex: UInt32) -> Color { dim ? LockDim.color(hex) : Color(hex: hex) }
 
     /// The reflection under a cover of `side` points: the cover's lower part mirrored, fading out downward.
     func reflection(side: CGFloat, height: CGFloat, strength: Double = 0.35) -> some View {
@@ -184,7 +181,7 @@ struct CoverArt: View {
                     .frame(width: side, height: height, alignment: .top)
                     .clipped()
             } else {  // the mockup turns the placeholder's gradient over, without the notes
-                LinearGradient.vertical(tone(0xa9b8c8), tone(0xd5dee8))
+                EmptyCover(notesSize: nil, dim: dim)
             }
         }
         .frame(width: side, height: height)
@@ -196,6 +193,34 @@ struct CoverArt: View {
                                startPoint: .top, endPoint: .bottom)
             }
         }
+    }
+}
+
+/// The empty cover: a gradient with the joined notes, or for the reflection (`notesSize` nil) the
+/// gradient turned over, without them. A view of its own, because `CoverArt.reflection` is called
+/// outside `CoverArt`'s body, where a value from the environment is only its default.
+private struct EmptyCover: View {
+    let notesSize: CGFloat?
+    let dim: Bool
+    @Environment(\.pocketPalette) private var palette
+
+    var body: some View {
+        let top = tone(palette.emptyCoverTop, palette.emptyCoverDimTop)
+        let bottom = tone(palette.emptyCoverBottom, palette.emptyCoverDimBottom)
+        if let notesSize {
+            LinearGradient.vertical(top, bottom).overlay {
+                IconView(.note, width: notesSize, height: notesSize)
+                    .foregroundStyle(tone(palette.emptyCoverNote, palette.emptyCoverDimNote))
+            }
+        } else {
+            LinearGradient.vertical(bottom, top)
+        }
+    }
+
+    /// `dim` (the Always-On card): the palette's own dim value, else `LockDim`'s formula.
+    private func tone(_ hex: UInt32, _ dimHex: UInt32?) -> Color {
+        guard dim else { return Color(hex: hex) }
+        return dimHex.map { Color(hex: $0) } ?? LockDim.color(hex)
     }
 }
 
