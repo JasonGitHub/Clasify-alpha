@@ -65,7 +65,7 @@ extension AppState {
         case .playlists: playlistsLoaded
         case .artists: artistsLoaded
         case .tracks(let id), .albumPanel(let id), .nowLoading(let id): loadedTracks.contains(id)
-        case .albums, .coverFlow, .yourMusic: loadedTracks.contains(albumsList)
+        case .albums, .coverFlow, .yourMusic, .artistAlbums: loadedTracks.contains(albumsList)  // CLA-406
         default: true
         }
     }
@@ -75,7 +75,7 @@ extension AppState {
     public static func readKey(_ screen: Screen, albums: String = Playlist.likedSongsID) -> String {
         switch screen {
         case .tracks(let id), .albumPanel(let id), .nowLoading(let id): id  // an album reads all its songs (CLA-46)
-        case .albums, .coverFlow, .yourMusic: albums  // setup reads it first
+        case .albums, .coverFlow, .yourMusic, .artistAlbums: albums  // setup reads it first
         default: ""
         }
     }

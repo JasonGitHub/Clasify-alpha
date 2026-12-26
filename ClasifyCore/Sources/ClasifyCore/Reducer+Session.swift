@@ -183,7 +183,8 @@ extension ReducerRun {
             }
             // CLA-250 (Codex on #756): Albums or Cover Flow opened meanwhile: the All list's
             // albums read now too.
-            if top.screen == .albums || top.screen == .coverFlow || top.screen == .artists { readAllForAlbums() }
+            if top.screen == .albums || top.screen == .coverFlow || top.screen == .artists
+                || top.screen.artistOfAlbums != nil { readAllForAlbums() }  // CLA-406
             // During setup, Hello and the color pick stay. The login screen goes on, and so does
             // Access is off after access was turned on (card BM, 258).
             if top.screen == .login || top.screen == .accessOff { setupNext() }
@@ -344,9 +345,9 @@ extension ReducerRun {
             let use = s.launchUse  // CLA-203: this launch's counts go on (Codex on #531)
             let writer = s.hasLibraryWriter  // #809: the app's library writer stays
             let shape = s.phoneScreen  // the window's shape, which a reset does not change
-            let look = (s.systemDark, s.darkModeTest)  // the iPhone's look too
+            let look = (s.systemDark, s.darkModeTest, s.artistAlbumsTest)  // the iPhone's look too
             s = AppState(platform: s.platform)  // CLA-202: the device stays
-            s.launchUse = use; s.hasLibraryWriter = writer; s.phoneScreen = shape; (s.systemDark, s.darkModeTest) = look  // before the settings below
+            s.launchUse = use; s.hasLibraryWriter = writer; s.phoneScreen = shape; (s.systemDark, s.darkModeTest, s.artistAlbumsTest) = look  // before the settings below
             s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq, s.wholeCame) = nav; s.settings = settings
             s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
         default: break

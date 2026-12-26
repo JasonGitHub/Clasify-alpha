@@ -36,6 +36,7 @@ enum Labels {
         case .tracks(let id) where Album.isID(id): state.album(id)?.name ?? ""
         case .tracks(let id): state.listName(id) ?? ""
         case .artists: "Artists"
+        case .artistAlbums(let id): state.listName(id) ?? ""  // CLA-406: the artist's name
         case .settings: "Settings"
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
@@ -103,6 +104,9 @@ enum Labels {
         case .artists: return RowText(label: "Artists", opens: true)
         case .songs: return RowText(label: "Songs", opens: true)
         case .artist(let id): return RowText(label: state.listName(id) ?? "", opens: true)
+        case .artistSongs: return RowText(label: "All", opens: true)  // CLA-406
+        case .album(let id) where screen.artistOfAlbums != nil:  // CLA-406: one line, the name only
+            return RowText(label: state.album(id)?.name ?? "", opens: true)
         case .album(let id):
             // Two lines, like a song row: the album, then its artist.
             let album = state.album(id)

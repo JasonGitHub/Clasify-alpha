@@ -264,6 +264,9 @@ public enum Screen: Equatable, Sendable {
     case licenses, license(Int)
     /// The library's artists (Apple Music, card BN). An artist's songs show on `tracks`.
     case artists
+    /// CLA-406: one artist's albums on the iPhone, by the artist's ID: "All" (`Row.artistSongs`),
+    /// then the albums (`AppState.artistAlbums`). A half screen, as `artists`. It never loads.
+    case artistAlbums(artist: String)
     /// Card BI v2: the one warning on day 27 of a beta (change 233), and its end on day 30 (234).
     case betaSoon, betaEnded
     /// Card BV (CLA-125, change 312): a newer beta is out. It shows once for each new build.
@@ -296,7 +299,7 @@ public enum Screen: Equatable, Sendable {
         switch self {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search,
-            .settingsGroup:
+            .settingsGroup, .artistAlbums:
             true
         case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: false
         }
@@ -350,6 +353,9 @@ public enum Row: Equatable, Sendable {
     case playlist(String), album(String), track(String)
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
+    /// CLA-406: "All", the first row of `Screen.artistAlbums`: all songs of this artist. Its own
+    /// case, so an album with the name "All" is never taken for it.
+    case artistSongs(String)
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
     /// CLA-224: the iPhone's "Lock Screen" row, after Clicker.
     case lockScreen
@@ -1094,6 +1100,8 @@ public struct AppState: Equatable, Sendable {
     public internal(set) var systemDark = false
     /// Turns `Features.darkMode` on before the app does. Only tests set it.
     public var darkModeTest = false
+    /// CLA-406: turns `Features.artistAlbums` on before the app does. Only tests set it.
+    public var artistAlbumsTest = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the

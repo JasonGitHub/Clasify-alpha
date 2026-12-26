@@ -982,7 +982,7 @@ extension ReducerRun {
             // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
             // menu's rows (see `refreshArt`), which nothing else reads at first open.
             let artList: String? = switch s.artRow {
-            case .playlist(let id)?, .artist(let id)?: id  // CLA-222: an artist reads as Playlists does
+            case .playlist(let id)?, .artist(let id)?, .artistSongs(let id)?: id  // CLA-222: an artist reads as Playlists does; CLA-406: "All" too
             case .nowPlaying?, nil: nil
             default: top.screen == .main ? s.albumsList : nil  // Playlists picks a playlist soon
             }
