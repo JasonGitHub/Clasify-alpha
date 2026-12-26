@@ -269,10 +269,6 @@ public final class Store {
     static let flowTickGap = 0.025
     /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
     @ObservationIgnored public var playLog = PlayLog.shared
-    /// Saved lists, PR 3 (log only): when `.launch` came, and whether the first list in the store
-    /// was logged (`firstListLine`).
-    @ObservationIgnored var launchedAt: Double?
-    @ObservationIgnored var firstListLogged = false
     /// CLA-334: the main menu cover sets' play log lines.
     @ObservationIgnored var artLog = MainArtLog()
     /// CLA-381 (log only): one line per library change reread.
