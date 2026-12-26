@@ -25,18 +25,21 @@ struct LibraryOrderTests {
         return song
     }
 
+    /// A mark on the main queue. Unchecked: the key is never changed, and Dispatch locks its table
+    /// (on the Mac the key is `Sendable` itself; on Linux it does not say so).
+    struct Mark: @unchecked Sendable { let key = DispatchSpecificKey<Bool>() }
+
     /// The wheel and the screen need the main actor while the keys are made. The main actor runs on
     /// the main queue, so a mark on that queue tells where the make runs. (`Thread.isMainThread`
     /// tells nothing here: on Linux the main actor does not run on the main thread.)
     @Test func theKeysAreNotMadeOnTheMainActor() async {
-        let mark = DispatchSpecificKey<Bool>()
-        DispatchQueue.main.setSpecific(key: mark, value: true)
-        defer { DispatchQueue.main.setSpecific(key: mark, value: nil) }
-        nonisolated(unsafe) let key = mark  // only read, and Dispatch locks its table
+        let mark = Mark()
+        DispatchQueue.main.setSpecific(key: mark.key, value: true)
+        defer { DispatchQueue.main.setSpecific(key: mark.key, value: nil) }
         let onMain = Mutex<[Bool]>([])
-        #expect(DispatchQueue.getSpecific(key: mark) == true)  // this test runs on the main actor
+        #expect(DispatchQueue.getSpecific(key: mark.key) == true)  // this test runs on the main actor
         let order = LibraryOrder {
-            onMain.withLock { $0.append(DispatchQueue.getSpecific(key: key) == true) }
+            onMain.withLock { $0.append(DispatchQueue.getSpecific(key: mark.key) == true) }
             return []
         }
         _ = await order.titles()
