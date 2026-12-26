@@ -24,26 +24,27 @@ struct PocketBrightness: View {
     }
 }
 
-/// A sun of the Brightness screen: a disc and 8 rays (1.5 wide, round ends), ink #1b1f24.
+/// A sun of the Brightness screen: a disc and 8 rays (1.5 wide, round ends), ink `PocketPalette.sun`.
 struct BrightnessSun: View {
     let disc: CGFloat
     let rays: ClosedRange<CGFloat>
     let box: CGFloat
 
-    static let ink = Color(hex: 0x1b1f24)
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
+        let ink = palette.sun
         SwiftUI.Canvas { context, size in
             let c = CGPoint(x: size.width / 2, y: size.height / 2)
             context.fill(Path(ellipseIn: CGRect(x: c.x - disc, y: c.y - disc, width: disc * 2, height: disc * 2)),
-                         with: .color(Self.ink))
+                         with: .color(ink))
             var path = Path()
             for i in 0..<8 {
                 let a = Double(i) * .pi / 4, dx = CGFloat(sin(a)), dy = CGFloat(-cos(a))
                 path.move(to: CGPoint(x: c.x + dx * rays.lowerBound, y: c.y + dy * rays.lowerBound))
                 path.addLine(to: CGPoint(x: c.x + dx * rays.upperBound, y: c.y + dy * rays.upperBound))
             }
-            context.stroke(path, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
         .frame(width: box, height: box)
         .accessibilityHidden(true)

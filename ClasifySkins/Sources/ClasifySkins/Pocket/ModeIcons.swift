@@ -9,6 +9,7 @@ import SwiftUI
 struct ModeIcon: View {
     enum Kind { case shuffle, repeatAll, repeatOne }
     let kind: Kind
+    @Environment(\.pocketPalette) private var palette
 
     static let size = CGSize(width: 16, height: 14)
 
@@ -82,7 +83,7 @@ struct ModeIcon: View {
     }
 
     /// Repeat One's badge: a circle at (3.73, 11.23), radius 3.73, with a thin cut ring around
-    /// it and a white bold "1". The digit's middle sits at the circle's middle,
+    /// it and a bold "1" (white; dark in Dark Mode). The digit's middle sits at the circle's middle,
     /// which puts its baseline near y 13.37, as in the SVG. The badge goes about 1.4 points
     /// below the frame on purpose; nothing clips it.
     private var badge: some View {
@@ -90,7 +91,7 @@ struct ModeIcon: View {
         return ZStack {
             Circle().fill(.foreground)
             cut(Circle().stroke(.black, lineWidth: 0.9))
-            Text("1").pocketFont(6, bold: true).foregroundStyle(.white).fixedSize()
+            Text("1").pocketFont(6, bold: true).foregroundStyle(palette.modeDigit).fixedSize()
         }
         .frame(width: 2 * r, height: 2 * r)
         .offset(x: 3.73 - r, y: 11.23 - r)
