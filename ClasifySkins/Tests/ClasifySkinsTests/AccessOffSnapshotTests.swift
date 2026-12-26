@@ -99,8 +99,8 @@ extension PocketSnapshotTests {
                 let end = CGRect(x: (look.screen.minX + 200 * look.scale) * 3, y: (look.screen.minY + look.scale) * 3,
                                  width: 98 * look.scale * 3, height: 16 * look.scale * 3).integral
                 let a = try #require(shot.cgImage?.cropping(to: end)), b = try #require(other.cgImage?.cropping(to: end))
-                #expect(PixelDiff.worst(try #require(K3DRimTests.rgba(a, a.width, a.height)),
-                                        try #require(K3DRimTests.rgba(b, b.width, b.height))) == 0)
+                let ours = try #require(K3DRimTests.rgba(a, a.width, a.height)), theirs = try #require(K3DRimTests.rgba(b, b.width, b.height))
+                #expect(PixelDiff.worst(ours, theirs) == 0)
             }
         }
     }
