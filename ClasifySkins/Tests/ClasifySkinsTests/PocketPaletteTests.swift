@@ -38,7 +38,7 @@ import Testing
     @Test func theMacIsTodaysConstants() {
         let p = PocketPalette.mac
         #expect(p.ink == Pocket.ink && p.detail == Pocket.detail && p.value == Pocket.blue)
-        #expect(p.titleBarLine == Pocket.line && p.messageDetail == Pocket.gray)
+        #expect(p.titleBarLine == Pocket.line && p.messageDetail == Pocket.gray && p.setupDetail == color(0x5d6772))
         expect(p.barTrack, Pocket.barTrackStops, "bar")
         #expect(p.quality == color(0x292929) && p.dolby == color(0x1e2227) && p.sun == color(0x1b1f24))
         #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
@@ -60,7 +60,8 @@ import Testing
         #expect((p.emptyCoverTop, p.emptyCoverBottom, p.emptyCoverNote) == (0x4b555f, 0x31383f, 0x8f99a3))
         #expect(p.emptyCoverDimTop == 0x34393f && p.emptyCoverDimBottom == 0x272a2e && p.emptyCoverDimNote == 0x626a73)
         expect(p.messageMark, [(0, 0x8391a0), (1, 0x5a6672)], "message mark")
-        #expect(p.messageDetail == color(0xb3bbc4) && p.spinnerRing == color(0x8f99a3) && p.spinnerArc == color(0xf2f4f6))
+        #expect(p.messageDetail == color(0xb3bbc4) && p.setupDetail == color(0xb3bbc4))
+        #expect(p.spinnerRing == color(0x8f99a3) && p.spinnerArc == color(0xf2f4f6))
         #expect(p.toastBox == color(0x545d68, 0.74))
     }
 

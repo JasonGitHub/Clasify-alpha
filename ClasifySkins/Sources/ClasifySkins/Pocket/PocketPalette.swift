@@ -88,7 +88,8 @@ struct PocketPalette: Equatable, Sendable {
     var panelBar: Fade
     /// The line under a song. On the selected blue row it stays black 6 % in all sets.
     var panelLine: Color
-    /// A line inside the panel's edge, `panelEdgeWidth` wide. Nil on Mac and White: draw nothing.
+    /// A line around the panel, just outside its edge, `panelEdgeWidth` wide. Nil on Mac and White:
+    /// draw nothing.
     var panelEdge: Color?
     static let panelEdgeWidth: CGFloat = 0.5
     /// The panel's shadow: its color, and its SwiftUI radius (half the spec's blur).
@@ -120,6 +121,8 @@ struct PocketPalette: Equatable, Sendable {
     var messageMark: Fade
     /// A message's second line, and the license text.
     var messageDetail: Color
+    /// The line under the headline of "Access is off" and the login, and the note at the bottom.
+    var setupDetail: Color
     var spinnerRing: Color, spinnerArc: Color
     /// The toast's box over its blur; the hint tips use it too. The toast's words stay white.
     var toastBox: Color
@@ -197,6 +200,7 @@ extension PocketPalette {
         emptyCoverTop: 0xd5dee8, emptyCoverBottom: 0xa9b8c8, emptyCoverNote: 0xffffff,
         messageMark: Fade(Color(hex: 0xc3cfdc), Color(hex: 0x93a5b9)),
         messageDetail: Color(hex: 0x3d454e),
+        setupDetail: Color(hex: 0x5d6772),
         spinnerRing: Color(hex: 0x9aa6b2), spinnerArc: Color(hex: 0x1b1f24),
         toastBox: Color(hex: 0x1b1f24, opacity: 0.6),
         cardOn: Card(
@@ -266,6 +270,7 @@ extension PocketPalette {
         emptyCoverDimTop: 0x34393f, emptyCoverDimBottom: 0x272a2e, emptyCoverDimNote: 0x626a73,
         messageMark: Fade(Color(hex: 0x8391a0), Color(hex: 0x5a6672)),
         messageDetail: Color(hex: 0xb3bbc4),
+        setupDetail: Color(hex: 0xb3bbc4),
         spinnerRing: Color(hex: 0x8f99a3), spinnerArc: Color(hex: 0xf2f4f6),
         toastBox: Color(hex: 0x545d68, opacity: 0.74),
         cardOn: Card(
