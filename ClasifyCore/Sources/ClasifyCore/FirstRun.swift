@@ -93,7 +93,7 @@ public struct FirstRunFlow: Equatable, Sendable {
     public static let fastCap = 30.0
 
     /// The end of the writing.
-    public var writeEnd: Double? { startAt.map { $0 + Self.writeDone } }
+    var writeEnd: Double? { startAt.map { $0 + Self.writeDone } }
     /// The app is ready: the last of the five parts ended. nil while one still runs.
     public var readyAt: Double? {
         guard let libraryAt, let playlistsAt, let allAt, let menuCoversAt else { return nil }

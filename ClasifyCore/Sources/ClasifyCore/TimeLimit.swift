@@ -75,7 +75,7 @@ public final class KeptRead<T: Sendable> {
     public init() {}
 
     /// A read runs or is kept.
-    public var isKept: Bool { read != nil }
+    var isKept: Bool { read != nil }
 
     /// The kept read's answer, or a new read made by `make`.
     public func value(_ make: @escaping @MainActor () async throws -> T) async throws -> T {
