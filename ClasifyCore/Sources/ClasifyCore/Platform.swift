@@ -72,8 +72,8 @@ public struct Features: Equatable, Sendable {
     /// row's place. The phone only.
     public var darkMode: Bool
     /// CLA-406 (Jason "let's build it" 22:26 JST 12-26): an artist opens its albums, with "All"
-    /// on top (`Screen.artistAlbums`). Off for everyone until the design check; tests turn it on
-    /// with `AppState.artistAlbumsTest`. The phone only.
+    /// on top (`Screen.artistAlbums`). The phone only. Tests turn it off with
+    /// `AppState.artistAlbumsOff`.
     public var artistAlbums: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
@@ -188,7 +188,7 @@ public struct Features: Equatable, Sendable {
         audioBadge = !mac
         screenGlassChoice = false  // Dark Mode has its place
         darkMode = !mac
-        artistAlbums = false
+        artistAlbums = !mac
         keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
@@ -245,7 +245,7 @@ extension AppState {
 
     public var features: Features {
         var features = Features(platform)
-        if platform == .phone && artistAlbumsTest { features.artistAlbums = true }
+        if artistAlbumsOff { features.artistAlbums = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

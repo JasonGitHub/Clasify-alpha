@@ -133,7 +133,8 @@ import Testing
 
     @Test func aResetKeepsTheTestSwitch() {
         var s = open(T.joni, on: nil)
+        s.artistAlbumsOff = true
         send(&s, .reset)
-        #expect(s.artistAlbumsTest && s.stack.allSatisfy { $0.screen.artistOfAlbums == nil })
+        #expect(s.artistAlbumsOff && s.stack.allSatisfy { $0.screen.artistOfAlbums == nil })
     }
 }

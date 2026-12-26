@@ -7,7 +7,7 @@ import Testing
     typealias A = AlbumsFromAllTests
     static let joni = "applemusic:artist:0", queen = "applemusic:artist:1", duran = "applemusic:artist:2"
 
-    /// The iPhone with the library, its artists and the All list read, and the switch on.
+    /// The iPhone with the library, its artists and the All list read.
     /// `more` library songs come after `AlbumsFromAllTests.library`; `lists` after the All list's.
     func state(more: [Track] = [], lists: [Track] = [], artists: [Playlist] = OutsideArtistsTests.libraryArtists) -> AppState {
         var s = A().state(platform: .phone)
@@ -16,7 +16,6 @@ import Testing
             Playlist(id: Playlist.allSongsID, name: "", tracks: A.library + more + A.all.dropFirst(A.library.count) + lists),
         ]
         s.artists = Playlist.byName(artists, \.name); s.artistsLoaded = true
-        s.artistAlbumsTest = true
         return s
     }
     func names(_ s: AppState, _ id: String) -> [String]? { s.artistAlbums(id)?.map(\.name) }
@@ -144,11 +143,12 @@ import Testing
 
     // MARK: the switch and analytics
 
-    @Test func theSwitchIsOffForEveryone() {
-        for platform in [Platform.mac, .macStore, .phone] { #expect(!Features(platform).artistAlbums) }
-        var mac = AppState(platform: .mac)
-        mac.artistAlbumsTest = true
-        #expect(!mac.features.artistAlbums && state().features.artistAlbums)
+    @Test func theSwitchIsOnForThePhoneOnly() {
+        #expect(AppState(platform: .phone).features.artistAlbums)
+        for platform in [Platform.mac, .macStore] { #expect(!AppState(platform: platform).features.artistAlbums) }
+        var off = state()
+        off.artistAlbumsOff = true
+        #expect(!off.features.artistAlbums)
     }
 
     @Test func analyticsUseTheValuesOfArtistsAndAlbums() {
