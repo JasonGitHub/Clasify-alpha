@@ -100,7 +100,7 @@ import Testing
 }
 
 /// #1312, #1360 (Jason's OK 22:31 JST 12-25): the founder look shows on the iPhone About to
-/// everyone who got the app before 1 January 2027 JST. About decides once, when it opens.
+/// everyone who got the app before 31 December 2026 ends everywhere. About decides once, when it opens.
 @Suite struct FounderEditionTests {
     static let cutoff = Founder.cutoff
     static let sandbox2013 = Date(timeIntervalSince1970: 1_375_340_400)  // Apple's sandbox date
@@ -112,11 +112,17 @@ import Testing
         _ = send(&s, .select, now: now)
     }
 
-    @Test func theCutOffIsMidnightJapanTimeOnNewYear() {
-        var jst = Calendar(identifier: .gregorian)
-        jst.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!  // JST, no daylight time
-        #expect(jst.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Self.cutoff)
-                == DateComponents(year: 2027, month: 1, day: 1, hour: 0, minute: 0, second: 0))
+    /// Jason (15:35 JST 12-26): "End of 31 Dec, any time zone" = 2027-01-01 12:00:00 UTC, the end
+    /// of 31 December at UTC-12.
+    @Test func theCutOffIsTheEndOf31DecemberInEveryTimeZone() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        #expect(utc.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Self.cutoff)
+                == DateComponents(year: 2027, month: 1, day: 1, hour: 12, minute: 0, second: 0))
+        var west = Calendar(identifier: .gregorian)
+        west.timeZone = TimeZone(secondsFromGMT: -12 * 3600)!
+        #expect(west.dateComponents([.month, .day, .hour], from: Self.cutoff.addingTimeInterval(-1))
+                == DateComponents(month: 12, day: 31, hour: 23))
     }
 
     @Test func beforeTheCutOffIsAFounderAtOrAfterIsNot() {

@@ -6,14 +6,14 @@ import Foundation
 /// at launch and sends `.appFirstGot`. The answer lives in memory only: nothing is stored, and
 /// nothing leaves the phone.
 public enum Founder {
-    /// The cut-off: 1 January 2027, 00:00 JST (2026-12-31 15:00:00 UTC). A first download before
-    /// it is a founder. One constant, so Jason's choice of the instant is one line (the other
-    /// choice: 2027-01-01 12:00 UTC, "anywhere on Earth").
-    public static let cutoff = Date(timeIntervalSince1970: 1_798_729_200)
+    /// The cut-off: 2027-01-01 12:00:00 UTC (21:00 JST 1 January), when 31 December ends in every
+    /// time zone (Jason, card 15:35 JST 12-26: "End of 31 Dec, any time zone"). A first download
+    /// before this instant is a founder; at or after it is not.
+    public static let cutoff = Date(timeIntervalSince1970: 1_798_804_800)
 
     /// TestFlight and development builds run in Apple's sandbox, where `originalPurchaseDate` is
-    /// always 2013-08-01. True: they show the line (testers are early users). One switch, so
-    /// Jason's choice is one line: false makes a sandbox date count as not known.
+    /// always 2013-08-01. True: they show the line (Jason, card 15:35 JST 12-26: "Yes, testers see
+    /// it"). False would make a sandbox date count as not known.
     public static let sandboxShowsLine = true
 
     /// The answer for a first download date, or nil when not known (no answer yet, an error, an
