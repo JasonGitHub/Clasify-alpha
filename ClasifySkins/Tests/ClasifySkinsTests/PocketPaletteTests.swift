@@ -96,7 +96,7 @@ import Testing
         #expect(on.glass == PocketPalette.dark.glass)
         #expect(on.title == color(0xffffff) && on.times == color(0xf2f4f6) && on.line == color(0xe4e7ea) && on.count == color(0xc9ced4))
         #expect(on.barFill == color(0x7fb2ea) && on.barTrack == color(0x969ca8, 0.32))
-        expect(off.glass, [(0, 0x1b1c1d), (1, 0x181818)], "always-on glass")
+        expect(off.glass, [(0, 0x0a0b0c), (1, 0x060606)], "always-on glass")
         #expect(off.title == color(0x8c8c8c) && off.times == color(0x8c8c8c) && off.line == color(0x787878) && off.count == color(0x707070))
         #expect(off.barFill == color(0x4b6a8c) && off.barTrack == color(0x303236))
     }
