@@ -20,12 +20,12 @@ extension PocketSnapshotTests {
                 let (w, h) = (bitmap.pixelsWide, bitmap.pixelsHigh), scale = Double(w) / phone.size.width
                 let light = ShellLight(metal, width: w, height: h, scale: scale,
                                        corners: .of(width: phone.size.width, height: phone.size.height, scale: scale))
-                let expected = light.pixels()
+                let expected = light.pixels(), image = try #require(bitmap.cgImage)
                 for (x, y) in [(0, h / 2), (3, h / 2), (8, h / 2), (3, h - 4), (w / 2, h - 1), (w / 2, h - 8), (w - 5, h / 3)] {
-                    let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                    let tone = Double(expected[(y * w + x) * 4])
-                    #expect(abs(color.redComponent * 255 - tone) <= 1.5, "\(phone.name) \(metal) \(x),\(y)")
-                    #expect(abs(color.redComponent - color.blueComponent) < 0.006, "grey")
+                    // The sRGB bytes, as the PNG has them: `colorAt` shifts the dark greys (60 read as 77).
+                    let color = try srgbPixel(image, x, y), tone = Int(expected[(y * w + x) * 4])
+                    #expect(abs(color.r - tone) <= 1, "\(phone.name) \(metal) \(x),\(y)")
+                    #expect(color.r == color.g && color.g == color.b, "grey")
                 }
             }
         }

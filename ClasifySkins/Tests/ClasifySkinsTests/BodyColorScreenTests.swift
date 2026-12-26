@@ -55,7 +55,8 @@ import Testing
     }
 
     @Test func theTracksStandWhereTheSpecSays() throws {
-        let shot = try draw(Self.blue, .strength), glass = shot.at(10, 120)
+        // On White: the dark end of the Brightness bar is nearly the color of the Dark glass, as it should be.
+        let shot = try draw(Self.blue, .strength, look: .white), glass = shot.at(10, 120)
         func far(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).map { abs($0 - $1) }.max() ?? 0 > 12 }
         for top in [CGFloat(88), 143, 198] {
             for x in [CGFloat(80), 220] {
