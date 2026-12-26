@@ -18,6 +18,18 @@ import Testing
         init(_ state: AppState, _ system: ColorScheme) { self.state = state; self.system = system }
     }
 
+    /// The phone's push, over ten hours; the clock steps by 1/80 of it. SwiftUI takes the leaving
+    /// screen away when its own animation ends on the wall clock, and in a full run one read takes up
+    /// to 3 s (run 51951288531: a push of 1.2 s was over after 6 reads, before the change). So long,
+    /// the parts that SwiftUI moves on the wall clock stay at their start, the same in both runs.
+    static let pushTime = 36_000.0, step = pushTime / 80
+
+    static var measures: PocketMeasures {
+        var m = PocketMeasures.phone
+        m.push = PushTiming(time: pushTime, curve: PushTiming.phone.curve)
+        return m
+    }
+
     struct Scene: View {
         @ObservedObject var model: Model
         let driver: MoveDriver
@@ -25,7 +37,7 @@ import Testing
             PocketScreen(state: model.state, bezel: false)
                 .modifier(PhonePalette(state: model.state))
                 .environment(\.colorScheme, model.system)
-                .environment(\.pocketMeasures, Move.measures)
+                .environment(\.pocketMeasures, DarkModeWindowTests.measures)
                 .environment(\.moveDriver, driver)
                 .environment(\.moveMarker, { AnyView(Color(red: 1, green: 0, blue: 0)) })
                 .environment(\.reduceMotionOverride, false)
@@ -64,18 +76,18 @@ import Testing
         }
         model.state = Move.go(model.state, to: to)
         var reads: [Read] = [], clock: Double?
-        for step in 0..<48 {
+        for step in 0..<28 {
             if step == flip { model.system = mode }
             if clock == nil, let begun = driver.moves.first(where: { $0.seq == model.state.navSeq }) {
                 clock = max(begun.start, driver.now)
             } else if let c = clock {
-                clock = c + 1.0 / 60
+                clock = c + Self.step
             }
             driver.tick(at: clock ?? CACurrentMediaTime())
             try await BrightnessFadeTests.wait(1.0 / 60)
             guard let image = CoverEdgeTests.windowImage(window) else { continue }
             reads.append(read(image))
-            if step == 11 || step == 14 || step == 20 { save(image, "\(name)-\(mode)-\(flip == nil ? "from-start" : "changed")-\(step)") }
+            if step == 9 || step == 12 || step == 24 { save(image, "\(name)-\(mode)-\(flip == nil ? "from-start" : "changed")-\(step)") }
         }
         print("Dark Mode \(name) \(mode) \(flip == nil ? "from the start" : "changed in the move"): "
               + reads.map { ($0.x.map { String(format: "%.0f", $0) } ?? "-") + String(format: ":%.3f", $0.light) }.joined(separator: " "))
@@ -94,12 +106,12 @@ import Testing
     @Test(arguments: [("whole", [Screen.main], [Screen.main, .settings]),
                       ("lists", [.main, .settings], [.main, .settings, .settingsGroup(.screen)])])
     func aChangeInTheMiddleOfAPushShowsOnBothScreens(name: String, from: [Screen], to: [Screen]) async throws {
-        let flip = 12
+        let flip = 10
         for mode in [ColorScheme.dark, .light] {
             let control = try await Self.reads(from, to, mode, flip: nil, name: name)
             let changed = try await Self.reads(from, to, mode, flip: flip, name: name)
             let after = changed.dropFirst(flip + 2).filter { $0.x != nil }
-            #expect(after.count >= 2, "\(name) \(mode): too few reads in the move after the change: \(after.count)")
+            #expect(after.count >= 8, "\(name) \(mode): too few reads in the move after the change: \(after.count)")
             for read in after {
                 let x = try #require(read.x)
                 let same = try #require(control.filter { $0.x != nil }.min { abs($0.x! - x) < abs($1.x! - x) }, "\(name) \(mode): no control read in the move")

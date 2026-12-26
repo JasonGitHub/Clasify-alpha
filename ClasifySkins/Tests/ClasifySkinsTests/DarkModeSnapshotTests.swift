@@ -50,12 +50,15 @@ extension PocketSnapshotTests {
         var empty = emptyPhone([.main, .tracks(playlist: Playlist.songsID)])
         var failed = emptyPhone([.main, .tracks(playlist: Playlist.songsID)], error: true)
         empty.setupDone = true; failed.setupDone = true
+        var report = aboutState(off: AppState.aboutStatusStep)  // Report a Problem, selected
+        report.setupDone = true; report.darkMode = .auto
         return [
             ("main", darkModePhone(sel: 1)),
             ("songs", darkModePhone([.playlists, .tracks(playlist: "spotify:playlist:a")], sel: 1)),
             ("settings-screen", darkModePhone([.settings, .settingsGroup(.screen)])),
             ("no-songs", empty),
             ("cant-reach", failed),
+            ("about-report", report),
             ("access-off", darkModePhone { $0.signedIn = false; $0.stack = [Frame(screen: .accessOff)] }),
             ("loading-covers", darkModePhone([.coverFlow]) { $0.top.loading = true }),
             ("toast", darkModePhone([.playlists]) { $0.toast = "Offline Mode On"; $0.toastUntil = .infinity }),
