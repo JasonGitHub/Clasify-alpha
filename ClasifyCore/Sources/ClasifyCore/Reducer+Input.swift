@@ -34,6 +34,10 @@ extension ReducerRun {
                 s.brightness = clamp(s.brightness + d * 5, 0, 100)
                 return
             }
+            if case .bodyColor(let part) = top.screen {  // CLA-408: the active bar; the device follows at once
+                s.custom.turn(part, s.bodyColorBar, by: d)
+                return
+            }
             if top.screen == .color || top.screen == .pickBody {
                 if s.colorTurnAt == 0 { s.colorTurnAt = now }  // card AW: the first turn
             }
@@ -71,6 +75,7 @@ extension ReducerRun {
             let sel = clamp(top.sel + d * s.wheelSpeed.rows(at: now), 0, n - 1)
             top.off = clamp(top.off, sel - s.shownRows + 1, sel)
             top.sel = sel
+            if top.screen == .bodies { s.bodyBuild = BodyBuild.allCases[sel] }  // CLA-408: the whole device changes at once
             s.scrollUntil = now + scrollBarTime
         default: break
         }
@@ -281,6 +286,10 @@ extension ReducerRun {
                 s.overlayUntil = now + (s.nowMode == .volume ? 1.5 : sliderTimeout)
                 return
             }
+            if case .bodyColor = top.screen {  // CLA-408: the next bar, then Color again
+                top.sel = (top.sel + 1) % BodyColorBar.allCases.count
+                return
+            }
             if firstRunCoversError() { return }  // the iPhone's first run still writes over the error screen
             if firstRunRetry() { return }  // #1264: the iPhone's retry after the first run
             if top.error {  // retry
@@ -414,6 +423,15 @@ extension ReducerRun {
             case .offlineMode: s.offlineSetting.toggle()  // CLA-365: no toast; open lists change at once
             case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
             case .wheelColor: s.wheelColor = s.wheelColor.next  // the skin redraws the wheel at once
+            case .bodies:  // CLA-408: it opens on the current build
+                s.stack.append(Frame(screen: .bodies))
+                top.sel = BodyBuild.allCases.firstIndex(of: s.bodyBuild) ?? 0
+            case .build(let build):  // the turn already changed the device: back to Settings, or on to Custom
+                if build == .custom { s.stack.append(Frame(screen: .customBody)) } else { s.stack.removeLast() }
+            case .customShell: s.custom.shell = s.custom.shell.next
+            case .customWheel: s.stack.append(Frame(screen: .bodyColor(.wheel)))
+            case .customTextMode: s.custom.text = s.custom.text == nil ? s.custom.shownText : nil  // from Auto's color
+            case .customText: s.stack.append(Frame(screen: .bodyColor(.text)))
             case .haptics: s.haptics = s.haptics.next  // the next tap uses it (PhoneHaptics)
             case .settingsGroup(let group): s.stack.append(Frame(screen: .settingsGroup(group)))  // CLA-373: MENU comes back
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
