@@ -18,11 +18,14 @@ extension BodyColor {
             strength: top == 0 ? 0 : spread / top * 100, brightness: top * 100)
     }
 
-    /// 0xRRGGBB, each part rounded half up.
+    /// 0xRRGGBB, each part rounded half up. Any number gives a color: strength and brightness count
+    /// as 0 to 100, and a value that is not finite counts as 0 (`UInt32` stops the app on those).
     public var code: UInt32 {
+        func share(_ value: Double) -> Double { value.isFinite ? min(100, max(0, value)) / 100 : 0 }
+        let sixth = hue.isFinite ? hue / 60 : 0, strength = share(strength), brightness = share(brightness)
         func part(_ n: Double) -> Double {
-            let k = (n + hue / 60).truncatingRemainder(dividingBy: 6)
-            return 255 * (brightness / 100) * (1 - strength / 100 * max(0, min(k, 4 - k, 1)))
+            let k = (n + sixth).truncatingRemainder(dividingBy: 6)
+            return 255 * brightness * (1 - strength * max(0, min(k, 4 - k, 1)))
         }
         return UInt32(red: part(5), green: part(3), blue: part(1))
     }

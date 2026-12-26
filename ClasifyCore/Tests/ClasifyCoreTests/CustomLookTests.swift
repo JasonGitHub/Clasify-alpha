@@ -30,6 +30,17 @@ import Testing
         #expect(BodyColor.start.code == 0x363b4f)
     }
 
+    @Test func aNumberOutsideTheRangeStillGivesAColor() {
+        #expect(color(0, 100, 250).code == 0xff0000 && color(0, 250, 100).code == 0xff0000)
+        #expect(color(0, 100, -50).code == 0 && color(0, -50, 100).code == 0xffffff)
+        for bad in [Double.nan, .infinity, -.infinity] {
+            #expect(color(bad, 100, 100).code == 0xff0000)
+            #expect(color(120, bad, 100).code == 0xffffff)
+            #expect(color(120, 100, bad).code == 0)
+        }
+        for hue in [-1e300, -90, 360, 1e300] { #expect(color(hue, 100, 100).code <= 0xffffff) }
+    }
+
     // MARK: The wheel
 
     @Test func colorGoes7AndAHalfDegreesAndWrapsBothWays() {
