@@ -192,10 +192,8 @@ public enum AppleMusicReads {
     /// has it. Throws `AppleMusicReadError.missing` for a playlist that is not in the library.
     static func songs(ofPlaylist id: String, playlist: MusicKit.Playlist? = nil) async throws -> [Song] {
         try await playlistSongs.value(id) {
-            let found: MusicKit.Playlist?
-            if let playlist { found = playlist } else { found = try await Self.playlist(id) }
-            guard let found else { throw AppleMusicReadError.missing }
-            let songs = try await Self.songs(of: found)
+            // At its time limit the read fails and `playlistSongs` drops it, so the next ask reads again.
+            guard let (found, songs) = try await playlistAndSongs(id, playlist: playlist) else { throw AppleMusicReadError.missing }
             // CLA-274: a read with no name or no songs (seen after an account switch, while the
             // library may still sync). Counts only, never the name or the ID.
             if found.name.isEmpty || songs.isEmpty {
@@ -204,6 +202,17 @@ public enum AppleMusicReads {
             // CLA-274: a playlist with no name is not ready yet; this read is used, not kept.
             if !PlaylistReadCheck.keep(name: found.name) { playlistSongs.forget(id); forgetMerged() }
             return songs
+        }
+    }
+
+    /// The playlist `id` (or `playlist`, when the caller has it) and its songs, with one time
+    /// limit for both reads (#1423). nil when there is no such playlist. Throws when a read fails.
+    static func playlistAndSongs(_ id: String, playlist: MusicKit.Playlist? = nil) async throws -> (playlist: MusicKit.Playlist, songs: [Song])? {
+        try await limited(TimeLimit.playlistSongs, "library playlist songs") {
+            let found: MusicKit.Playlist?
+            if let playlist { found = playlist } else { found = try await Self.playlist(id) }
+            guard let found else { return nil }
+            return (found, try await Self.songs(of: found))
         }
     }
 
@@ -312,8 +321,7 @@ public enum AppleMusicReads {
             return order.map { songs[$0] }
         }
         guard context.hasPrefix(AppleMusicID.albumPrefix) else {
-            guard let playlist = try? await Self.playlist(context) else { return nil }
-            return try? await Self.songs(of: playlist)
+            return try? await playlistAndSongs(context)?.songs
         }
         // CLA-250: an album that only playlist songs have (Albums with the Library setting All):
         // its ID is its title and artist (`track`), and its songs are those of the All list.
@@ -718,12 +726,16 @@ public enum AppleMusicReads {
     /// Artists shows them), with every batch read, that have a song in the library albums.
     /// Throws when a read fails.
     static func artists() async throws -> [ClasifyCore.Playlist] {
-        var batch = try await MusicLibraryRequest<MusicKit.Artist>().response().items
-        var all = named("artists") { Array(batch) }
-        while batch.hasNextBatch {
-            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-            named("artists") { all += next }
-            batch = next
+        // #1423: a time limit, as the playlist list. The library albums below have their own.
+        let all = try await limited(TimeLimit.artistList, "library artist list") {
+            var batch = try await MusicLibraryRequest<MusicKit.Artist>().response().items
+            var all = named("artists") { Array(batch) }
+            while batch.hasNextBatch {
+                guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
+                named("artists") { all += next }
+                batch = next
+            }
+            return all
         }
         // Only artists with a song in the library albums, so that no artist opens on "No songs":
         // the request can give many more artists than those albums hold (CTO, 11-14).

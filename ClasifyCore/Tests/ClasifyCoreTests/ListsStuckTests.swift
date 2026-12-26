@@ -105,16 +105,20 @@ import Testing
 
     private func shared(_ id: String) async throws -> [Track] {
         try await songs.value(id) {
-            await self.request(id)
-            return [Track(id: "\(id) 1", title: id, artist: "A", duration: 60)]
+            try await TimeLimit.run(TimeLimit.playlistSongs, sleep: { await self.wait($0) }) {
+                await self.request(id)
+                return [Track(id: "\(id) 1", title: id, artist: "A", duration: 60)]
+            }
         }
     }
 
     func artists() async -> [Playlist]? {
         running += 1
         defer { running -= 1 }
-        await request(AppState.artistsKey)
-        return [Playlist(id: "a1", name: "A", tracks: [])]
+        return try? await TimeLimit.run(TimeLimit.artistList, sleep: { await self.wait($0) }) {
+            await self.request(AppState.artistsKey)
+            return [Playlist(id: "a1", name: "A", tracks: [])]
+        }
     }
 
     /// MusicKit's request.
