@@ -44,6 +44,7 @@ struct AlbumPanelCard: View {
     @Environment(\.artwork) private var artwork
     /// CLA-202: the cover's and the panel's sizes (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     /// The album's cover as Cover Flow's middle cover draws it (`CoverSize.album`).
     private var albumCover: CGImage? {
@@ -60,6 +61,7 @@ struct AlbumPanelCard: View {
                 // The cover, stretched to the card, so the card's scale makes it 120 x 120 again.
                 CoverArt(image: albumCover, notesSize: 51)
                     .frame(width: side, height: side).clipped()
+                    .overlay { if let edge = palette.coverEdge { Rectangle().strokeBorder(edge, lineWidth: 0.5) } }  // Dark: as the strip's cover
                     .scaleEffect(x: AlbumPanel.width / side, y: height / side, anchor: .topLeading)
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             } else {
@@ -127,6 +129,7 @@ struct AlbumPanel: View {
     /// The top bar and the rows: 44 and 24 on the Mac, 41 and 23 on the iPhone
     /// (`PocketMeasures.panelBar`, `panelRow`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
 
     /// The bar + a row a song, at least `PocketMeasures.panelMin` and at most `panelMax`: always
     /// 188 on the Mac (the same 9 point gap below as above).
@@ -140,12 +143,11 @@ struct AlbumPanel: View {
     }
 
     /// CLA-327: the panel's corners (all four) and its shadow: plain black, even all around.
+    /// The drawn color and radius are in `PocketPalette` (Dark has others); `shadowRadius` is also the top bar's.
     static let radius: CGFloat = 5
     static let shadowOpacity = 0.34, shadowRadius: CGFloat = 2
     /// CLA-329: the top bar's shadow on the list, the same kind as the edge's (blur 4).
     static let barShadowOpacity = 0.68
-    /// The panel's light grey.
-    static let color = Color(hex: 0xf4f6f8)
 
     /// How far the rows move up: `off` rows, but never past the last row's bottom at the
     /// bottom of the rows' room.
@@ -161,17 +163,6 @@ struct AlbumPanel: View {
         guard all > view else { return nil }
         let length = max(PocketList.minThumb, track * view / all)
         return (length, (track - length) * scroll / (all - view))
-    }
-
-    /// The top bar: iPhone 4 blue, light over dark. CLA-329 (Jason 12:40 JST 12-15): a soft
-    /// blend in the middle, no hard line (was a step at 0.5).
-    static var bar: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: Color(hex: 0xb0bccd), location: 0), .init(color: Color(hex: 0x8a9db6), location: 0.44),
-                .init(color: Color(hex: 0x7d92ae), location: 0.56), .init(color: Color(hex: 0x6d84a2), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom)
     }
 
     var body: some View {
@@ -197,11 +188,13 @@ struct AlbumPanel: View {
             // bottom color. The bar throws a soft even shadow on the list, from the bar's shape
             // only (no text), over the rows (`zIndex`); the panel's clip cuts it at the sides.
             .background(alignment: .top) {
+                // CLA-329 (Jason 12:40 JST 12-15): iPhone 4 blue, light over dark, with a soft
+                // blend in the middle, no hard line (`PocketPalette.panelBar`).
                 // The bottom color fills the whole bar and the gradient lies on it, so no seam
                 // pixel lets the shadow show through where the two meet.
                 ZStack(alignment: .top) {
-                    Color(hex: 0x6d84a2)
-                    Self.bar.frame(height: m.panelBar - 1)
+                    palette.panelBar.bottom
+                    palette.panelBar.fill.frame(height: m.panelBar - 1)
                 }
                 .frame(height: m.panelBar)
                 // One layer first: `.shadow` on a stack shadows each part, so one part's shadow
@@ -219,7 +212,7 @@ struct AlbumPanel: View {
                     LoadingRows(loading: loading, rows: slots) { arrived in
                         VStack(spacing: 0) {
                             ForEach(0..<slots, id: \.self) { i in
-                                Self.shape(i, m: m, arrived: arrived(i), keepsSelection: sel == off)
+                                Self.shape(i, m: m, arrived: arrived(i), keepsSelection: sel == off, line: Self.line(selected: i == 0, palette))
                             }
                         }
                     } real: { arrived in
@@ -243,15 +236,20 @@ struct AlbumPanel: View {
         }
         .overlay(alignment: .topTrailing) { scrollBarView(scroll: scroll) }
         .frame(width: Self.width, height: height)
-        .background(Self.color)
+        .background(palette.panel)
         // CLA-327 (Jason 12:03 JST 12-15): round on all four corners (the last row is cut by the
         // round bottom), no outline, and a soft even shadow, as his iPod's panel (was: top
         // corners 3, a black 25 % line, 35 % y 4). The shadow comes from a shape behind the
         // panel, so the rows' text gets none.
         .clipShape(RoundedRectangle(cornerRadius: Self.radius))
         .background {
-            RoundedRectangle(cornerRadius: Self.radius).fill(Self.color)
-                .shadow(color: .black.opacity(Self.shadowOpacity), radius: Self.shadowRadius)
+            RoundedRectangle(cornerRadius: Self.radius).fill(palette.panel)
+                .shadow(color: palette.panelShadow, radius: palette.panelShadowRadius)
+            // Dark: a thin light line around the panel (the mock's `0 0 0 .5px`, outside it).
+            if let edge = palette.panelEdge {
+                let w = PocketPalette.panelEdgeWidth
+                RoundedRectangle(cornerRadius: Self.radius + w).strokeBorder(edge, lineWidth: w).padding(-w)
+            }
         }
         .accessibilityElement(children: .contain)
     }
@@ -263,13 +261,19 @@ struct AlbumPanel: View {
 
     /// Row `i`'s shape: the title's bar at 11 points in, the length's 24 point bar 11 points
     /// from the right, and the row's faint bottom line, as a song row.
-    static func shape(_ i: Int, m: PocketMeasures = PocketMeasures(), arrived: Double = 0, keepsSelection: Bool = false) -> some View {
+    static func shape(_ i: Int, m: PocketMeasures = PocketMeasures(), arrived: Double = 0, keepsSelection: Bool = false,
+                      line: Color) -> some View {
         ShapeRow(first: ShapeWidths.panel(i), trailing: ShapeWidths.panelTime, selected: i == 0,
                  height: m.panelRow, leading: 11, trailingInset: 11, arrived: arrived, keepsSelection: keepsSelection)
-            .overlay(alignment: .bottom) { Color.black.opacity(0.06 * (1 - arrived)).frame(height: 1) }
+            .overlay(alignment: .bottom) { line.opacity(1 - arrived).frame(height: 1) }
     }
 
     static let rowType = PocketType(13, bold: true)
+
+    /// The line under a row. The blue selection is the same in every palette, and so is its line.
+    static func line(selected: Bool, _ palette: PocketPalette) -> Color {
+        selected ? PocketPalette.mac.panelLine : palette.panelLine
+    }
 
     /// A song row: bold 13, the title on the left and the length on the right, 11 points in
     /// from each side. The selected row has our blue bar and white text, and a long title scrolls.
@@ -290,19 +294,19 @@ struct AlbumPanel: View {
         .font(Self.rowType.font())
         .padding(.horizontal, 11)
         .frame(height: m.panelRow)
-        .foregroundStyle(selected ? Color.white : Pocket.ink)
+        .foregroundStyle(selected ? Color.white : palette.ink)
         .background { if selected { Pocket.selection } }
-        .overlay(alignment: .bottom) { Color.black.opacity(0.06).frame(height: 1) }
+        .overlay(alignment: .bottom) { Self.line(selected: selected, palette).frame(height: 1) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// Our song list's scroll bar: 3 points, #5d6772, 2 points under the top bar and 2 from
+    /// Our song list's scroll bar: 3 points, 2 points under the top bar and 2 from
     /// the right. It shows on open and while the wheel moves, then fades out over 0.4 s.
     @ViewBuilder private func scrollBarView(scroll: CGFloat) -> some View {
         let track = Self.rowsHeight(height, m: m) - 4
         if let thumb = Self.thumb(track: track, songs: text.songs.count, scroll: scroll, height: height, m: m) {
-            Capsule().fill(Color(hex: 0x5d6772))
+            Capsule().fill(palette.scrollBar)
                 .frame(width: 3, height: thumb.length)
                 .offset(y: thumb.offset)
                 .frame(height: track, alignment: .top)
@@ -356,6 +360,7 @@ struct CoverFly: View, Animatable {
     @Environment(\.artwork) private var artwork
     /// CLA-202: the cover's and the panel's sizes (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     /// The album's cover as Cover Flow's middle cover draws it (`CoverSize.album`).
     private var albumCover: CGImage? {
@@ -388,6 +393,12 @@ struct CoverFly: View, Animatable {
             } else {
                 CoverArt(image: albumCover, notesSize: 51)
                     .frame(width: side, height: side).clipped()
+                    .overlay {
+                        // Dark: it lands with the edge of Now Playing's cover.
+                        if let edge = palette.coverEdge {
+                            Rectangle().strokeBorder(edge, lineWidth: CoverLeap.edgeWidth(1, m: m))
+                        }
+                    }
                     .scaleEffect(x: AlbumPanel.width / side, y: height / side, anchor: .topLeading)
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             }

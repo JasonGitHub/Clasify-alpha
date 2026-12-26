@@ -8,6 +8,7 @@ import SwiftUI
 /// It shows only when `AppState.founderEdition` is on, which is off for everyone until Jason
 /// decides who is a founder.
 struct PhoneAboutGold: View {
+    @Environment(\.pocketPalette) private var palette
     let openedAt: Double
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
@@ -38,9 +39,9 @@ struct PhoneAboutGold: View {
             }
             rule(left: false)
         }
-        // The mock's engraving: a white line under, a faint dark line over.
-        .shadow(color: .white.opacity(0.85), radius: 0, y: 1)
-        .shadow(color: .black.opacity(0.12), radius: 0, y: -0.5)
+        // The mock's engraving: a white line under, a faint dark line over (Dark: only a dark line over).
+        .shadow(color: palette.textBelow, radius: 0, y: 1)
+        .shadow(color: palette.textAbove, radius: 0, y: -0.5)
         .frame(width: Pocket.screenWidth, height: PhoneAbout.Layout.row)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Founder’s Edition")
