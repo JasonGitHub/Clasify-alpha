@@ -36,6 +36,9 @@ public enum K3DFrameLog {
     /// CLA-299 (log only): when the frame test sent its last pick (`CACurrentMediaTime`), until
     /// the turn's timeline next asks for a frame.
     @MainActor public static var sentAt: Double?
+    /// CLA-405 (log only): a turn's timeline got no frame for more than 100 ms, from and to when
+    /// (`CACurrentMediaTime`). The frame test logs what the main thread did then (`K3DMainPhases`).
+    @MainActor public static var longGap: ((Double, Double) -> Void)?
 
     /// CLA-299 (log only, CTO 08:12 JST 12-16): the turn's timeline asked for a frame (its body
     /// ran). Logs a gap over 75 ms between two asks while a turn runs, on the log's clock
@@ -58,6 +61,7 @@ public enum K3DFrameLog {
         }
         guard turns, let last = lastTick, now - last > 0.075 else { return }
         sink("tickGap from=\(String(format: "%.4f", last)) ms=\(String(format: "%.0f", (now - last) * 1000))")
+        if now - last > 0.1 { longGap?(last, now) }
     }
 
     /// A frame was drawn at `angle` (only called with the log on).
@@ -609,8 +613,9 @@ struct K3DPose: Equatable {
 /// transaction could find all 3 drawables in use and wait for `nextDrawable`'s 1 s timeout, as the
 /// commit that frees one cannot run meanwhile. So while a presented frame waits for its commit, a
 /// draw of the same kind is skipped and drawn once the commit is done. A hand-over frame (it shows
-/// or stops showing the body or the shadow, or draws at a new place or size) is always drawn: it
-/// must come in the same transaction as the SwiftUI change it goes with (CLA-196, CLA-138).
+/// or stops showing the body or the shadow, draws at a new place or size, or ends a turn at 0
+/// degrees, CLA-405) is always drawn: it must come in the same transaction as the SwiftUI change it
+/// goes with (CLA-196, CLA-138).
 struct K3DPresentGate: Equatable {
     /// A presented frame waits for its transaction's commit: the number of that present.
     private(set) var pending: Int?
@@ -1428,9 +1433,13 @@ final class K3DLayerView: MTKView {
         steps?.lap("textures")
         // CLA-299: a frame that changes what shows, or where, is always drawn (`K3DPresentGate`).
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
-        let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size
+        // CLA-405: so is the frame that ends a turn. After a pause of the main thread the angle can go
+        // from -31.7 to 0 in one step: the 2D device comes back in this same update, and with this
+        // frame skipped, the old turned body showed behind it (frame test, main b04fd2f).
+        let turned = abs(view.drawnAngle) > Self.restAngle, turnEnds = turned && abs(pose.angle) <= Self.restAngle
+        let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size || turnEnds
         // Fix-series run 6 (TURN_LATE): the first frame that leaves angle 0 is a spin's start.
-        let spinStart = abs(pose.angle) > Self.restAngle && abs(view.drawnAngle) <= Self.restAngle
+        let spinStart = abs(pose.angle) > Self.restAngle && !turned
         guard view.mayTakeDrawable(handover: handover, spinStart: spinStart) else { return false }
         steps?.lap("gate")
         let current = view.currentDrawable
