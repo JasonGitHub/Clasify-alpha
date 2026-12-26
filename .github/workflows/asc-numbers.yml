@@ -196,6 +196,9 @@ jobs:
               """GET one Apple URL. Prints nothing: the callers print. Raises CallFailed on an HTTP error."""
               request = urllib.request.Request(url, method="GET")
               request.add_header("Authorization", "Bearer " + token())
+              if raw:
+                  # A sales report is a gzip file. Apple answers 406 without this header.
+                  request.add_header("Accept", "application/a-gzip")
               try:
                   with urllib.request.urlopen(request, timeout=60) as answer:
                       data = answer.read()
