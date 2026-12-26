@@ -231,7 +231,7 @@ extension PocketPalette {
         detail: Color(hex: 0x8b95a0),
         value: Color(hex: 0x6db1f5),
         titleBar: Fade(Color(hex: 0x454b53), Color(hex: 0x272b31)),
-        titleBarLine: Color(hex: 0x07080a),
+        titleBarLine: Color(hex: 0x3a4149),
         // The built light, 0.5 and 0.95, brought down so that it ends at 16 %.
         markLightMiddle: Color(hex: 0xffffff, opacity: 0.084), markLightEnd: Color(hex: 0xffffff, opacity: 0.16),
         batteryLight: Color(hex: 0xffffff, opacity: 0.16),
