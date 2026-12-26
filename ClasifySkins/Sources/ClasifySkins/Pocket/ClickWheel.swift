@@ -400,11 +400,11 @@ struct ClickWheel: View {
                 key(.next) { IconView(.next, width: 19.8, height: 10.2) }
                 key(.play) { IconView(.playPause, width: 24.6, height: 9.6) }
             }
-            if flat != nil {
+            if let flat {
                 // CLA-239 (Jason 00:22 JST 12-13): over the labels, so MENU and the icons darken
                 // with the ring; under the finger dot and the center.
-                spot(Flat.pressSpot, at: lean.pressSpot, strength: lean.press)
-                spot(Flat.turnSpot, at: lean.turnSpot, strength: lean.turn)
+                spot(Flat.pressSpot, at: lean.pressSpot, strength: lean.press * flat.spots)
+                spot(Flat.turnSpot, at: lean.turnSpot, strength: lean.turn * flat.spots)
             }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
@@ -451,7 +451,7 @@ struct ClickWheel: View {
             if let glow = self.label, glow.breathes, glow.zones.contains(zone), let flat {
                 // First run v2 (spec section 3): the iPhone's tour hints breathe with the center
                 // light. When they show and stop is as built.
-                PlayHintLabel(from: glow.from, base: flat.label, unit: wheelSize / Self.size, key: "\(zone)", label: label)
+                PlayHintLabel(from: glow.from, base: flat.label, unit: wheelSize / Self.size, key: "\(zone)", hint: flat.hint, label: label)
             } else if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {
