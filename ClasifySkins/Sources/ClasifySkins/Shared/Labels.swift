@@ -29,6 +29,7 @@ enum Labels {
         switch screen {
         case .login where state.restoring: "myPod"
         case .main: "myPod"  // card BP, change 283
+        case .accessOff where state.features.messageMarks: "myPod"  // CLA-407: the iPhone's message screen
         case .login, .auth, .loginFailed, .loggedIn, .premium, .accessOff: "Log In"  // cards AX, BM
         case .playlists: "Playlists"
         case .albums: "Albums"
@@ -214,6 +215,8 @@ enum Labels {
         /// lines (`halfLine`).
         var line: String
         var halfLine: String? = nil
+        /// CLA-407: the words of the button under the line, which shows what the center button does.
+        var button: String? = nil
     }
 
     /// Nil when the screen shows a list, Now Playing or About.
@@ -253,6 +256,9 @@ enum Labels {
             // screen's note and "No Playlists". Online, Playlists shows as built.
             return Message(title: "No playlists", body: "Download playlists in \(words.service) to play them offline. Press MENU to go back.",
                            mark: Mark(kind: .note, line: "No Playlists"))
+        case .accessOff where state.features.messageMarks:  // CLA-407 (Jason 23:12 JST 12-26); the Mac has rows
+            let line = "Apple Music access is off"
+            return Message(title: line, body: "Turn it on in Settings.", mark: Mark(kind: .cloud, line: line, button: "Open Settings"))
         case .now where state.current == nil:
             return Message(title: "")
         default:
@@ -347,8 +353,8 @@ enum Labels {
         case .loginFailed: SetupWords(headline: "That didn’t work", line: "No problem, it happens.")
         case .loggedIn: SetupWords(headline: "You’re in", line: "Nice to meet you.")
         case .premium: SetupWords(headline: state.words.needPlan, line: state.words.needPlanLine)  // 135; card BM, 259
-        case .accessOff:  // card BM, 258; #1269: the iPhone's app is Settings
-            SetupWords(headline: "Access is off", line: state.platform == .phone ? "Turn it on in Settings." : "Turn it on in System Settings.")
+        // Card BM, 258: the Mac. The iPhone has a message in place of the rows (CLA-407).
+        case .accessOff: SetupWords(headline: "Access is off", line: "Turn it on in System Settings.")
         case .noSongs where state.localOnDrive:  // card CR: songs, but no file of them here
             SetupWords(headline: "Your music\nis on a drive", line: "Connect it to listen.")
         case .noSongs:  // card CR

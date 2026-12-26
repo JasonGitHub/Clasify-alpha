@@ -40,6 +40,7 @@ enum PreviewScreen: Equatable {
         case .premium:
             let cable = state.premiumAt > 0 ? SyncCable.Plug.once(from: state.premiumAt) : SyncCable.Plug.on
             return (screen: PreviewScreen.mark(ok: false, word: state.words.noPlan), cable: cable)
+        case .accessOff where state.features.messageMarks: return nil  // CLA-407: the iPhone's message fills the screen
         case .accessOff: return (screen: PreviewScreen.rows(breathe: false), cable: SyncCable.Plug.off)  // card BM, 258
         case .yourMusic where state.top.error: return nil  // the error message fills the screen
         case .yourMusic where state.top.loading:

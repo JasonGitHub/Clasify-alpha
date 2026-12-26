@@ -44,6 +44,7 @@ import Testing
         #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
         expect(p.messageMark, [(0, 0xc3cfdc), (1, 0x93a5b9)], "message mark")
         #expect(p.panel == color(0xf4f6f8))
+        #expect(p.pill == color(0x788ea8, 0.2) && p.pillEdge == color(0x506680, 0.22))
         #expect(p.coverEdge == nil && p.panelEdge == nil && p.emptyCoverDimTop == nil)
         #expect(p.emptyCoverDimBottom == nil && p.emptyCoverDimNote == nil)
     }
@@ -61,6 +62,7 @@ import Testing
         #expect(p.emptyCoverDimTop == 0x34393f && p.emptyCoverDimBottom == 0x272a2e && p.emptyCoverDimNote == 0x626a73)
         expect(p.messageMark, [(0, 0x8391a0), (1, 0x5a6672)], "message mark")
         #expect(p.messageDetail == color(0xb3bbc4) && p.setupDetail == color(0xb3bbc4))
+        #expect(p.pill == color(0xffffff, 0.13) && p.pillEdge == color(0xffffff, 0.16))
         #expect(p.spinnerRing == color(0x8f99a3) && p.spinnerArc == color(0xf2f4f6))
         #expect(p.toastBox == color(0x545d68, 0.74))
     }
