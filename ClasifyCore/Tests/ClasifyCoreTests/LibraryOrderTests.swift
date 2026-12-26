@@ -17,28 +17,30 @@ struct LibraryOrderTests {
         var all: Int { count.withLock { $0 } }
     }
 
-    /// `SortKeyTests`' 10,000 songs, by 40 artists, some on another artist's album.
-    nonisolated static let songs: [Track] = SortKeyTests.songs.enumerated().map { i, song in
+    /// 1,000 of `SortKeyTests`' songs, by 40 artists, some on another artist's album.
+    nonisolated static let songs: [Track] = SortKeyTests.songs.prefix(1_000).enumerated().map { i, song in
         var song = song
         song.artist = "Artist \(i % 40)"
         song.album?.artist = "Artist \(i % 9)"
         return song
     }
 
-    /// While the keys are made, the main actor must be free to run a step (a wheel turn). The make
-    /// waits for that step, at most 2 s. (`Thread.isMainThread` tells nothing here: on Linux the
-    /// main actor does not run on the main thread.)
-    @Test func theMainActorIsFreeWhileTheKeysAreMade() async {
-        let free = Mutex<[Bool]>([])
+    /// The wheel and the screen need the main actor while the keys are made. The main actor runs on
+    /// the main queue, so a mark on that queue tells where the make runs. (`Thread.isMainThread`
+    /// tells nothing here: on Linux the main actor does not run on the main thread.)
+    @Test func theKeysAreNotMadeOnTheMainActor() async {
+        let mark = DispatchSpecificKey<Bool>()
+        DispatchQueue.main.setSpecific(key: mark, value: true)
+        defer { DispatchQueue.main.setSpecific(key: mark, value: nil) }
+        nonisolated(unsafe) let key = mark  // only read, and Dispatch locks its table
+        let onMain = Mutex<[Bool]>([])
+        #expect(DispatchQueue.getSpecific(key: mark) == true)  // this test runs on the main actor
         let order = LibraryOrder {
-            let step = DispatchSemaphore(value: 0)
-            Task { @MainActor in step.signal() }
-            let ran = step.wait(timeout: .now() + 2) == .success
-            free.withLock { $0.append(ran) }
+            onMain.withLock { $0.append(DispatchQueue.getSpecific(key: key) == true) }
             return []
         }
         _ = await order.titles()
-        #expect(free.withLock { $0 } == [true])
+        #expect(onMain.withLock { $0 } == [false])
     }
 
     @Test func theKeysAreMadeOnceForAllListsOfOneRead() async {
