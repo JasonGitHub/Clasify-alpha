@@ -266,7 +266,7 @@ extension ReducerRun {
         case .playlistsLoaded(let token, let playlists):
             guard top.loading, top.token == token else { return }  // stale load
             defer { readAgainIfOld(AppState.readKey(.playlists)) }  // CLA-367
-            if let playlists { setPlaylists(playlists); savedPlaylistsAnswered(); keepCoverFlow() }
+            if let playlists { setPlaylists(playlists); keepCoverFlow() }
             finishLoad(token, ok: playlists != nil)
 
         case .playlistsRefreshed(let playlists):
