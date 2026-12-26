@@ -307,8 +307,8 @@ public enum AppleMusicReads {
         if ClasifyCore.Playlist.popularArtistBase(context) != nil { return await popularArtist(context) }  // CLA-259
         if ClasifyCore.Playlist.outsideArtistName(context) != nil { return await outsideArtist(context) }  // CLA-250 step E
         if context == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(context) {
-            guard let albums = try? await libraryAlbums(), let order = try? await order(of: context, in: albums) else { return nil }
-            let songs = albums.flatMap { $0.songs }
+            guard let library = try? await library(), let order = try? await order(of: context, in: library) else { return nil }
+            let songs = library.albums.flatMap { $0.songs }
             return order.map { songs[$0] }
         }
         guard context.hasPrefix(AppleMusicID.albumPrefix) else {
@@ -628,11 +628,29 @@ public enum AppleMusicReads {
     /// Albums shows them), read once in this session and shared while the read runs. A failed
     /// read leaves and throws its error. `forgetLibrary` clears it.
     static func libraryAlbums() async throws -> [LibraryAlbum] {
-        try await libraryRead.value { try await readLibrary() }
+        try await library().albums
+    }
+
+    /// The library read: its albums, and the orders of its songs (#1425: made once, off the main
+    /// thread, and kept as long as the read, so they always belong to its songs).
+    struct LibraryRead: Sendable { let albums: [LibraryAlbum], order: LibraryOrder }
+
+    static func library() async throws -> LibraryRead {
+        try await libraryRead.value {
+            let albums = try await readLibrary()
+            return LibraryRead(albums: albums, order: LibraryOrder {  // no covers: only the orders' fields count
+                albums.flatMap { entry in
+                    entry.songs.map {
+                        ClasifyCore.Track(id: "", title: $0.title, artist: $0.artistName, duration: 0,
+                                          album: entry.album, disc: $0.discNumber, number: $0.trackNumber)
+                    }
+                }
+            })
+        }
     }
 
     /// CLA-398: a read that failed, also at a time limit, is dropped, so the next open asks again.
-    private static let libraryRead = KeptRead<[LibraryAlbum]>()
+    private static let libraryRead = KeptRead<LibraryRead>()
 
     /// Forgets the library read, so that the next read asks MusicKit again.
     static func forgetLibrary() {
@@ -747,26 +765,11 @@ public enum AppleMusicReads {
     /// whose artist or album artist has the artist's name, in `Track.artistOrder`. The list
     /// screen and the player's queue both use this, so they always match. nil for an artist
     /// that the artists read can't find. Throws when the artists read fails.
-    static func order(of list: String, in albums: [LibraryAlbum]) async throws -> [Int]? {
-        let keys = named("list order") { () -> [ClasifyCore.Track] in
-            var keys: [ClasifyCore.Track] = []
-            for entry in albums {
-                for song in entry.songs {
-                    var key = track(song)  // no covers: only the order's fields count
-                    key.album = entry.album
-                    key.id = String(keys.count)
-                    keys.append(key)
-                }
-            }
-            return keys
-        }
-        if list == ClasifyCore.Playlist.songsID { return named("list order") { ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) } } }
+    static func order(of list: String, in library: LibraryRead) async throws -> [Int]? {
+        if list == ClasifyCore.Playlist.songsID { return await library.order.titles() }
         if artistNames[list] == nil { _ = try await artists() }  // after a relaunch or a library read again
         guard let name = artistNames[list] else { return nil }
-        return named("list order") {
-            let mine = keys.filter { $0.artist == name || $0.album?.artist == name }
-            return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }
-        }
+        return await library.order.artist(name)
     }
 
     /// Store `Track`s for library albums, in order, each carrying its album.
