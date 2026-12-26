@@ -25,7 +25,8 @@ struct BuildParts: Equatable, Sendable {
     /// Today's device with the Black wheel.
     static let invisible = BuildParts()
 
-    static func of(_ build: BodyBuild) -> BuildParts {
+    /// `custom` is the person's own build: the shell's parts, with its own wheel and marks.
+    static func of(_ build: BodyBuild, custom: CustomBody = CustomBody()) -> BuildParts {
         let blackWheel = Wheel(top: 0x131313, bottom: 0x131313, flush: true)
         let whiteWheel = Wheel(top: 0xffffff, bottom: 0xffffff, flush: true)
         return switch build {
@@ -34,6 +35,19 @@ struct BuildParts: Equatable, Sendable {
         case .graphite: BuildParts(shell: .graphite, center: .graphite, wheel: blackWheel, marks: 0xb7b7b7, border: .black)
         case .silver: BuildParts(shell: .silver, center: .silver, wheel: whiteWheel, marks: 0x626262, border: .black)
         case .silverBlack: BuildParts(shell: .silver, center: .silver, wheel: blackWheel, marks: 0xb7b7b7, border: .black)
+        case .custom: of(custom)
         }
+    }
+
+    private static func of(_ custom: CustomBody) -> BuildParts {
+        var parts: BuildParts = switch custom.shell {
+        case .invisible: .invisible
+        case .graphite: of(BodyBuild.graphite)
+        case .silver: of(BodyBuild.silver)
+        }
+        let look = custom.look
+        parts.wheel = Wheel(top: look.top, bottom: look.bottom, flush: look.flush)
+        parts.marks = look.marks
+        return parts
     }
 }
