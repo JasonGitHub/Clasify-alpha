@@ -195,7 +195,8 @@ public struct ShellKeep: Equatable, Sendable {
 
     /// What to draw and what to drop now; both are empty when nothing changed.
     public struct Step: Equatable, Sendable {
-        public var draw: [ShellMetal] = [], drop: [ShellMetal] = []
+        public var draw: [ShellMetal], drop: [ShellMetal]
+        public init(draw: [ShellMetal] = [], drop: [ShellMetal] = []) { (self.draw, self.drop) = (draw, drop) }
     }
 
     public mutating func step(used now: ShellMetal?, choosing open: Bool) -> Step {
