@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/snapshots"
           swift build -Xswiftc -warnings-as-errors
-          SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" swift test -Xswiftc -warnings-as-errors
+          SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" swift test -Xswiftc -warnings-as-errors --no-parallel  # TEMP timing only, never merge
       - name: Upload the snapshots so a person can compare them with the mockup
         if: always()
         uses: actions/upload-artifact@v4
