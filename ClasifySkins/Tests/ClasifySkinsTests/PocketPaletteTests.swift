@@ -41,7 +41,7 @@ import Testing
         expect(p.barTrack, Pocket.barTrackStops, "bar")
         #expect(p.quality == AudioBadgeLine.ink && p.dolby == AudioBadgeLine.dolbyInk && p.sun == BrightnessSun.ink)
         #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
-        #expect(p.messageMark.top == MessageMarkView.top && p.messageMark.bottom == MessageMarkView.bottom)
+        expect(p.messageMark, [(0, 0xc3cfdc), (1, 0x93a5b9)], "message mark")
         #expect(p.panel == AlbumPanel.color)
         #expect(p.coverEdge == nil && p.panelEdge == nil && p.emptyCoverDimTop == nil)
         #expect(p.emptyCoverDimBottom == nil && p.emptyCoverDimNote == nil)
