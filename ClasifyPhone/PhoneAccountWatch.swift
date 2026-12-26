@@ -190,8 +190,5 @@ final class PhoneAccountWatch {
         store.send(.libraryStale)  // the open list and Playlists read again in place
     }
 
-    private func seconds() -> Double {
-        let d = started.duration(to: clock.now).components
-        return Double(d.seconds) + Double(d.attoseconds) / 1e18
-    }
+    private func seconds() -> Double { started.duration(to: clock.now).inSeconds }
 }
