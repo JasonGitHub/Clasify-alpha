@@ -2,8 +2,8 @@ import Testing
 @testable import ClasifyCore
 
 /// CLA-408 (Jason "lets build it" 23:23 JST 12-26, Designer 2's body-build-spec.md): the iPhone's
-/// builds behind `Features.bodyBuild`, off for everyone. No saved value yet. The
-/// Settings row and its screens: `BodyMenuTests`.
+/// builds behind `Features.bodyBuild`, off for everyone. The Settings
+/// row and its screens: `BodyMenuTests`. What is saved: `BodySavedTests`.
 @Suite struct BodyBuildTests {
     func state(_ platform: Platform, on: Bool) -> AppState {
         var s = mainMenu()
@@ -35,16 +35,5 @@ import Testing
                 #expect(mac.shownBuild == .invisible && !mac.features.bodyBuild)
             }
         }
-    }
-
-    /// The saved values are today's with the switch on too, the wheel's color included.
-    @Test func theSavedValuesStay() {
-        var s = state(.phone, on: true)
-        (s.bodyBuild, s.wheelColor) = (.graphite, .red)
-        let store = FakeSettings(), before = FakeSettings()
-        s.settings.save(to: store)
-        s.bodyBuild = .invisible
-        s.settings.save(to: before)
-        #expect(store.values == before.values && store.values["settings.wheelColor"] == "Red")
     }
 }
