@@ -1372,6 +1372,12 @@ public struct AppState: Equatable, Sendable {
     public var localOnDrive: Bool { localEmpty && !tracks(in: Playlist.libraryID).isEmpty }
     /// When About opened (card BF). Its scroll bar shows from 0.3 s after (change 207).
     public var aboutAt: Double = 0
+    /// #1360: whether the person got the app before `Founder.cutoff` (`.appFirstGot`), or nil
+    /// while not known. In memory only.
+    public var founderNow: Bool?
+    /// #1360: `founderNow` as it was when About opened: About decides once, so no row moves
+    /// when the answer comes while it shows.
+    public var aboutFounder = false
     /// About is one page that scrolls 3 wheel steps (card BS, changes 294 and 295; card BF.2).
     /// Its step is the frame's `off`. Each stop ends on a whole row. At step 1 the Status row is
     /// selected when it opens; from step 2 Licenses is selected, and a press opens Licenses.

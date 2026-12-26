@@ -54,7 +54,7 @@ extension Action {
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
-            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .flowStep, .lineCancel:
+            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .flowStep, .lineCancel:
             return false
         }
     }

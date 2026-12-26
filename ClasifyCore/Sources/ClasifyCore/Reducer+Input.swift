@@ -456,6 +456,7 @@ extension ReducerRun {
                 // Card BF: it opens at the top. The scroll bar shows from 0.3 s for 1.5 s.
                 s.stack.append(Frame(screen: .about))
                 s.aboutAt = now; s.scrollUntil = now + 0.3 + scrollBarTime
+                s.aboutFounder = s.founderNow == true  // #1360: decided once, at open
                 s.aboutWaveAt = now + AppState.aboutWaveDelay; s.aboutIdleAt = 0  // change 210: it waves hello
             case .license(let i): s.stack.append(Frame(screen: .license(i)))  // change 213: its text
             case .activatedAs: break  // card BF.2: the one row of Activation does nothing
