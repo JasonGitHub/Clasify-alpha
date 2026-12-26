@@ -105,3 +105,28 @@ extension PocketSnapshotTests {
         }
     }
 }
+
+extension InnerStatesTests {
+    /// CLA-407 changes the front screen only. The Duo's inner screen shows `InnerMessageLook` with
+    /// its own words (not `Labels`): the whole picture is that view on the neutral background, so
+    /// the front's cloud, grey button or title bar can never show there.
+    @Test func theInnerAccessOffKeepsItsOwnWordsAndView() throws {
+        let state = Self.accessOff()
+        #expect(state.innerShows && state.innerLook == .accessOff)  // `PocketSkin` draws the inner screen, not the front's
+        let message = InnerMessage(mark: .notes, title: "Access Is Off", line: "Turn it on in Settings.",
+                                   button: "Open Settings", action: .openSettings)
+        #expect(InnerStates.message(state.innerLook) == message)
+        for size in [Self.duo, Self.side] {
+            let inner = InnerAlbumFrame(state: state, place: 4, size: size, scrolls: false, lightTime: 0)
+                .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
+            let want = ZStack(alignment: .topLeading) {
+                InnerStateBackdrop().frame(width: size.width, height: size.height)
+                InnerMessageLook(message: message, layout: InnerLayout(width: size.width, height: size.height))
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading).clipped()
+            let a = try PocketSnapshotTests().drawn(inner, scale: 2), b = try PocketSnapshotTests().drawn(want, scale: 2)
+            let ours = try #require(K3DRimTests.rgba(a, a.width, a.height)), built = try #require(K3DRimTests.rgba(b, b.width, b.height))
+            #expect(ours.count == built.count && PixelDiff.worst(ours, built) <= 1, "\(size)")
+        }
+    }
+}
