@@ -273,10 +273,10 @@ public final class AppleMusicLibrary: Library {
         }
         let running = libraryReads > 0  // CLA-399 (log only): the library read still runs
         let all = try await readShared(ClasifyCore.Playlist.libraryID)
-        let albums = try await AppleMusicReads.libraryAlbums()
-        guard all.count == albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
+        let library = try await AppleMusicReads.library()
+        guard all.count == library.albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
         let ordering = ContinuousClock.now
-        guard let order = try await AppleMusicReads.order(of: id, in: albums) else { throw AppleMusicReadError.missing }
+        guard let order = try await AppleMusicReads.order(of: id, in: library) else { throw AppleMusicReadError.missing }
         if PlayLog.shared.isOn {  // CLA-399 (log only): the parts of a half screen's cover wait
             HalfCoverClock.shared.library(id, .init(orderMs: PlayLog.ms(since: ordering), running: running, songs: all.count))
         }
