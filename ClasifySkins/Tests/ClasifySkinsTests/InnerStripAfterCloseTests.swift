@@ -31,7 +31,11 @@ import Testing
     }
 
     /// Where an album's cover (album 4's unless named) is drawn: the mean x, in window points,
-    /// of the pixels in its own colour, and how many there are.
+    /// of the pixels in its own colour, and how many there are. CLA-409: only above the Now
+    /// Playing bar, as the bar shows the playing song's small cover in the same colour; and in
+    /// the colour with up to 25 % black over it, as `InnerStripPose` darkens a cover on its way to
+    /// the side (`dark`, 20 % on the first side cover). With the full colour only, the drags below
+    /// lost the cover after move 6 and read the bar's small cover (runs 51962801626, 51985201908).
     static func coverX(_ rig: Rig, _ name: String = "c4") throws -> (x: Double, count: Int) {
         coverX(in: try picture(rig), rig, name)
     }
@@ -51,16 +55,22 @@ import Testing
             c?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
         let want = colour(name)
+        // Black over a colour keeps its red and blue in step with its green.
+        let red = Double(want.r) / Double(want.g), blue = Double(want.b) / Double(want.g)
+        let darkest = want.g * 3 / 4, lightest = min(want.g + 10, 255)
+        let k = Double(w) / Double(rig.window.frame.width)
+        let barTop = min(Int(InnerMeasures.duo.barTop * k), h)
         var sum = 0, n = 0
-        for y in stride(from: 0, to: h, by: 2) {
+        for y in stride(from: 0, to: barTop, by: 2) {
             for x in stride(from: 0, to: w, by: 2) {
                 let i = (y * w + x) * 4
-                if abs(Int(bytes[i]) - want.r) <= 10 && abs(Int(bytes[i + 1]) - want.g) <= 10 && abs(Int(bytes[i + 2]) - want.b) <= 10 {
+                let g = Int(bytes[i + 1])
+                guard g >= darkest && g <= lightest else { continue }  // most pixels end here: a quick search
+                if abs(Double(bytes[i]) - Double(g) * red) <= 5 && abs(Double(bytes[i + 2]) - Double(g) * blue) <= 5 {
                     sum += x; n += 1
                 }
             }
         }
-        let k = Double(w) / Double(rig.window.frame.width)
         return (n == 0 ? -1 : Double(sum) / Double(n) / k, n)
     }
 
@@ -109,6 +119,9 @@ import Testing
     static func compare(_ xs: [Double], _ want: [Double], _ name: String) {
         let gaps = zip(xs, want).map { abs($0 - $1) }
         let moved = abs((want.last ?? 0) - (want.first ?? 0))
+        // CLA-409: the finger moves the same way each time, so a move with no step was not read from the cover.
+        let steps = zip(want, want.dropFirst()).map { $0 - $1 }
+        #expect(steps.allSatisfy { $0 > 3 }, "the drag never opened does not move the cover at each move: \(want.map { Int($0) })")
         print("Inner strip after close \(name): off by \(gaps.map { Int($0) }) (the drag moves the cover \(Int(moved)) pt)")
         #expect(moved > 20, "the drag hardly moves the cover: \(Int(moved)) pt")
         let most = gaps.max() ?? 0
@@ -160,8 +173,8 @@ import Testing
     /// left are counted before the picture's pixels are searched, as that search is slow on a
     /// loaded runner (run 51929165671: a picture of the glide's start, 207 pt, was counted at
     /// 0.34 albums left). Then where the cover rests.
-    /// CLA-409: a side cover is drawn 20 % and more darker (`InnerStripPose`, `dark`), so album 6
-    /// has its own colour only near the middle: a read may find none (run 51957160257).
+    /// CLA-409: `coverX` finds a cover up to the first side place. Album 6 starts one further
+    /// out, darker and partly covered, so an early read may find none (run 51957160257).
     /// `jump`: the window draws the old fault (`theOldJumpIsStillFound`), album 6 in the middle at
     /// once, while the albums left are those of the real glide.
     static func tapSix(_ rig: Rig, _ name: String, jump: Bool = false) async throws -> Glide {
@@ -196,8 +209,8 @@ import Testing
     }
 
     /// CLA-409: the first picture read in the glide, for `SNAPSHOT_DIR`, and what it shows of
-    /// albums 4 and 6. Early reads found album 6's colour at 207 pt, left of the middle, where
-    /// album 6 is not drawn: the picture tells what those pixels are.
+    /// albums 4 and 6. Its pictures showed what early reads found at 207 pt, left of the middle:
+    /// the small cover in the Now Playing bar, as the tap puts album 6's song there at once.
     static func saveFirst(_ image: CGImage, _ rig: Rig, _ name: String) throws {
         let four = coverX(in: image, rig, "c4"), six = coverX(in: image, rig, "c6")
         print("Inner strip tap \(name), first read: album 4 x \(Int(four.x)) (\(four.count) pixels), album 6 x \(Int(six.x)) (\(six.count) pixels)")
@@ -212,7 +225,7 @@ import Testing
     /// cover's mean x is not in step with the place (side covers are packed and turned; run
     /// 51411080206 read 263 pt off at 0.53 album left and 11 pt after a close). A window read can
     /// lag behind the state (runs 51382011162, 51386534762), which only puts the cover farther,
-    /// so this bound holds. CLA-409: in the middle the cover has its full colour, so a read that
+    /// so this bound holds. CLA-409: in the middle the cover is always found, so a read that
     /// finds none of it shows no jump.
     static func jumps(_ got: Glide) -> [String] {
         got.reads.enumerated().compactMap { k, read in

@@ -40,8 +40,13 @@ public final class AppleMusicLibrary: Library {
     /// a loop.
     public var onRereadForCovers: (@MainActor () -> Void)?
     /// Build 131: the cover IDs remembered from the last launches (the iPhone), by song, for a
-    /// playlist's song cover after a start with no network. Nil: none.
-    public var rememberedCover: (@MainActor (String) -> (small: String, large: String?)?)?
+    /// playlist's song cover after a start with no network, and (#1425) for the songs' covers
+    /// before Apple is asked. Nil: none.
+    public var rememberedCover: (@MainActor (String) -> (small: String, large: String?)?)? {
+        didSet { AppleMusicReads.savedCover = rememberedCover }
+    }
+    /// #1425: the quiet check of the known covers, one at a time.
+    private var coverCheck: Task<Void, Never>?
     private var coverReread: Task<Void, Never>?
     private var coverRereadAsked = false
 
@@ -58,6 +63,23 @@ public final class AppleMusicLibrary: Library {
             // The read with missing covers is not fresh: Songs and each artist read the
             // library again too, not only sort the old read (`rereadLibrary(keepFresh:)`).
             self.libraryReadAt = nil
+            self.onRereadForCovers?()
+        }
+    }
+
+    /// #1425: after a read, the known covers that are due are asked again quietly
+    /// (`CatalogCoverReader.recheckAfter` later, so the list shows first). Only when one changed,
+    /// the shown lists read again, with the covers known by then.
+    private func checkKnownCovers() {
+        guard coverCheck == nil, AppleMusicReads.catalogReader.hasDue else { return }
+        coverCheck = Task { [weak self] in
+            await Retry.sleep(CatalogCoverReader.recheckAfter)
+            guard !Task.isCancelled else { return }
+            let changed = await AppleMusicReads.recheckCovers()
+            guard !Task.isCancelled, let self else { return }
+            self.coverCheck = nil
+            guard changed else { return }
+            self.libraryReadAt = nil  // Songs and each artist read the library again too
             self.onRereadForCovers?()
         }
     }
@@ -204,6 +226,7 @@ public final class AppleMusicLibrary: Library {
                 tracks = try await readShared(id)
             }
             failures[id] = nil
+            checkKnownCovers()  // here, so also after a library reread (`rereadLibrary`)
             return tracks
         } catch {
             failed(id, error)
@@ -273,10 +296,10 @@ public final class AppleMusicLibrary: Library {
         }
         let running = libraryReads > 0  // CLA-399 (log only): the library read still runs
         let all = try await readShared(ClasifyCore.Playlist.libraryID)
-        let albums = try await AppleMusicReads.libraryAlbums()
-        guard all.count == albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
+        let library = try await AppleMusicReads.library()
+        guard all.count == library.albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
         let ordering = ContinuousClock.now
-        guard let order = try await AppleMusicReads.order(of: id, in: albums) else { throw AppleMusicReadError.missing }
+        guard let order = try await AppleMusicReads.order(of: id, in: library) else { throw AppleMusicReadError.missing }
         if PlayLog.shared.isOn {  // CLA-399 (log only): the parts of a half screen's cover wait
             HalfCoverClock.shared.library(id, .init(orderMs: PlayLog.ms(since: ordering), running: running, songs: all.count))
         }
@@ -578,6 +601,9 @@ public final class AppleMusicLibrary: Library {
         coverReread?.cancel()
         coverReread = nil
         coverRereadAsked = false
+        coverCheck?.cancel()
+        coverCheck = nil
+        AppleMusicReads.catalogReader.forget()
         songCoverReads.values.forEach { $0.cancel() }
         songCoverReads = [:]
         songCovers = [:]

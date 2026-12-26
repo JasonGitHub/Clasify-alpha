@@ -663,6 +663,12 @@ public final class Store {
         } else {
             effects = reduce(&state, action, env)
         }
+        afterReduce(action, before: before, effects: effects)
+    }
+
+    /// What follows the reducer: the log, the timeline, the saves, the sounds and the effects. In its
+    /// own function, so `reduce` does not pay for its debug stack frame (reducer stack limit).
+    @inline(never) private func afterReduce(_ action: Action, before: AppState, effects: [Effect]) {
         // CLA-393: a progress report that changed nothing is not a write, so a copy being
         // prepared stays good (the library reports at the end of every list read).
         if Self.changedNothing(action, from: before, to: state, effects: effects) { unwrote() }
