@@ -37,6 +37,8 @@ struct PocketPalette: Equatable, Sendable {
     var detail: Color
     /// A setting's value.
     var value: Color
+    /// CLA-408: the thin line around a color's circle (white on the selected row).
+    var swatchLine: Color
     var titleBar: Fade
     var titleBarLine: Color
     /// The white light under the lower edge of the play mark and the offline mark: its color at
@@ -162,6 +164,7 @@ extension PocketPalette {
         ink: Color(hex: 0x1b1f24),
         detail: Color(hex: 0x9ba3ad),
         value: Color(hex: 0x1f6fd1),
+        swatchLine: Color(hex: 0x000000, opacity: 0.3),
         titleBar: Fade(Color(hex: 0xffffff), Color(hex: 0xc9d2db)),
         titleBarLine: Color(hex: 0x8f99a3),
         markLightMiddle: Color(hex: 0xffffff, opacity: 0.5), markLightEnd: Color(hex: 0xffffff, opacity: 0.95),
@@ -230,6 +233,7 @@ extension PocketPalette {
         ink: Color(hex: 0xf2f4f6),
         detail: Color(hex: 0x8b95a0),
         value: Color(hex: 0x6db1f5),
+        swatchLine: Color(hex: 0xffffff, opacity: 0.35),
         titleBar: Fade(Color(hex: 0x454b53), Color(hex: 0x272b31)),
         titleBarLine: Color(hex: 0x3a4149),
         // The built light, 0.5 and 0.95, brought down so that it ends at 16 %.

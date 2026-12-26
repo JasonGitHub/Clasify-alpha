@@ -293,15 +293,21 @@ public enum Screen: Equatable, Sendable {
     case brightness
     /// CLA-373: one of the iPhone's Settings groups (Music, Screen, Wheel), a list of its rows.
     case settingsGroup(SettingsGroup)
+    /// CLA-408: the iPhone's Body list (`BodyBuild`): a turn changes the whole device at once.
+    case bodies
+    /// CLA-408: the person's own build: Shell, Wheel Color, Wheel Text, Text Color.
+    case customBody
+    /// CLA-408: one color with three bars the wheel moves (`BodyColorBar`).
+    case bodyColor(BodyColorPart)
 
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
         switch self {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search,
-            .settingsGroup, .artistAlbums:
+            .settingsGroup, .artistAlbums, .bodies, .customBody:
             true
-        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: false
+        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness, .bodyColor: false
         }
     }
 
@@ -375,6 +381,12 @@ public enum Row: Equatable, Sendable {
     /// CLA-373: the iPhone's group rows in Settings (Music, Screen, Wheel). Each opens
     /// `Screen.settingsGroup`.
     case settingsGroup(SettingsGroup)
+    /// CLA-408: the iPhone's "Body" row, right above Wheel. It opens `Screen.bodies`. The Mac's is `body`.
+    case bodies
+    /// One build in the Body list.
+    case build(BodyBuild)
+    /// The rows of `Screen.customBody`: Shell, Wheel Color, Wheel Text (Auto or Custom), Text Color.
+    case customShell, customWheel, customTextMode, customText
     /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
     case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
@@ -1113,6 +1125,13 @@ public struct AppState: Equatable, Sendable {
     /// The iPhone's Wheel setting (`Features.wheelColor`). Black (the default) is today's wheel;
     /// always Black on the Mac.
     public var wheelColor = WheelColor.black
+    /// The iPhone's build (`Features.bodyBuild`). Invisible (the default) is today's device. The
+    /// Body list sets it; not saved yet. The skin draws `shownBuild`.
+    public var bodyBuild = BodyBuild.invisible
+    /// The person's own build, which Custom shows. Kept while another build shows.
+    public var custom = CustomBody()
+    /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
+    public var bodyBuildTest = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;
     /// always Light on the Mac, which keeps its Clicker for the sound and the tap.
     public var haptics = HapticsLevel.light

@@ -100,6 +100,8 @@ final class PhoneModel {
     @ObservationIgnored private let accountWatch: PhoneAccountWatch
     /// CLA-367 PR 3: the songs' cover IDs between launches (`coverIDs.json` in Caches).
     @ObservationIgnored private let coverIDs = PhoneCoverIDs()
+    /// CLA-408: the metal shells' pictures, in memory only.
+    @ObservationIgnored private var shellKeep = ShellKeep()
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
@@ -221,6 +223,7 @@ final class PhoneModel {
             MainActor.assumeIsolated {
                 artwork.memoryWarning()
                 self?.tinyCopiesDropped()  // CLA-308 part 1: back at most once, at the next visit
+                if let keep = self?.shellKeep { ShellImages.shared.run(keep.memoryWarning()) }  // CLA-408
                 PhoneMemory.log(MemoryLine.memoryWarning, artwork: artwork)  // play log: memory line
             }
         }
@@ -283,6 +286,7 @@ final class PhoneModel {
                 work.measure("beat:coverTapMiss") { self?.coverTapMiss(store?.state ?? state) }  // #1340 (log only)
                 work.measure("beat:cantReach") { self?.cantReach(store?.state ?? state) }  // #1292 (log only)
                 work.measure("beat:offlineMode") { self?.offlineMode(store?.state ?? state) }  // CLA-365 PR B
+                work.measure("beat:shells") { self?.keepShells(store?.state ?? state) }  // CLA-408
                 work.measure("beat:offlineCovers") { self?.offlineCovers(store?.state ?? state) }  // offline main menu (Jason 16:40 JST 12-18)
                 MainWork.shared.set(on: fastUntil != nil)  // first-run freezes: on while the first run moves
                 frameRate.timeWork(at: CACurrentMediaTime())  // smooth moves PR 1: off `MainWork.linger` after the last move
@@ -300,6 +304,13 @@ final class PhoneModel {
     /// the Simulator's walk and hand mode.
     private func cantReach(_ state: AppState) {
         for line in cantReachLog.lines(for: state, now: Dependencies.live.now(), fake: fakeLibrary) { PlayLog.shared.add(line) }
+    }
+
+    /// CLA-408: both metal shells are drawn, off the main thread, while the person can choose a
+    /// body; then only the shown one stays. Nothing runs for the two black builds outside of it.
+    private func keepShells(_ state: AppState) {
+        guard state.features.bodyBuild else { return }
+        ShellImages.shared.run(shellKeep.step(used: ShellImages.metal(in: state), choosing: state.choosesBody))
     }
 
     /// #1340 (log only): why Now Playing's cover takes no tap, once per song.

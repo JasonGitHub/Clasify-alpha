@@ -10,6 +10,20 @@ import SwiftUI
 enum FirstRunLight {
     /// The color: cool white rgb(205, 228, 255).
     static let color = (r: 205.0 / 255, g: 228.0 / 255, b: 1.0)
+    /// The color of the center hint and the tour hints. `white` is the built cool white. On a white
+    /// wheel it cannot be seen, so `blue` has the colors of the built blue hints (`GlowingLabel`):
+    /// label #3f8de0, glow #5aa3f0 (CLA-408, Designer 2). When, how strong and the breath: the same.
+    enum Hint: String, Sendable {
+        case white, blue
+
+        /// The center light and its wrap, and the glow of a tour hint's `layer`.
+        var light: (r: Double, g: Double, b: Double) { self == .white ? FirstRunLight.color : Self.blueGlow }
+        func glow(_ layer: (Double, Double, Double)) -> (Double, Double, Double) { self == .white ? layer : Self.blueGlow }
+        /// A tour hint's copy of its label.
+        var copy: (r: Double, g: Double, b: Double) { self == .white ? (1, 1, 1) : (63.0 / 255, 141.0 / 255, 224.0 / 255) }
+        private static let blueGlow = (r: 90.0 / 255, g: 163.0 / 255, b: 240.0 / 255)
+    }
+
     /// The mock's button radius (80.325 / 2): the light's r values are in its points.
     static let mockButton = 80.325 / 2
     /// The light ends at r 65 (mock points).
@@ -75,13 +89,15 @@ enum FirstRunLight {
     /// (`width` x `height` pixels at `scale`, rows from the top, the label centred with
     /// `playPad` points around it). Each CSS drop-shadow goes under what is drawn so far, as in
     /// the mock. Premultiplied, with the fine noise; 0 where the glow is 0.
-    static func playGlow(mask: [Double], width: Int, height: Int, scale: CGFloat, unit: CGFloat) -> CGImage? {
-        var r = mask, g = mask, b = mask, a = mask
+    static func playGlow(mask: [Double], width: Int, height: Int, scale: CGFloat, unit: CGFloat, hint: Hint = .white) -> CGImage? {
+        let copy = hint.copy
+        var r = mask.map { $0 * copy.r }, g = mask.map { $0 * copy.g }, b = mask.map { $0 * copy.b }, a = mask
         for layer in playShadows {
             let shadow = blurred(a, width: width, height: height, sigma: layer.blur * Double(unit * scale))
+            let rgb = hint.glow(layer.rgb)
             for i in 0..<a.count {
                 let under = shadow[i] * layer.opacity * (1 - a[i])
-                r[i] += layer.rgb.0 * under; g[i] += layer.rgb.1 * under; b[i] += layer.rgb.2 * under
+                r[i] += rgb.0 * under; g[i] += rgb.1 * under; b[i] += rgb.2 * under
                 a[i] += under
             }
         }
@@ -111,12 +127,12 @@ enum FirstRunLight {
     /// `ImageRenderer`, then `playGlow`. Drawn once per label `key`, size, unit and scale: Prev and
     /// Next have the same size but not the same shape.
     @MainActor static func playGlow(size: CGSize, unit: CGFloat, scale: CGFloat, key name: String,
-                                    text: TextLook = TextLook(), label: some View) -> CGImage? {
+                                    text: TextLook = TextLook(), hint: Hint = .white, label: some View) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let key = "play-\(name)-\(size.width)x\(size.height)-\(unit)-\(scale)-\(text)"
+        let key = "play-\(name)-\(size.width)x\(size.height)-\(unit)-\(scale)-\(text)-\(hint)"
         if let drawn = images[key] { return drawn }
         guard let shape = labelMask(size: size, pad: playPad(unit: unit), scale: scale, text: text, label: label) else { return nil }
-        let drawn = playGlow(mask: shape.mask, width: shape.width, height: shape.height, scale: scale, unit: unit)
+        let drawn = playGlow(mask: shape.mask, width: shape.width, height: shape.height, scale: scale, unit: unit, hint: hint)
         images[key] = drawn
         return drawn
     }
@@ -179,20 +195,20 @@ enum FirstRunLight {
     @MainActor private static var images: [String: CGImage] = [:]
 
     /// The light (`wrap` false) or the wrap, drawn once per button radius and pixel scale.
-    @MainActor static func cached(button: CGFloat, scale: CGFloat, wrap: Bool = false) -> CGImage? {
-        let key = "\(wrap)-\(button)-\(scale)"
+    @MainActor static func cached(button: CGFloat, scale: CGFloat, wrap: Bool = false, hint: Hint = .white) -> CGImage? {
+        let key = "\(wrap)-\(button)-\(scale)-\(hint)"
         if let drawn = images[key] { return drawn }
-        let drawn = wrap ? wrapImage(button: button, scale: scale) : image(button: button, scale: scale)
+        let drawn = wrap ? wrapImage(button: button, scale: scale, hint: hint) : image(button: button, scale: scale, hint: hint)
         images[key] = drawn
         return drawn
     }
 
     /// The light for a button of radius `button` points, at `scale` pixels a point: 2 x 65
-    /// mock points across, color rgb(205,228,255), alpha from `alpha(r:)`. Drawn once by
+    /// mock points across, color `hint.light`, alpha from `alpha(r:)`. Drawn once by
     /// `SoftGlow.radial` (curve plus fine noise, 0 where the curve is 0); the view only changes
     /// its opacity and scale.
-    static func image(button: CGFloat, scale: CGFloat) -> CGImage? {
-        let k = Double(button) / mockButton
+    static func image(button: CGFloat, scale: CGFloat, hint: Hint = .white) -> CGImage? {
+        let k = Double(button) / mockButton, color = hint.light
         return SoftGlow.radial(radius: CGFloat(end * k), scale: scale, red: color.r, green: color.g, blue: color.b) { r in
             alpha(r: r / k)
         }
@@ -209,8 +225,9 @@ enum FirstRunLight {
     }
 
     /// The wrap for a button of radius `button` points, drawn once by `SoftGlow.radial`.
-    static func wrapImage(button: CGFloat, scale: CGFloat) -> CGImage? {
-        SoftGlow.radial(radius: button, scale: scale, red: color.r, green: color.g, blue: color.b) { r in
+    static func wrapImage(button: CGFloat, scale: CGFloat, hint: Hint = .white) -> CGImage? {
+        let color = hint.light
+        return SoftGlow.radial(radius: button, scale: scale, red: color.r, green: color.g, blue: color.b) { r in
             wrap(r / Double(button))
         }
     }
@@ -222,13 +239,14 @@ enum FirstRunLight {
 struct CenterLight: View {
     let from: Double
     let radius: CGFloat
+    var hint = FirstRunLight.Hint.white
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.displayScale) private var displayScale
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
         let side = 2 * FirstRunLight.end * radius / FirstRunLight.mockButton
-        let image = FirstRunLight.cached(button: radius, scale: displayScale)
+        let image = FirstRunLight.cached(button: radius, scale: displayScale, hint: hint)
         TimelineView(.animation(minimumInterval: effectInterval, paused: fixedTime != nil)) { context in
             let now = FirstRunLight.center(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from)
             if let image {
@@ -250,13 +268,14 @@ struct CenterLight: View {
 struct CenterWrap: View {
     let from: Double
     let radius: CGFloat
+    var hint = FirstRunLight.Hint.white
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        let image = FirstRunLight.cached(button: radius, scale: displayScale, wrap: true)
+        let image = FirstRunLight.cached(button: radius, scale: displayScale, wrap: true, hint: hint)
         TimelineView(.animation(minimumInterval: effectInterval, paused: fixedTime != nil)) { context in
             if let image {
                 Image(decorative: image, scale: displayScale)
@@ -279,6 +298,7 @@ struct PlayHintLabel<Label: View>: View {
     let unit: CGFloat
     /// Which label: the drawn glow is kept per label.
     let key: String
+    var hint = FirstRunLight.Hint.white
     let label: Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -293,7 +313,7 @@ struct PlayHintLabel<Label: View>: View {
                 GeometryReader { frame in
                     let pad = FirstRunLight.playPad(unit: unit)
                     if let glow = FirstRunLight.playGlow(size: frame.size, unit: unit, scale: displayScale, key: key,
-                                                             text: .init(size: dynamicTypeSize, weight: legibilityWeight), label: label) {
+                                                             text: .init(size: dynamicTypeSize, weight: legibilityWeight), hint: hint, label: label) {
                         TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
                             Image(decorative: glow, scale: displayScale)
                                 .resizable()
