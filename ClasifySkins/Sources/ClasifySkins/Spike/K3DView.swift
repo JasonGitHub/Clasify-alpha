@@ -792,6 +792,8 @@ final class K3DLayerView: MTKView {
     /// CLA-299 (fix-series run 6): the angle of the last frame drawn; a frame that leaves angle 0
     /// starts a spin.
     var drawnAngle = 0.0
+    /// CLA-405: the tilt of the last frame drawn, in degrees.
+    var drawnTilt = 0.0
     /// CLA-299: skips a draw while a presented frame waits for its commit (`K3DPresentGate`).
     private(set) var presentGate = K3DPresentGate()
 
@@ -1438,9 +1440,15 @@ final class K3DLayerView: MTKView {
         // frame skipped, the old turned body showed behind it (frame test, main b04fd2f).
         let turned = abs(view.drawnAngle) > Self.restAngle, turnEnds = turned && abs(pose.angle) <= Self.restAngle
         let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size || turnEnds
+        // CLA-405: the 2D device starts to come back at 2 degrees off the front, so the first frame
+        // that near, after one further off, is drawn too (frame test: the 2D device 75 % back over a
+        // body at -2.1). Only while fewer than 2 frames wait, as for a spin's start: it never takes
+        // the last of the 3 drawables.
+        let nearsFront = K3DFlip.offRest(angle: view.drawnAngle, tilt: view.drawnTilt) > K3DShader.restAngle
+            && K3DFlip.offRest(angle: pose.angle, tilt: pose.tilt) <= K3DShader.restAngle && view.presentGate.waiting < 2
         // Fix-series run 6 (TURN_LATE): the first frame that leaves angle 0 is a spin's start.
         let spinStart = abs(pose.angle) > Self.restAngle && !turned
-        guard view.mayTakeDrawable(handover: handover, spinStart: spinStart) else { return false }
+        guard view.mayTakeDrawable(handover: handover || nearsFront, spinStart: spinStart) else { return false }
         steps?.lap("gate")
         let current = view.currentDrawable
         waited("currentDrawable")
@@ -1479,6 +1487,7 @@ final class K3DLayerView: MTKView {
         view.drawnShows = shows
         view.drawnPlace = (center, view.bounds.size)
         view.drawnAngle = pose.angle
+        view.drawnTilt = pose.tilt
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
         waited("encode")
         buffer.commit()
