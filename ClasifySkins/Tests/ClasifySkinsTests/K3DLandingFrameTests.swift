@@ -50,6 +50,16 @@ import Testing
         #expect(try !skips(drawn: drawn, angle: angle))
     }
 
+    /// A tilt hides the 2D device as an angle does (`K3DFlip.offRest`), so it counts here too.
+    @Test(.enabled(if: hasMetal)) func aTiltThatGoesBackToTheFrontIsNeverSkipped() throws {
+        let renderer = try #require(K3DRenderer.shared), center = CGPoint(x: 444, y: 511.5)
+        let view = lastDrawn(at: 0, center: center)
+        view.drawnTilt = 20
+        view.presentedInTransaction()
+        _ = renderer.draw(in: view, pose: K3DPose(angle: 0, tilt: 1, black: false, shadow: true), center: center)
+        #expect(!view.presentGate.redraw)
+    }
+
     /// Two frames wait for their commit: one more could take the last of the 3 drawables and hold
     /// the main thread, so the first frame near the front waits too.
     @Test(.enabled(if: hasMetal)) func withTwoFramesWaitingTheFrameNearTheFrontWaits() throws {
