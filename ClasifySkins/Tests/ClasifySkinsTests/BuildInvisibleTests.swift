@@ -92,7 +92,12 @@ extension PocketSnapshotTests {
 
     /// Expects no pixel of `area` to differ. If one does, both pictures are saved
     /// (`build-differs-<name>-<a or b>.png`).
-    func expectEqual(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, _ area: BuildArea = .whole, _ name: String) throws {
+    func expectEqual(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, _ name: String) throws {
+        try expectEqual(a, b, .whole, name)
+    }
+
+    /// The same, for one area of the pictures.
+    func expectEqual(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, _ area: BuildArea, _ name: String) throws {
         let pixels = try differing(a, b, area)
         #expect(pixels == 0, "\(name): \(pixels) pixels differ")
         guard pixels > 0 else { return }

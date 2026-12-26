@@ -57,12 +57,12 @@ import Testing
             var s = tests.phoneLibrary()
             s.bodyBuildTest = true
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-            let shots = try [BodyBuild.invisible, .silver].map { build -> [UInt8] in
+            let shots = try [BodyBuild.invisible, .silver].map { (build: BodyBuild) -> [UInt8] in
                 s.bodyBuild = build
                 let shot = try tests.renderDark(s, phone, "build-border-\(build.rawValue)", artwork: .none).bitmap
                 let image = try #require(shot.cgImage)
                 // Whole pixels inside the screen, clear of its rounded corners.
-                let k = CGFloat(Snapshot.scale), r = look.screen.insetBy(dx: 7, dy: 7)
+                let k = CGFloat(PocketSnapshotTests.Snapshot.scale), r = look.screen.insetBy(dx: 7, dy: 7)
                 let cut = CGRect(x: (r.minX * k).rounded(), y: (r.minY * k).rounded(), width: (r.width * k).rounded(), height: (r.height * k).rounded())
                 let part = try #require(image.cropping(to: cut))
                 return try #require(K3DRimTests.rgba(part, part.width, part.height))
