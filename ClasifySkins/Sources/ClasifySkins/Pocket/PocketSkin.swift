@@ -150,7 +150,8 @@ public struct PocketSkin: View {
 
     /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
     private var phoneBody: some View {
-        PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43) {
+        let parts = BuildParts.of(state.shownBuild)  // CLA-408
+        return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
             // so Screen On's dark copy is drawn from the dimmed screen.
@@ -167,7 +168,7 @@ public struct PocketSkin: View {
                 wheelSize: side, buttonRadius: button,
                 // Classic feel (Designer 2): the play mark's bottom stays 17 wheel units above the wheel's bottom.
                 labelSpots: ClickWheel.labelSpots(size: side).merging([.play: CGPoint(x: side / 2, y: (ClickWheel.size - 17 - 9.6 * ClickWheel.Flat.glyphScale / 2) * side / ClickWheel.size)]) { $1 },
-                flat: .phone(color: state.wheelColor), pressAreas: .quarters, holdsCenter: state.centerHoldAdds,  // CLA-248; #809
+                flat: state.features.bodyBuild ? .phone(parts: parts) : .phone(color: state.wheelColor), pressAreas: .quarters, holdsCenter: state.centerHoldAdds,  // CLA-248; #809
                 centerLight: Self.centerLight(on: state.top.screen))
         }
         .environment(\.firstRunOpening, opening)

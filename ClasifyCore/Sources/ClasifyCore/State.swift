@@ -1113,6 +1113,11 @@ public struct AppState: Equatable, Sendable {
     /// The iPhone's Wheel setting (`Features.wheelColor`). Black (the default) is today's wheel;
     /// always Black on the Mac.
     public var wheelColor = WheelColor.black
+    /// The iPhone's build (`Features.bodyBuild`). Invisible (the default) is today's device. Memory
+    /// only, and only tests set it yet. The skin draws `shownBuild`.
+    public var bodyBuild = BodyBuild.invisible
+    /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
+    public var bodyBuildTest = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;
     /// always Light on the Mac, which keeps its Clicker for the sound and the tap.
     public var haptics = HapticsLevel.light
