@@ -43,7 +43,9 @@ struct PhoneAbout: View {
         var rows: [(String, String?)] = [("Songs", number(counts.songs)), ("Albums", number(counts.albums)),
                                          ("Playlists", number(counts.playlists)), ("Version", Labels.aboutVersion(in: state)),
                                          ("Service", state.words.service)]
-        if !state.founderEdition { rows.append(("Wheel", state.wheelColor.rawValue)) }  // founders: the gold line
+        if !state.founderEdition {  // founders: the gold line
+            rows.append(state.features.bodyBuild ? ("Body", state.shownBuild.rawValue) : ("Wheel", state.wheelColor.rawValue))  // CLA-408
+        }
         rows.append(("Model", "myPod for iPhone"))
         return rows
     }
