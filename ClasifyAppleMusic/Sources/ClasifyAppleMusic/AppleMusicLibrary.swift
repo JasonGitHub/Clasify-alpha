@@ -189,7 +189,6 @@ public final class AppleMusicLibrary: Library {
 
     public func tracks(of playlist: String) async -> [ClasifyCore.Track]? {
         let tracks = await read(playlist)
-        checkKnownCovers()
         if let tracks { onProgress?(playlist, tracks.count, tracks.count, Set(tracks.compactMap(\.album)).count) }
         return tracks
     }
@@ -227,6 +226,7 @@ public final class AppleMusicLibrary: Library {
                 tracks = try await readShared(id)
             }
             failures[id] = nil
+            checkKnownCovers()  // here, so also after a library reread (`rereadLibrary`)
             return tracks
         } catch {
             failed(id, error)
