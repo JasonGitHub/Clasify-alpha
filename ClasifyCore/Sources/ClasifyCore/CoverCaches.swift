@@ -49,7 +49,7 @@ import Foundation
     }
 
     /// The large cache's covers and bytes now (the phone).
-    public var largeCount: (covers: Int, bytes: Int) { largeWatch.count.now }
+    var largeCount: (covers: Int, bytes: Int) { largeWatch.count.now }
 
     /// For the reloads line: "small cache 120 covers, 43.2 of 80.0 MB, 0 dropped; large cache
     /// 11 covers, 19.3 of 20.0 MB, 145 dropped (since the last line)". The drops count again
