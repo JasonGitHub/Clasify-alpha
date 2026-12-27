@@ -153,6 +153,9 @@ import Testing
         let first = Self.owned(Old.songs[0], 1)
         send(&s, .coversFound(ListFirstTests.landing(.found, [first, Self.owned(Old.songs[2], 3)])))
         #expect(s.albumCovers == [Old.other.id: Self.own(3).small])
+        s.artRow = .album(Old.album.id)
+        s.refreshArt()
+        #expect(s.mainArt.count == 1 && s.mainArt[0].coverID == nil)  // the empty square, not its own picture (Codex on #1454)
         var failed = s
         send(&s, .coversFound(ListFirstTests.landing(.found, [Old.songs[1]])))
         #expect(s.albumCovers[Old.album.id] == Old.small("a"))
