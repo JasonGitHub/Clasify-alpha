@@ -56,6 +56,7 @@ extension PhoneAbout {
 struct PhoneAboutEnd: View {
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
+    @Environment(\.pocketPalette) private var palette
     let state: AppState
     let cappy: CGFloat
 
@@ -65,11 +66,11 @@ struct PhoneAboutEnd: View {
             signature.padding(.top, 6)
             VStack(spacing: 0) {
                 ForEach(PocketAbout.legalLines(spotify: false), id: \.self) { line in
-                    PocketAbout.engraved(Text(line), PocketType(10), height: 14, PocketAbout.lineSteel)
+                    PocketAbout.engraved(Text(line), PocketType(10), height: 14, palette.aboutLines.fill)
                 }
             }
-            .shadow(color: .white.opacity(0.85), radius: 0, y: 1)
-            .shadow(color: .black.opacity(0.12), radius: 0, y: -0.5)
+            .shadow(color: palette.textBelow, radius: 0, y: 1)
+            .shadow(color: palette.textAbove, radius: 0, y: -0.5)
             .padding(.top, 12)
         }
         .frame(width: Pocket.screenWidth)
@@ -82,7 +83,7 @@ struct PhoneAboutEnd: View {
             let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate
             let now = state.aboutPose(at: t), into = t - now.since, k = cappy / 88
             ZStack {
-                EllipticalGradient(colors: [Color(hex: 0x1b1f24, opacity: 0.2), Color(hex: 0x1b1f24, opacity: 0)])
+                EllipticalGradient(colors: [palette.cappyShadow, palette.cappyShadow.opacity(0)])
                     .frame(width: 48 * k, height: 7 * k)
                     .offset(y: 43.5 * k)
                 ForEach(AboutPose.allCases, id: \.self) { pose in
@@ -109,12 +110,12 @@ struct PhoneAboutEnd: View {
     /// "Made with ♥ by Cappy": 14, the built line steel, the red heart 12 x 11.
     private var signature: some View {
         HStack(spacing: 4) {
-            PocketAbout.engraved(Text("Made with"), PocketType(14), height: 16, PocketAbout.lineSteel)
+            PocketAbout.engraved(Text("Made with"), PocketType(14), height: 16, palette.aboutLines.fill)
             Heart().fill(Color(hex: 0xe0565b)).frame(width: 12, height: 11)
-            PocketAbout.engraved(Text("by Cappy"), PocketType(14), height: 16, PocketAbout.lineSteel)
+            PocketAbout.engraved(Text("by Cappy"), PocketType(14), height: 16, palette.aboutLines.fill)
         }
         .frame(height: 16)
-        .shadow(color: .white.opacity(0.9), radius: 0, y: 1)
-        .shadow(color: .black.opacity(0.18), radius: 0, y: -0.5)
+        .shadow(color: palette.plateBelow, radius: 0, y: 1)
+        .shadow(color: palette.plateAbove, radius: 0, y: -0.5)
     }
 }

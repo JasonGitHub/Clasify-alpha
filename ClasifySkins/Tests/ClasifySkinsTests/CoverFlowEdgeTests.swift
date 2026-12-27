@@ -151,18 +151,18 @@ import Testing
     }
 
     /// Real-size pictures for the MATCH: the whole phone on Cover Flow in a window (1x), SE and Pro
-    /// Max, White and Blue, with covers and empty covers, to `SNAPSHOT_DIR` as
+    /// Max, White and Dark, with covers and empty covers, to `SNAPSHOT_DIR` as
     /// `cla363-<phone>-<glass>-<cover|none>-window-1x.png`. Taken before and after the fix.
     @Test func phonePicturesInAWindow() throws {
         let cover = try #require(PocketSnapshotTests.solidImage(red: 0.85, green: 0.35, blue: 0.2))
         let snapshots = PocketSnapshotTests()
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white, .dark] {
                 for (coverName, art) in [("cover", Artwork { _ in cover }), ("none", Artwork.none)] {
                     var s = snapshots.flowLibrary()
                     s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
                     s.top.sel = 2  // two covers on each side
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     let skin = PocketSkin(state: s, interactive: false, phone: true)
                         .environment(\.phoneSafeArea, phone.safe)
                         .environment(\.artwork, art)

@@ -180,13 +180,13 @@ extension PocketSnapshotTests {
             let phone = try #require(Self.phones.first { $0.name == name })
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
             let flow = try #require(loadingPlaces().first { $0.name == "coverflow" })
-            for glass in [ScreenGlass.white, .blue] {
-                let glassName = glass == .white ? "white" : "blue"
+            for glass in [ScreenGlass.white] {
+                let glassName = glass.rawValue.lowercased()
                 var shots: [String: NSBitmapImageRep] = [:]
                 for scale in [2, 1] {
                     for state in ["loading", "mid", "loaded"] {
                         var s = flow.state(state == "loading")
-                        s.screenGlass = glass
+                        s.phoneLook = glass
                         if state != "loading" { s.top.sel = 3 }  // "Dark Side / Artist 3"
                         let file = "phone-\(name)-cla349-coverflow-\(glassName)-\(state)\(scale == 1 ? "-1x" : "").png"
                         let time = state == "loading" ? 0.0 : state == "mid" ? 0.12 : 1
@@ -249,7 +249,7 @@ extension PocketSnapshotTests {
             for state in wanted[place.name] ?? [] {
                 for scale in [2, 1] {
                     var s = place.state(state == "loading")
-                    s.screenGlass = .white
+                    s.phoneLook = .white
                     let time = state == "loading" ? 0.75 : state == "mid" ? 0.87 : 1
                     let age: Double? = state == "mid" ? 0.12 : nil
                     try renderLoading(s, phone, "phone-pro-max-cla337-white-\(place.name)-\(state)\(scale == 1 ? "-1x" : "").png",
@@ -321,7 +321,7 @@ extension PocketSnapshotTests {
             let t = -0.1 + Double(k) / 60
             let loading = t < 0
             var s = flow.state(loading)
-            s.screenGlass = .white  // Jason's screen (the phone's default)
+            s.phoneLook = .white  // Jason's screen (the phone's default)
             // CLA-343: as `placeCoverFlow`, the load's end moves the middle off album 0 (the
             // loading frame's), here to album 3: the frames after it show album 3 at once.
             if !loading { s.top.sel = min(3, s.coverFlowAlbums.count - 1) }

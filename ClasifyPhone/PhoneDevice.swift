@@ -27,6 +27,12 @@ struct PhoneDevice: View {
                 .environment(\.wheelFeel, feel)
                 .background(Color.black.ignoresSafeArea())
         }
+            // The screens read the mode themselves in the same frame (`PhonePalette`); this one is for
+            // the lock screen card and the log.
+            .modifier(LookReport(state: store.state) { dark in
+                store.send(.systemLook(dark: dark))
+                Self.logLook(store.state.lookLine)
+            })
             .overlay { PhoneFoldCoverView() }  // #1293: black while a closed Duo's window is still wide
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
@@ -37,6 +43,14 @@ struct PhoneDevice: View {
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
     }
+
+    /// One play log line for the look when it changes (log only).
+    @MainActor static func logLook(_ line: String) {
+        guard line != lastLook else { return }
+        lastLook = line
+        PlayLog.shared.add(line)
+    }
+    @MainActor private static var lastLook = ""
 
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape
     /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.

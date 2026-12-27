@@ -77,7 +77,11 @@ import Testing
         #expect(AppState().rows(for: Frame(screen: .accessOff)) == [.openPrivacy, .useSpotify])  // the Mac
         // MENU does nothing there (card BM), so it never leads to a color pick. Back from
         // System Settings with access, setup goes on.
-        send(&s, .menu, .menu)
+        #expect(send(&s, .menu, .menu) == [])
+        #expect(s.stack == [Frame(screen: .accessOff)])
+        // CLA-407: the center button opens Settings, also after a turn of the wheel.
+        #expect(send(&s, .select) == [.openPrivacy])
+        #expect(send(&s, .wheel(1), .select) == [.openPrivacy])
         #expect(s.stack == [Frame(screen: .accessOff)])
         #expect(send(&s, .activated).contains(.restoreSession(token: 4)))
         send(&s, .restored(token: 4, ok: true))

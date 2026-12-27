@@ -23,8 +23,9 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     /// CLA-240 step B: the name of the playing song's sharp cover in the App Group
     /// (`LockCoverFile`), or nil. The card draws `cover` when the file is missing.
     public var coverFile: String?
-    /// CLA-310: the Screen setting, for the card's background; nil = White. Optional, so a
-    /// state sent before this field decodes (it shows White until the next update).
+    /// CLA-310: the look of the card's screen (`AppState.cardLook`); nil = White. Optional, so a
+    /// state sent before this field decodes (it shows White until the next update). A card that
+    /// an older build sent with "Blue" still decodes and stays Blue until the next update.
     public var screen: ScreenGlass?
 
     /// The cover's budget: at most 2000 bytes, and at most 2800 bytes as JSON writes it
@@ -264,6 +265,7 @@ public struct LockCard: View {
             art.frame(width: Self.cover, height: Self.cover).clipped()
             art.reflection(side: Self.cover, height: Self.cover * 0.17, strength: 0.4)
         }
+        .environment(\.pocketPalette, look.palette)  // the empty cover in the card's look
         // The built tilt's perspective is for a 126.6 point cover; a smaller one takes more.
         .modifier(Tilt(perspective: 0.001259 * 126.6 / Self.cover))
         .accessibilityHidden(true)
@@ -479,7 +481,7 @@ extension LockCardContent {
         return LockCardContent(
             title: track.title, artist: track.artist, album: track.album?.name ?? "",
             position: index.map { $0 + 1 } ?? 0, count: index == nil ? 0 : tracks.count, playing: state.isPlaying,
-            elapsed: state.t, duration: track.duration, at: date, cover: cover, screen: state.screenGlass)
+            elapsed: state.t, duration: track.duration, at: date, cover: cover, screen: state.cardLook)
     }
 
     /// The small cover of the song that plays now, for `thumbnail(of:)`.

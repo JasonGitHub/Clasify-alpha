@@ -14,5 +14,7 @@ let package = Package(
             .product(name: "ClasifyCore", package: "ClasifyCore"),
             .product(name: "ClasifySkins", package: "ClasifySkins"),
         ]),
+        // Jason's OK 17:00 JST 12-26: the cover loader's tests, with a fake cover fetch (no network).
+        .testTarget(name: "ClasifyShellTests", dependencies: ["ClasifyShell"]),
     ]
 )

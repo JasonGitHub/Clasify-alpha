@@ -11,6 +11,30 @@ import Testing
 struct SharpTextTests {
     static let k: CGFloat = 440 * PhoneLook.screenShare / Pocket.screenWidth  // the Pro Max
 
+    /// #1423: `Font.custom(_:size:)` follows the iPhone's text size setting, so the title and MENU
+    /// were drawn too large. The device's text has a fixed size. (macOS draws no text sizes: the
+    /// Simulator walk's "text size" steps check the picture.)
+    @Test func theDeviceFontIgnoresTheTextSizeSetting() {
+        let name = "Helvetica Neue"
+        #expect(Font.custom(name, size: 13) != Font.custom(name, fixedSize: 13))  // the check can tell them apart
+        #expect(Font.helvetica(13, bold: true) == Font.custom(name, fixedSize: 13).weight(.bold))
+        #expect(Font.helvetica(11, weight: .medium) == Font.custom(name, fixedSize: 11).weight(.medium))
+    }
+
+    /// #1423: at the standard text size every size is drawn as `Font.custom(_:size:)` drew it.
+    @Test func theFixedFontKeepsTheStandardPicture() throws {
+        func png(_ font: Font) throws -> Data {
+            let renderer = ImageRenderer(content: Text("Playlists 0123").font(font).padding(4))
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        }
+        for tenths in stride(from: 70, through: 500, by: 3) {
+            let size = CGFloat(tenths) / 10
+            #expect(try png(.helvetica(size, bold: true)) == png(.custom("Helvetica Neue", size: size).weight(.bold)), "size \(size)")
+        }
+    }
+
     /// Ink bounds, in final points, of `view` laid out at the unit size and enlarged by `k`, as
     /// `PhoneBody` does, drawn at 4x; a pixel counts from half cover.
     func ink(_ view: some View, k: CGFloat = Self.k) throws -> CGRect {

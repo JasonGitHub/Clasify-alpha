@@ -110,15 +110,6 @@ enum FirstMusic {
         return shape
     }
 
-    /// The mock's seeded random numbers (`s = s * 16807 % 2147483647`).
-    struct Seeded {
-        var s: Int64
-        mutating func next() -> Double {
-            s = s * 16807 % 2_147_483_647
-            return Double(s) / 2_147_483_647
-        }
-    }
-
     // MARK: Times
 
     static func clamp(_ x: Double) -> Double { min(max(x, 0), 1) }

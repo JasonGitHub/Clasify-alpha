@@ -68,7 +68,7 @@ final class PhoneLockActivity {
         // songs), so it is built again only when the song, play or pause, the list or the
         // cover changed, or the time is more than 2 s from where it should be (a seek).
         let key = Built(ref: ref, playing: state.isPlaying, list: state.tracks(in: ref.playlist), t: state.t, at: now,
-                        screen: state.screenGlass)
+                        screen: state.cardLook)
         // With no card, the build runs again only to start one: after a change, or when a
         // refused start may try again (`retryAt`).
         // CLA-312: on the front, a card behind a dropped update is built and sent again, once.
@@ -119,7 +119,7 @@ final class PhoneLockActivity {
 
     private struct Built {
         let ref: TrackRef, playing: Bool, t: Double, at: Date
-        /// CLA-310: the card's background follows the Screen setting.
+        /// CLA-310: the look of the card's screen. On Auto it changes only while the app is in front (`cardLook`).
         let screen: ScreenGlass
         /// The song's list. Kept, so its storage stays alive and a list that was read again
         /// (a new array, even with the same size) never looks the same (Codex on #731).

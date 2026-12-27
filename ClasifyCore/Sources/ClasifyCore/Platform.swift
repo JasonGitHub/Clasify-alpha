@@ -66,8 +66,15 @@ public struct Features: Equatable, Sendable {
     /// CLA-272: Now Playing's audio quality mark (`AudioBadge`) and its Settings row "Audio
     /// Quality". The Mac shows neither, and its player reports no quality.
     public var audioBadge: Bool
-    /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. The phone only.
+    /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. Off everywhere since Dark Mode took its place.
     public var screenGlassChoice: Bool
+    /// Jason's build OK 20:59 JST 12-26: Settings › Screen › Dark Mode (`DarkMode`), in the Color
+    /// row's place. The phone only.
+    public var darkMode: Bool
+    /// CLA-406 (Jason "let's build it" 22:26 JST 12-26): an artist opens its albums, with "All"
+    /// on top (`Screen.artistAlbums`). The phone only. Tests turn it off with
+    /// `AppState.artistAlbumsOff`.
+    public var artistAlbums: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
@@ -111,10 +118,6 @@ public struct Features: Equatable, Sendable {
     /// Cover Flow cover in memory (`CoverFlowTiny`), drawn while the real cover is not in memory.
     /// The phone only.
     public var coverFlowTiny: Bool
-    /// Saved library lists (Jason "yes do this" 15:34 JST 12-19): the lists of the last launches
-    /// show at once from a file in Caches (`SavedLists`), and the launch reads replace them. The
-    /// phone only.
-    public var savedLists: Bool
     /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
     /// "downloaded:" play-log lines. The phone only.
     public var downloadedProbe: Bool
@@ -139,6 +142,10 @@ public struct Features: Equatable, Sendable {
     /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's spec): the Settings row "Wheel"
     /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
     public var wheelColor: Bool
+    /// CLA-408 (Jason "lets build it" 23:23 JST 12-26): the device draws its build (`BodyBuild`),
+    /// not the wheel's color. Off for everyone; tests turn it on with `AppState.bodyBuildTest`. No
+    /// Settings row and no saved value yet: Jason is still shaping the menu. The phone only.
+    public var bodyBuild: Bool
     /// Designer 3's haptics test build spec (Jason 👍 00:48 JST 12-19): Settings › Wheel ›
     /// Haptics sets the taps (`HapticsLevel`), and Clicker the sound only. The phone only; the
     /// Mac's Clicker keeps both.
@@ -159,9 +166,14 @@ public struct Features: Equatable, Sendable {
     /// glide) takes its place from the same clock, with the same curves. Its own switch, so a
     /// strip fault never turns the screen moves' clock off. The phone only.
     public var clockStrip: Bool
-    /// #1312: the founder look on the iPhone About (`AppState.founderEdition`). Off for everyone
-    /// until Jason decides who is a founder; a code value only, never stored.
+    /// #1312, #1360: the founder look on the iPhone About (`AppState.founderEdition`), for those
+    /// who got the app before `Founder.cutoff`. The phone only; the Mac never shows it.
     public var founderEdition: Bool
+    /// #1425 (Jason "Do it" 10:07 JST 12-27, Designer 2's mock): the first read of a list gives its
+    /// names after at most `CatalogCoverReader.coverWait`, and the covers come after them
+    /// (`.coversFound`). Off for everyone until the design check; tests turn it on with
+    /// `AppState.listFirstTest`. The phone only.
+    public var listFirst: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -183,7 +195,10 @@ public struct Features: Equatable, Sendable {
         noSubscriptionLogin = !mac
         accountWatch = !mac
         audioBadge = !mac
-        screenGlassChoice = !mac
+        screenGlassChoice = false  // Dark Mode has its place
+        darkMode = !mac
+        artistAlbums = !mac
+        bodyBuild = false
         keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
@@ -197,7 +212,6 @@ public struct Features: Equatable, Sendable {
         brightness = !mac
         fastFrames = !mac
         coverFlowTiny = !mac
-        savedLists = false  // Jason 19:38 JST 12-19: off on the iPhone too; the code stays (tests turn it on)
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
@@ -210,7 +224,8 @@ public struct Features: Equatable, Sendable {
         firstRunFade = !mac
         clockMoves = !mac
         clockStrip = !mac
-        founderEdition = false
+        founderEdition = !mac
+        listFirst = false
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -241,6 +256,9 @@ extension AppState {
 
     public var features: Features {
         var features = Features(platform)
+        if artistAlbumsOff { features.artistAlbums = false }
+        if platform == .phone && bodyBuildTest { features.bodyBuild = true }
+        if platform == .phone && listFirstTest { features.listFirst = true }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

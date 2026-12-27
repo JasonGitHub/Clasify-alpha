@@ -83,6 +83,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
     let screenHeight: CGFloat
     /// The Duo's outer display: the 4:3 screen at `PhoneLook.outer43`'s places.
     var short = false
+    /// CLA-408: the build's parts; the body draws the shell and the screen's border.
+    var parts = BuildParts.invisible
     /// For picture tests, which have no safe area: the phone's own.
     @Environment(\.phoneSafeArea) private var safeArea
     /// The screen at its unit size, and the wheel at the size it is given.
@@ -103,9 +105,9 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             let look = short ? PhoneLook.outer43(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
                 : PhoneLook(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
             ZStack(alignment: .topLeading) {
-                Color.black
-                PhoneBezel(screen: look.screen)
-                    .modifier(OpeningPart(part: .screen))  // first run: the opening draws the device
+                PhoneShell(shell: parts.shell).modifier(OpeningShell(shell: parts.shell))
+                PhoneBezel(screen: look.screen, border: parts.border)
+                    .modifier(OpeningPart(part: .frame(parts.border)))  // first run: the opening draws the device
                 screen()
                     // The screens ask for covers by the pixels they take after this scale.
                     .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
@@ -131,45 +133,6 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .ignoresSafeArea()
-    }
-}
-
-/// Idea 2 (Jason 15:36 JST 12-12, Designer 2's values, in phone points): a 2 point #2a2a2a
-/// frame around the screen, outside its rect, so the screen keeps its place and size. A 1
-/// point #0e0e0e line runs outside the frame, and a 1 point white 7 % line shows under it.
-struct PhoneBezel: View {
-    let screen: CGRect
-    static let rimWidth: CGFloat = 2, outerRadius: CGFloat = 8, glassRadius: CGFloat = 6
-
-    var body: some View {
-        let rim = screen.insetBy(dx: -Self.rimWidth, dy: -Self.rimWidth), line = rim.insetBy(dx: -1, dy: -1)
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: Self.outerRadius + 1).fill(Color.white.opacity(0.07))
-                .frame(width: line.width, height: line.height).offset(x: line.minX, y: line.minY + 1)
-            RoundedRectangle(cornerRadius: Self.outerRadius + 1).fill(Color(hex: 0x0e0e0e))
-                .frame(width: line.width, height: line.height).offset(x: line.minX, y: line.minY)
-            RoundedRectangle(cornerRadius: Self.outerRadius).fill(Color(hex: 0x2a2a2a))
-                .frame(width: rim.width, height: rim.height).offset(x: rim.minX, y: rim.minY)
-        }
-        .allowsHitTesting(false)
-    }
-
-    /// The glass's inner shadow at the top: black 35 %, blur 2, 1 point down. It is the
-    /// shade of everything outside the glass, moved down and blurred, seen through the glass.
-    struct GlassShadow: View {
-        var body: some View {
-            GeometryReader { geo in
-                Path { path in
-                    path.addRect(CGRect(origin: .zero, size: geo.size).insetBy(dx: -12, dy: -12))
-                    path.addRoundedRect(in: CGRect(origin: .zero, size: geo.size),
-                                        cornerSize: CGSize(width: PhoneBezel.glassRadius, height: PhoneBezel.glassRadius))
-                }
-                .fill(Color.black.opacity(0.35), style: FillStyle(eoFill: true))
-                .offset(y: 1)
-                .blur(radius: 2)
-            }
-            .allowsHitTesting(false)
-        }
     }
 }
 

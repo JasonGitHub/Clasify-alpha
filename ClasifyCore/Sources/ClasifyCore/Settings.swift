@@ -46,6 +46,10 @@ public struct Settings: Equatable, Sendable {
     /// (no key, or an unknown value), which the phone shows as White (Jason 17:34 JST 12-14).
     /// The Mac, which has no such row, keeps nil, so it writes nothing new.
     public var screenGlass: ScreenGlass?
+    /// The iPhone's Dark Mode setting. Saved only as "On" or "Off": Auto removes the key, so a
+    /// Mac, which has no such row, writes nothing new. No key or an unknown value reads as Auto.
+    /// The old `screenGlass` value is not used for it (Jason "ok" 21:01 JST 12-26).
+    public var darkMode = DarkMode.auto
     /// CLA-226: the iPhone's Keep Screen On setting. Off by default. Saved only as "true": Off
     /// removes the key, so a Mac, which has no such row, writes nothing new.
     public var keepScreenOn = false
@@ -57,6 +61,9 @@ public struct Settings: Equatable, Sendable {
     /// The iPhone's Wheel setting. Saved only when not Black: Black removes the key, so existing
     /// installs and the Mac, which has no such row, write nothing new; an unknown value reads as Black.
     public var wheelColor = WheelColor.black
+    /// CLA-408: the iPhone's body and custom colors. Nil when nothing is saved (the phone shows
+    /// Invisible), and with `Features.bodyBuild` off and on the Mac: then `save` leaves the 4 keys.
+    public var phoneBody: PhoneBody?
     /// The iPhone's Haptics setting. Saved only when not Light (today's taps): Light removes the
     /// key, so existing installs and the Mac, which has no such row, write nothing new; an unknown
     /// value reads as Light. No migration from Clicker (Jason 00:49 JST 12-19): everyone starts at Light.
@@ -119,10 +126,15 @@ public struct Settings: Equatable, Sendable {
         static let lockScreen = "settings.lockScreen"
         static let audioQuality = "settings.audioQuality"
         static let screenGlass = "settings.screenGlass"
+        static let darkMode = "settings.darkMode"
         static let keepScreenOn = "settings.keepScreenOn"
         static let brightness = "settings.brightness"
         static let offlineMode = "settings.offlineMode"
         static let wheelColor = "settings.wheelColor"
+        static let bodyBuild = "settings.bodyBuild"
+        static let customShell = "settings.customShell"
+        static let customWheel = "settings.customWheel"
+        static let customText = "settings.customText"
         static let haptics = "settings.haptics"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
@@ -166,11 +178,13 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.lockScreen).flatMap({ Bool($0) }) { lockScreen = v }
         if let v = store.string(forKey: Key.audioQuality).flatMap({ Bool($0) }) { audioQuality = v }
         screenGlass = store.string(forKey: Key.screenGlass).flatMap(ScreenGlass.init(rawValue:))
+        darkMode = store.string(forKey: Key.darkMode).flatMap(DarkMode.init(rawValue:)) ?? .auto
         keepScreenOn = store.string(forKey: Key.keepScreenOn) == "true"
         offlineMode = store.string(forKey: Key.offlineMode) == "true"  // CLA-365
         // CLA-360: an unknown or too high value reads as full; a low one as the lowest step.
         brightness = store.string(forKey: Key.brightness).flatMap { Int($0) }.map { $0 > 100 ? 100 : max($0, 0) } ?? 100
         wheelColor = store.string(forKey: Key.wheelColor).flatMap(WheelColor.init(rawValue:)) ?? .black
+        phoneBody = PhoneBody(from: store, old: wheelColor)
         haptics = store.string(forKey: Key.haptics).flatMap(HapticsLevel.init(rawValue:)) ?? .light
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
@@ -242,10 +256,12 @@ public struct Settings: Equatable, Sendable {
         store.set(String(lockScreen), forKey: Key.lockScreen)
         store.set(audioQuality ? nil : "false", forKey: Key.audioQuality)  // CLA-272
         store.set(screenGlass?.rawValue, forKey: Key.screenGlass)  // CLA-227: Blue is saved too
+        store.set(darkMode == .auto ? nil : darkMode.rawValue, forKey: Key.darkMode)  // absent = Auto
         store.set(keepScreenOn ? "true" : nil, forKey: Key.keepScreenOn)  // CLA-226
         store.set(offlineMode ? "true" : nil, forKey: Key.offlineMode)  // CLA-365
         store.set(brightness < 100 ? String(brightness) : nil, forKey: Key.brightness)  // CLA-360: absent = full
         store.set(wheelColor == .black ? nil : wheelColor.rawValue, forKey: Key.wheelColor)  // absent = Black
+        phoneBody?.save(to: store)
         store.set(haptics == .light ? nil : haptics.rawValue, forKey: Key.haptics)  // absent = Light
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
@@ -273,6 +289,57 @@ public struct Settings: Equatable, Sendable {
     }
 }
 
+/// CLA-408: the iPhone's body and custom colors in the settings store (Jason "ok" 23:41 JST 12-26).
+public struct PhoneBody: Equatable, Sendable {
+    public var build = BodyBuild.invisible
+    public var custom = CustomBody()
+
+    public init() {}
+
+    init(build: BodyBuild, custom: CustomBody) {
+        (self.build, self.custom) = (build, custom)
+    }
+
+    /// The saved body. With none of the 4 keys, the old Wheel › Color (`old`) gives it: Custom
+    /// with that wheel, or nil for Black. The old key is only read, never changed, so an older
+    /// build still shows the person's color.
+    init?(from store: some SettingsStore, old: WheelColor) {
+        let (build, shell) = (store.string(forKey: Settings.Key.bodyBuild), store.string(forKey: Settings.Key.customShell))
+        let (wheel, text) = (store.string(forKey: Settings.Key.customWheel), store.string(forKey: Settings.Key.customText))
+        if build == nil && shell == nil && wheel == nil && text == nil {
+            guard old != .black else { return nil }
+            (self.build, custom) = (.custom, CustomBody(old: old))
+            return
+        }
+        self.build = build.flatMap(BodyBuild.init(rawValue:)) ?? .invisible
+        custom = CustomBody(shell: shell.flatMap(BodyShell.init(rawValue:)) ?? .invisible,
+                            wheel: wheel.flatMap(BodyColor.init(saved:)) ?? .start,
+                            text: text.flatMap(BodyColor.init(saved:)))
+    }
+
+    /// The build is always written, "Invisible" too: with no key, the old color would come back.
+    func save(to store: some SettingsStore) {
+        store.set(build.rawValue, forKey: Settings.Key.bodyBuild)
+        store.set(custom.shell == .invisible ? nil : custom.shell.rawValue, forKey: Settings.Key.customShell)
+        store.set(custom.wheel == .start ? nil : custom.wheel.saved, forKey: Settings.Key.customWheel)
+        store.set(custom.text?.saved, forKey: Settings.Key.customText)
+    }
+}
+
+extension BodyColor {
+    /// "hue,strength,brightness", each number with all its digits, so it reads back the same.
+    var saved: String { "\(hue),\(strength),\(brightness)" }
+
+    /// Nil when `saved` is not 3 numbers. A number out of range goes to its limit.
+    init?(saved: String) {
+        let parts = saved.split(separator: ",", omittingEmptySubsequences: false).map { Double($0) }
+        let numbers = parts.compactMap { $0 }.filter(\.isFinite)
+        guard parts.count == 3, numbers.count == 3 else { return nil }
+        self.init(hue: min(max(numbers[0], 0), 360.0.nextDown), strength: min(max(numbers[1], 0), 100),
+                  brightness: min(max(numbers[2], 0), 100))
+    }
+}
+
 /// Where settings are saved: UserDefaults in the app, a fake in tests. Nothing else is
 /// written to disk.
 public protocol SettingsStore: AnyObject {
@@ -291,10 +358,12 @@ extension AppState {
             v.menuBar = menuBar
             v.audioQuality = audioQuality
             v.screenGlass = features.screenGlassChoice ? screenGlass : nil  // CLA-227: the Mac saves nothing
+            v.darkMode = darkMode
             v.keepScreenOn = keepScreenOn
             v.offlineMode = offlineSetting
             v.brightness = brightness
             v.wheelColor = features.wheelColor ? wheelColor : .black  // the Mac saves nothing
+            v.phoneBody = features.bodyBuild ? PhoneBody(build: bodyBuild, custom: custom) : nil
             v.haptics = features.haptics ? haptics : .light  // the Mac saves nothing
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
@@ -324,10 +393,13 @@ extension AppState {
             audioQuality = newValue.audioQuality
             // CLA-227: the phone shows White until a choice is saved; the Mac is always Blue.
             screenGlass = features.screenGlassChoice ? newValue.screenGlass ?? .white : .blue
+            darkMode = platform == .phone ? newValue.darkMode : .auto  // never on the Mac
             keepScreenOn = features.keepScreenOn && newValue.keepScreenOn  // CLA-226: never on the Mac
             offlineSetting = features.offlineMode && newValue.offlineMode  // CLA-365: never on the Mac
             brightness = features.brightness ? newValue.brightness : 100  // CLA-360: the Mac is always full
             wheelColor = features.wheelColor ? newValue.wheelColor : .black  // the Mac's wheel follows its body
+            let phoneBody = features.bodyBuild ? newValue.phoneBody ?? PhoneBody() : PhoneBody()  // CLA-408
+            (bodyBuild, custom) = (phoneBody.build, phoneBody.custom)
             haptics = features.haptics ? newValue.haptics : .light  // the Mac keeps its Clicker
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
