@@ -97,6 +97,60 @@ import Testing
         }
     }
 
+    /// Part 3: Songs "All" (the library and 500 playlist songs) and a playlist of 200 songs. They draw
+    /// titles only, so the whole screen stays as it was when the names came:
+    /// `list-first-<phone>-<songs or playlist>-<names, part or done>-<white or dark>.png`.
+    @Test func songsAndAPlaylistDoNotChangeWhenTheCoversCome() throws {
+        let art = try artwork(), shots = ArtistAlbumsSnapshotTests()
+        let outside = (0..<500).map { n in
+            ClasifyCore.Track(id: "p\(n)", title: "\(Self.album(n * 2)) Song", artist: "Guest \(n % 40)", duration: 200,
+                              album: Album(id: "applemusic:album:out\(n)", name: "Single \(n)", artist: "Guest \(n % 40)"), coverUnknown: true)
+        }
+        let all = ClasifyCore.Track.titleOrder(Self.songs + outside), playlist = Array(outside.prefix(200))
+        func covered(_ songs: [ClasifyCore.Track]) -> [ClasifyCore.Track] {
+            songs.enumerated().map { n, song in
+                var t = song
+                t.coverID = "c\(n % 1_000)"; t.largeCoverID = "c\(n % 1_000)L"; t.coverUnknown = false
+                if song.id.hasPrefix("p") { t.album?.id += "-cover" }  // its ID comes from its cover
+                return t
+            }
+        }
+        for (what, list, songs) in [("songs", Playlist.allSongsID, all), ("playlist", "applemusic:playlist:lf", playlist)] {
+            var names = PocketSnapshotTests().phoneLibrary()
+            names.listFirstTest = true
+            names.setupDone = true
+            names.service = .appleMusic; names.words = .appleMusic
+            names.library.removeAll { $0.id == list }
+            names.loadedTracks.remove(list)
+            if what == "playlist" { names.library.append(Playlist(id: list, name: "Road Trip", tracks: [])) }
+            names.stack = [Frame(screen: .main), Frame(screen: .tracks(playlist: list), loading: true, token: 77)]
+            reduce(&names, .coversFound(CoverLanding(list: list, step: .started)), Self.env)
+            reduce(&names, .tracksLoaded(token: 77, playlist: list, tracks: songs), Self.env)
+            try #require(names.tracks(in: list).count == songs.count && !names.top.loading)
+            names.top.sel = 102; names.top.off = 100
+            var part = names, done = names
+            let full = covered(songs)
+            let some = full.prefix(songs.count / 2).map { ($0.id, CatalogCover(small: $0.coverID ?? "", large: $0.largeCoverID ?? "")) }
+            reduce(&part, .coversFound(CoverLanding(list: list, step: .found, covers: Dictionary(uniqueKeysWithValues: some))), Self.env)
+            var end = CoverLanding(list: list, step: .ended)
+            end.tracks = full
+            reduce(&done, .coversFound(end), Self.env)
+            try #require(done.tracks(in: list) == full && done.top == names.top)
+            for phone in PocketSnapshotTests.phones where phone.name != "16" {
+                let whole = CGRect(x: 0, y: 0, width: 300, height: PocketMeasures.phone.screenHeight)
+                for (look, scheme) in [("white", ColorScheme.light), ("dark", ColorScheme.dark)] {
+                    let first = try shots.shot(names, phone, scheme, art)
+                    for (load, state) in [("names", names), ("part", part), ("done", done)] {
+                        let picture = try shots.shot(state, phone, scheme, art), name = "\(phone.name)-\(what)-\(load)-\(look)"
+                        try Self.save(picture, "list-first-\(name)")
+                        let worst = try PixelDiff.worst(shots.part(picture, phone, whole), shots.part(first, phone, whole))
+                        #expect(worst == 0, "\(name): \(worst)")
+                    }
+                }
+            }
+        }
+    }
+
     static func save(_ image: CGImage, _ name: String) throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
         let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))

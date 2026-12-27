@@ -27,6 +27,8 @@ public final class ListFirst {
         public let found: @MainActor (CatalogCoverReader.Covers) -> Void
         /// The covers that still come (`CatalogCoverReader.coversEarly`), nil when all are in.
         public var rest: Task<CatalogCoverReader.Covers?, Never>?
+        /// Waits before each ask, for a list that lets another list's covers go first.
+        public var turn: @MainActor () async -> Void = {}
 
         init(wanted: @escaping @MainActor () -> [String], found: @escaping @MainActor (CatalogCoverReader.Covers) -> Void) {
             self.wanted = wanted; self.found = found
@@ -37,13 +39,17 @@ public final class ListFirst {
     /// its covers, as its list already shows.
     public func isFirst(_ list: String) -> Bool { isOn && !named.contains(list) }
 
+    /// `list` is read again, or the store has it from another read: its next read is not a first one.
+    public func notFirst(_ list: String) { if isOn { named.insert(list) } }
+
     /// The first read of `list`. `names` reads it with an `Early`; its answer is this one's. When
     /// covers still come, `full` makes the list again after the last one, with every cover known,
-    /// and `settled` takes it. `prefix`: a song's store ID is it and its library ID.
+    /// and `settled` takes it; nil when it could not. `whole`: it goes to the store too
+    /// (`CoverLanding.tracks`). `prefix`: a song's store ID is it and its library ID.
     public func read(
-        _ list: String, prefix: String,
+        _ list: String, prefix: String, whole: Bool = false,
         names: @MainActor (Early) async throws -> [Track],
-        full: @escaping @MainActor () async -> [Track],
+        full: @escaping @MainActor () async -> [Track]?,
         settled: @escaping @MainActor ([Track]) -> Void
     ) async throws -> [Track] {
         let mine = generation
@@ -72,8 +78,11 @@ public final class ListFirst {
             let tracks = await full()
             guard !Task.isCancelled, let self else { return }
             self.settling[list] = nil
+            guard let tracks else { return self.land(CoverLanding(list: list, step: .ended)) }
             settled(tracks)
-            self.land(CoverLanding(list: list, tracks: tracks))
+            var end = CoverLanding(list: list, tracks: tracks)
+            if whole { end.tracks = tracks }
+            self.land(end)
         }
         return tracks
     }
@@ -81,6 +90,13 @@ public final class ListFirst {
     /// Waits until the covers of every such read are in: for a read that needs all of them.
     public func settled() async {
         for read in settling.values { await read.value }
+    }
+
+    /// Waits until the covers of `list` are in. True when they were still on their way.
+    @discardableResult public func settled(_ list: String) async -> Bool {
+        guard let read = settling[list] else { return false }
+        await read.value
+        return true
     }
 
     /// A log out: no more covers come, and the next reads are first reads again.
