@@ -2,10 +2,12 @@
 
 /** The inline <script> elements of the launch page. */
 export const launchScripts = [
+  "'sha256-TdTQxGqU8mydOrM/+QmhzUDrabcCtXYT7cqyZzgeohk='",
+  "'sha256-O5hlPmGnyEw4Cs9Lx6uOISzAarHFLxEzwF9u2+haTI8='",
   "'sha256-/x6XIf2CsM4nSJEDXl/nSWrQSFnpW/cz7Oqmq8t07Zo='",
   "'sha256-OF/aXvXEDH5pVhCwIHl5aEcVW4VURJ/nGzPkBz+kv70='",
   "'sha256-Co+d1/bgdshA3cNe4bLTYngpXPj+cpH3pR9C9cETiIs='",
-  "'sha256-Qz4Ri3zfi5C/twXaANjI19FJ/LkJN7HrU2d2ud5OBVE='",
+  "'sha256-dqGqqkqmkmhxEL1GLCzzoKVfIGQxYcq9Xe5s4kskvq8='",
 ];
 
 /** The <style> elements and style="..." attributes of the launch page. */
