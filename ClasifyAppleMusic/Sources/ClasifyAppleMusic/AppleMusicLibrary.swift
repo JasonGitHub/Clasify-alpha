@@ -32,7 +32,14 @@ public final class AppleMusicLibrary: Library {
     /// Library covers, which a new read reads again (the Mac: `AppleMusicArt`).
     private let covers: any LibraryCovers
 
-    public init(covers: any LibraryCovers) { self.covers = covers }
+    /// #1453: the pictures stored with the songs (the iPhone; nil on the Mac).
+    private let own: (any OwnCoverSource)?
+
+    public init(covers: any LibraryCovers, own: (any OwnCoverSource)? = nil) {
+        self.covers = covers
+        self.own = own
+        AppleMusicReads.own = own
+    }
 
     /// CLA-202: called once, `Retry.rereadAfter` after a read whose catalog covers still failed
     /// after their tries. The app sends `.libraryStale`, so the shown lists read again through
@@ -140,8 +147,9 @@ public final class AppleMusicLibrary: Library {
                 if let tracks {
                     // Build 130: offline the reread's songs come with no cover; keep the known one.
                     let remembered = self.rememberedCover
-                    let found = ClasifyCore.Playlist.songCover(tracks, known: nil, remembered: { remembered?($0) })
-                    self.songCovers[id] = found ?? ClasifyCore.Playlist.songCover(tracks, known: self.songCovers[id])
+                    let serverFirst = self.own != nil  // #1453
+                    let found = ClasifyCore.Playlist.songCover(tracks, known: nil, serverFirst: serverFirst, remembered: { remembered?($0) })
+                    self.songCovers[id] = found ?? ClasifyCore.Playlist.songCover(tracks, known: self.songCovers[id], serverFirst: serverFirst)
                     self.songCoverEnded.insert(id)
                     PlayLog.shared.add("playlist \(name): " + (found != nil ? "cover from its first song"
                         : self.songCovers[id] != nil ? "cover kept from the last read" : "no song with a cover"))
@@ -406,6 +414,7 @@ public final class AppleMusicLibrary: Library {
         songCoverEnded = []
         AppleMusicReads.forgetPlaylists(songs: false)
         await covers.forget()
+        await own?.forget()
         return await playlists()
     }
 
@@ -449,6 +458,7 @@ public final class AppleMusicLibrary: Library {
             trackReads[playlist] = nil
             AppleMusicReads.forgetPlaylist(playlist)
             await covers.forget()
+            await own?.forget()
             return await tracks(of: playlist)
         }
         // Library sync fix C: Albums, Songs and each artist come from the library read, so an
@@ -525,6 +535,7 @@ public final class AppleMusicLibrary: Library {
                 self.trackReads[id] = nil
             }
             await self.covers.forget()
+            await self.own?.forget()
             let tracks = await self.read(library)
             if self.libraryRereadID == mine { self.libraryReread = nil }
             return tracks
@@ -711,7 +722,7 @@ public final class AppleMusicLibrary: Library {
         AppleMusicReads.forgetPlaylists(songs: true)
         AppleMusicReads.forgetOutsideAlbums()  // CLA-250 (Codex on #757)
         AppleMusicReads.playlistCovers.forget()  // CLA-246
-        Task { await covers.forget() }
+        Task { await covers.forget(); await own?.forget() }
     }
 
     // MARK: - Reads

@@ -6,33 +6,28 @@
 /// with none, and for songs with no key to ask Apple with. A song whose catalog read was skipped or
 /// failed stays "unknown", so it keeps the cover it had (`Track.coverUnknown`).
 public struct OwnCovers: Sendable {
-    /// A library song with no server cover of its own: its library ID, and its `LibraryKey`.
-    public struct Song: Equatable, Sendable {
-        public let id: String, key: String
-        public init(id: String, key: String) { self.id = id; self.key = key }
-    }
     /// The persistent ID of the library item that has a picture, by song ID. A song with none is left out.
-    public typealias Find = @MainActor @Sendable ([Song]) async -> [String: UInt64]
+    public typealias Find = @MainActor @Sendable ([String]) async -> [String: UInt64]
 
-    /// The songs of the read with no server cover of their own, with a catalog key or not.
-    public let songs: [Song]
+    /// The library IDs of the read's songs with no server cover of their own, with a catalog key or not.
+    public let songs: [String]
     let find: Find
-    public init(songs: [Song], find: @escaping Find) { self.songs = songs; self.find = find }
+    public init(songs: [String], find: @escaping Find) { self.songs = songs; self.find = find }
 
     /// The songs that the catalog is not asked for: with no key, so not in `asked`.
-    func keyless(in asked: [CatalogCoverReader.Song]) -> [Song] {
+    func keyless(in asked: [CatalogCoverReader.Song]) -> [String] {
         let keyed = Set(asked.map(\.id))
-        return songs.filter { !keyed.contains($0.id) }
+        return songs.filter { !keyed.contains($0) }
     }
 
-    func covers(of songs: [Song]) async -> [String: CatalogCover] {
+    func covers(of songs: [String]) async -> [String: CatalogCover] {
         songs.isEmpty ? [:] : await find(songs).mapValues { LibraryCover.covers(persistentID: $0) }
     }
 
     /// The catalog's whole answer with the own covers of the songs it has none for.
     func adding(to answer: CatalogCoverReader.Covers) async -> CatalogCoverReader.Covers {
         var all = answer
-        let none = songs.filter { all.covers[$0.id] == nil && !all.unknown.contains($0.id) }
+        let none = songs.filter { all.covers[$0] == nil && !all.unknown.contains($0) }
         all.covers.merge(await covers(of: none)) { server, _ in server }
         return all
     }
@@ -41,7 +36,7 @@ public struct OwnCovers: Sendable {
     func adding(to answer: CatalogCoverReader.Covers, keyless: [String: CatalogCover],
                 in asked: [CatalogCoverReader.Song]) async -> CatalogCoverReader.Covers {
         let keyed = Set(asked.map(\.id))
-        var all = await OwnCovers(songs: songs.filter { keyed.contains($0.id) }, find: find).adding(to: answer)
+        var all = await OwnCovers(songs: songs.filter { keyed.contains($0) }, find: find).adding(to: answer)
         all.covers.merge(keyless) { server, _ in server }
         return all
     }
@@ -53,8 +48,8 @@ public struct OwnCovers: Sendable {
         var all = names
         all.covers.merge(keyless ?? [:]) { server, _ in server }
         let keyed = Set(asked.map(\.id))
-        for song in songs where all.covers[song.id] == nil && (keyless == nil || keyed.contains(song.id)) {
-            all.unknown.insert(song.id)
+        for song in songs where all.covers[song] == nil && (keyless == nil || keyed.contains(song)) {
+            all.unknown.insert(song)
         }
         return all
     }

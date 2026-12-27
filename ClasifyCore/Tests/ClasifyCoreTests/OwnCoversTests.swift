@@ -17,10 +17,10 @@ import Testing
         init(_ pictures: [String: UInt64], held: Bool = false) { self.pictures = pictures; self.held = held }
         func open() { held = false; waiting.forEach { $0.resume() }; waiting = [] }
         func own(_ songs: [String]) -> OwnCovers {
-            OwnCovers(songs: songs.map { .init(id: $0, key: $0) }) { songs in
-                self.asked.append(songs.map(\.id))
+            OwnCovers(songs: songs) { songs in
+                self.asked.append(songs)
                 if self.held { await withCheckedContinuation { self.waiting.append($0) } }
-                return self.pictures.filter { p in songs.contains { $0.id == p.key } }
+                return self.pictures.filter { songs.contains($0.key) }
             }
         }
     }
