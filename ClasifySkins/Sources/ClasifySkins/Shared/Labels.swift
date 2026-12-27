@@ -29,6 +29,7 @@ enum Labels {
         switch screen {
         case .login where state.restoring: "myPod"
         case .main: "myPod"  // card BP, change 283
+        case .accessOff where state.features.messageMarks: "myPod"  // CLA-407: the iPhone's message screen
         case .login, .auth, .loginFailed, .loggedIn, .premium, .accessOff: "Log In"  // cards AX, BM
         case .playlists: "Playlists"
         case .albums: "Albums"
@@ -36,11 +37,15 @@ enum Labels {
         case .tracks(let id) where Album.isID(id): state.album(id)?.name ?? ""
         case .tracks(let id): state.listName(id) ?? ""
         case .artists: "Artists"
+        case .artistAlbums(let id): state.listName(id) ?? ""  // CLA-406: the artist's name
         case .settings: "Settings"
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .brightness: "Brightness"  // CLA-360
         case .settingsGroup(let group): group.title  // CLA-373
+        case .bodies: "Body"  // CLA-408
+        case .customBody: "Custom"
+        case .bodyColor(let part): part == .wheel ? "Wheel Color" : "Text Color"
         // Card BF, change 213: the text screen shows its name under the bar. Jason 02:35 JST 12-18
         // ("Like Spotify"): "Third-Party Licenses", the Macs only.
         case .licenses, .license: thirdPartyLicenses
@@ -75,6 +80,8 @@ enum Labels {
         var grayValue = false
         /// Card CR: a local song whose file is missing. The whole row is gray.
         var missing = false
+        /// CLA-408: a color (0xRRGGBB) shown as a circle where the value stands.
+        var swatch: UInt32?
     }
 
     /// CLA-141, card BF.2 (change 360): About's Status row. It opens only with the server's info.
@@ -103,6 +110,9 @@ enum Labels {
         case .artists: return RowText(label: "Artists", opens: true)
         case .songs: return RowText(label: "Songs", opens: true)
         case .artist(let id): return RowText(label: state.listName(id) ?? "", opens: true)
+        case .artistSongs: return RowText(label: "All", opens: true)  // CLA-406
+        case .album(let id) where screen.artistOfAlbums != nil:  // CLA-406: one line, the name only
+            return RowText(label: state.album(id)?.name ?? "", opens: true)
         case .album(let id):
             // Two lines, like a song row: the album, then its artist.
             let album = state.album(id)
@@ -130,11 +140,18 @@ enum Labels {
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
         // CLA-227; CLA-373: "Color" inside the Screen group.
         case .screenGlass: return RowText(label: state.features.settingsGroups ? "Color" : "Screen", value: state.screenGlass.rawValue)
+        case .darkMode: return RowText(label: "Dark Mode", value: state.darkMode.rawValue)
         // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off. CLA-373: "Stay On" in the Screen group.
         case .keepScreenOn:
             return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
         case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
         case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
+        case .bodies: return RowText(label: "Body", value: state.bodyBuild.rawValue, opens: true)  // CLA-408, the phone only
+        case .build(let build): return RowText(label: build.rawValue, opens: build == .custom)
+        case .customShell: return RowText(label: "Shell", value: state.custom.shell.rawValue)
+        case .customWheel: return RowText(label: "Wheel Color", opens: true, swatch: state.custom.wheel.code)
+        case .customTextMode: return RowText(label: "Wheel Text", value: state.custom.text == nil ? "Auto" : "Custom")
+        case .customText: return RowText(label: "Text Color", opens: true, swatch: state.custom.shownText.code)
         case .haptics: return RowText(label: "Haptics", value: state.haptics.rawValue)  // Wheel › Haptics, the phone only
         case .offlineMode: return RowText(label: "Offline Mode", value: state.offlineSetting ? "On" : "Off")  // CLA-365
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
@@ -213,6 +230,8 @@ enum Labels {
         /// lines (`halfLine`).
         var line: String
         var halfLine: String? = nil
+        /// CLA-407: the words of the button under the line, which shows what the center button does.
+        var button: String? = nil
     }
 
     /// Nil when the screen shows a list, Now Playing or About.
@@ -252,6 +271,9 @@ enum Labels {
             // screen's note and "No Playlists". Online, Playlists shows as built.
             return Message(title: "No playlists", body: "Download playlists in \(words.service) to play them offline. Press MENU to go back.",
                            mark: Mark(kind: .note, line: "No Playlists"))
+        case .accessOff where state.features.messageMarks:  // CLA-407 (Jason 23:12 JST 12-26); the Mac has rows
+            let line = "Apple Music access is off"
+            return Message(title: line, body: "Turn it on in Settings.", mark: Mark(kind: .cloud, line: line, button: "Open Settings"))
         case .now where state.current == nil:
             return Message(title: "")
         default:
@@ -346,8 +368,8 @@ enum Labels {
         case .loginFailed: SetupWords(headline: "That didn’t work", line: "No problem, it happens.")
         case .loggedIn: SetupWords(headline: "You’re in", line: "Nice to meet you.")
         case .premium: SetupWords(headline: state.words.needPlan, line: state.words.needPlanLine)  // 135; card BM, 259
-        case .accessOff:  // card BM, 258; #1269: the iPhone's app is Settings
-            SetupWords(headline: "Access is off", line: state.platform == .phone ? "Turn it on in Settings." : "Turn it on in System Settings.")
+        // Card BM, 258: the Mac. The iPhone has a message in place of the rows (CLA-407).
+        case .accessOff: SetupWords(headline: "Access is off", line: "Turn it on in System Settings.")
         case .noSongs where state.localOnDrive:  // card CR: songs, but no file of them here
             SetupWords(headline: "Your music\nis on a drive", line: "Connect it to listen.")
         case .noSongs:  // card CR

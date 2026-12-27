@@ -56,9 +56,9 @@ extension PocketSnapshotTests {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cla330-\(name)-\(scale)x.png"))
         }
         for state in states {
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white, .dark] {
                 var s = phoneLibrary()
-                s.screenGlass = glass
+                s.phoneLook = glass
                 s.shuffle = state.shuffle
                 s.repeatMode = state.repeatMode
                 s.stack = [Frame(screen: .main), Frame(screen: .now)]

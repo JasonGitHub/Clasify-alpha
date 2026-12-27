@@ -43,7 +43,7 @@ public enum FirstRunFrames {
                 longest = "longest - ms, "
             }
         }
-        var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
+        var end = "screen max \(screenMax), low power \(LogText.yesNo(lowPower))"
         if let link {
             end += ", \(link.asked.text), display \(ms(link.period)) ms, link ticks \(link.ticks.map { "\($0)" } ?? "-")"
             for (name, at) in marks {

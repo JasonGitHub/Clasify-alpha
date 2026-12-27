@@ -6,6 +6,7 @@ import SwiftUI
 /// grey in every state. What shows in which state is `Labels.battery`.
 struct BatteryView: View {
     let battery: Labels.BatteryText
+    @Environment(\.pocketPalette) private var palette
 
     static let viewBox = CGSize(width: 111, height: 53)
     static let height: CGFloat = 11
@@ -24,7 +25,7 @@ struct BatteryView: View {
             // frame's outline moved down, white from 45 % of y 0 to 51.
             Path(roundedRect: CGRect(x: 0, y: 0, width: 101, height: 49), cornerRadius: 5).stroke(LinearGradient(
                 stops: [.init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(0), location: 0.45),
-                        .init(color: .white.opacity(0.85), location: 1)],
+                        .init(color: palette.batteryLight, location: 1)],
                 startPoint: Self.at(y: 0), endPoint: Self.at(y: 51)), lineWidth: 2.45)
                 .offset(x: 0.35, y: 1.75)
                 .blur(radius: 0.6)

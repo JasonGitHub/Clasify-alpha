@@ -97,7 +97,7 @@ public enum OfflineCovers {
     /// "main art: empty, covers 1, asked large 1 default 0, in memory 0, on disk 0, loading 0,
     /// network no": the main menu shows the notes mark. Numbers and fixed words only.
     public static func emptyLine(covers: Int, large: Int, memory: Int, disk: Int, loading: Int, network: Bool?) -> String {
-        let net = network.map { $0 ? "yes" : "no" } ?? "unknown"
+        let net = LogText.yesNo(network, unknown: "unknown")
         return "main art: empty, covers \(covers), asked large \(large) default \(covers - large), in memory \(memory), "
             + "on disk \(disk), loading \(loading), network \(net)"
     }

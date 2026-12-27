@@ -157,6 +157,7 @@ extension ReducerRun {
                 s.stack = [Frame(screen: .hello)]; s.helloAt = now
                 return
             }
+            if firstRunRetryBack() { return }  // #1264 point 5: the iPhone's retry wait, back to "Can’t reach"
             if s.stack.count < 2 { return }
             if top.screen == .settings, let service = s.pendingService {
                 s.pendingService = nil
@@ -198,7 +199,8 @@ extension ReducerRun {
             if top.screen == .search && !s.searchPicked { return }
             if top.screen.isList, !top.loading, case let rows = s.rows(for: top), rows.indices.contains(top.sel) {
                 switch rows[top.sel] {
-                case .playlist(let id), .album(let id): return playList(id, on: .tracks(playlist: id))
+                case .playlist(let id), .album(let id), .artistSongs(let id):  // CLA-406: "All", the artist's songs
+                    return playList(id, on: .tracks(playlist: id))
                 case .artist(let id):  // CLA-259: its popular songs with the Artists setting Popular
                     let list = s.artistList(id)
                     return playList(list, on: .tracks(playlist: list))

@@ -40,6 +40,7 @@ enum PreviewScreen: Equatable {
         case .premium:
             let cable = state.premiumAt > 0 ? SyncCable.Plug.once(from: state.premiumAt) : SyncCable.Plug.on
             return (screen: PreviewScreen.mark(ok: false, word: state.words.noPlan), cable: cable)
+        case .accessOff where state.features.messageMarks: return nil  // CLA-407: the iPhone's message fills the screen
         case .accessOff: return (screen: PreviewScreen.rows(breathe: false), cable: SyncCable.Plug.off)  // card BM, 258
         case .yourMusic where state.top.error: return nil  // the error message fills the screen
         case .yourMusic where state.top.loading:
@@ -79,6 +80,7 @@ enum PreviewScreen: Equatable {
 /// an 11 point line. The block is 77 points tall on every login screen, so the rows start at
 /// the same place and the blue bar never jumps.
 struct SetupMessage: View {
+    @Environment(\.pocketPalette) private var palette
     let words: Labels.SetupWords
 
     static let height: CGFloat = 77
@@ -87,11 +89,11 @@ struct SetupMessage: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(words.headline)
                 .pocketFont(14, bold: true)
-                .foregroundStyle(Color(hex: 0x1b1f24))
+                .foregroundStyle(palette.ink)
             SharpText { b in Text(words.line).font(.helvetica(11 * b)).lineSpacing(2 * b) }
-                .foregroundStyle(Color(hex: 0x5d6772))
+                .foregroundStyle(palette.setupDetail)
             if !words.email.isEmpty {  // card BW: a long address fades at the end, as every cut line
-                FadeLine(Text(words.email).foregroundStyle(Color(hex: 0x5d6772)), type: PocketType(11))
+                FadeLine(Text(words.email).foregroundStyle(palette.setupDetail), type: PocketType(11))
                     .padding(.top, -1)
             }
         }

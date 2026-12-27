@@ -20,6 +20,8 @@ struct PocketNowPlaying: View {
     var part: Part = .all
     enum Part { case all, cover, extras }
     @Environment(\.artwork) private var artwork
+    /// Dark Mode: the screen's colors.
+    @Environment(\.pocketPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The last cover that showed, by cover ID. It stays while the next track's cover loads,
     /// and while the same cover loads again, so the square does not flash.
@@ -108,7 +110,7 @@ struct PocketNowPlaying: View {
                 ForEach(0..<4, id: \.self) { i in
                     let size: CGFloat = i == 0 ? 15.1 : 11.7
                     TextLineShape(size: size, bold: true, width: Self.lineShapes[i],
-                                  color: i == 0 ? ShapeRow.firstColor : ShapeRow.secondColor, alignment: .leading)
+                                  color: i == 0 ? palette.shapeFirst : palette.shapeSecond, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: size)
                         .offset(y: m.nowTextTops[i])
@@ -118,11 +120,11 @@ struct PocketNowPlaying: View {
             .offset(x: m.nowTextLeft + 1)
             .opacity(phase.loading ? 1 : 0)  // the shapes go at once
             barRow {
-                TextLineShape(size: 11.7, bold: true, width: Self.timeShapes.0, color: ShapeRow.secondColor, alignment: .leading)
+                TextLineShape(size: 11.7, bold: true, width: Self.timeShapes.0, color: palette.shapeSecond, alignment: .leading)
             } bar: {
-                RoundedRectangle(cornerRadius: ShapeRow.radius).fill(ShapeRow.secondColor).frame(height: Pocket.softBarHeight)
+                RoundedRectangle(cornerRadius: ShapeRow.radius).fill(palette.shapeSecond).frame(height: Pocket.softBarHeight)
             } trailing: {
-                TextLineShape(size: 11.7, bold: true, width: Self.timeShapes.1, color: ShapeRow.secondColor, alignment: .trailing)
+                TextLineShape(size: 11.7, bold: true, width: Self.timeShapes.1, color: palette.shapeSecond, alignment: .trailing)
             }
             .opacity(phase.loading ? 1 : 1 - LoadArrival.row(0, since: age))
             if !reduceMotion {
@@ -143,7 +145,7 @@ struct PocketNowPlaying: View {
         let art = CoverArt(image: nil, notesSize: 80)
         let side = m.nowCoverSide
         return VStack(spacing: 0) {
-            art.frame(width: side, height: side).clipped()
+            art.frame(width: side, height: side).clipped().modifier(CoverEdgeLine())
             art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
         .modifier(FlatTilt(perspective: m.nowTilt))
@@ -160,7 +162,7 @@ struct PocketNowPlaying: View {
             // Keyed by the track, and by its text, which can arrive after the track starts.
             NowLines(now: now, age: age)
                 .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
-            line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
+            line(now.count, size: 11.7, color: palette.nowCount, top: m.nowTextTops[3])
                 .opacity(LoadArrival.row(3, since: age))
         }
         .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
@@ -226,7 +228,7 @@ struct PocketNowPlaying: View {
         .offset(y: 7)
     }
 
-    private func iconColor(_ on: Bool) -> Color { on ? Color(hex: 0x4f5965) : Color(hex: 0xb4bcc5) }
+    private func iconColor(_ on: Bool) -> Color { on ? palette.modeOn : palette.modeOff }
 
     /// The 126.6 point cover with its 46 point reflection (CLA-228), tilted as in the photo (on the Mac;
     /// `PocketMeasures` gives each body's).
@@ -251,7 +253,7 @@ struct PocketNowPlaying: View {
         let art = CoverArt(image: shown, notesSize: 80)
         let side = m.nowCoverSide
         return VStack(spacing: 0) {
-            art.frame(width: side, height: side).clipped()
+            art.frame(width: side, height: side).clipped().modifier(CoverEdgeLine())
             art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
         .animation(Self.coverFade, value: shown.map(ObjectIdentifier.init))
@@ -297,7 +299,7 @@ struct PocketNowPlaying: View {
             } trailing: {
                 IconView(.speakerLoud, width: 16, height: 14)
             }
-            .foregroundStyle(.black)
+            .foregroundStyle(palette.times)
             .accessibilityElement()
             .accessibilityLabel("Volume \(state.volume) percent")
         } else {
@@ -310,7 +312,7 @@ struct PocketNowPlaying: View {
                 Self.timeText("-" + Labels.time(now.duration - state.t))
             }
             .font(.helvetica(11.7, bold: true))
-            .foregroundStyle(.black)
+            .foregroundStyle(palette.times)
             .monospacedDigit()  // the Mac's; `timeText` has its own
             // Card BA, change 195: a play/pause or next tip takes the time bar's place. The bar
             // fades out over 0.4 s, and comes back after the tip.
@@ -353,6 +355,8 @@ struct SliderView: View {
     /// CLA-305: and up with the bottom row.
     @Environment(\.pocketMeasures.nowRowLift) private var lift
     private var down: CGFloat { drop - lift }
+    /// Dark Mode: the screen's colors.
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         let count = slider.stops.count
@@ -363,12 +367,12 @@ struct SliderView: View {
                 let x = left + width * (count > 1 ? CGFloat(i) / CGFloat(count - 1) : 0)
                 Text(stop)
                     .pocketFont(11.7, bold: true)
-                    .foregroundStyle(i == slider.index ? Color.black : Color(hex: 0x8a9099))
+                    .foregroundStyle(i == slider.index ? palette.sliderChosen : palette.sliderOther)
                     .fixedSize()
                     .frame(width: 0, height: 11.7)  // centered on x
                     .offset(x: x, y: 159.3 + down)
             }
-            Pocket.barTrack
+            palette.barTrack.fill
                 .frame(width: width, height: Pocket.softBarHeight)
                 .overlay(alignment: .leading) {
                     Circle().fill(Pocket.progressFill)
@@ -378,12 +382,12 @@ struct SliderView: View {
                         .offset(x: width * fraction)
                 }
                 .background(alignment: .topLeading) {
-                    SoftBar.reflection(fill: 0).offset(y: Pocket.softBarHeight)
+                    SoftBar.reflection(fill: 0, palette).offset(y: Pocket.softBarHeight)
                 }
                 .offset(x: left, y: 174.8 + down)
             Text(slider.name)
                 .pocketFont(11.7, bold: true)
-                .foregroundStyle(Color(hex: 0x1e1e1e))
+                .foregroundStyle(palette.sliderName)
                 .frame(width: Pocket.screenWidth, height: 11.7)
                 .offset(y: 191.5 + down)
         }
@@ -397,16 +401,18 @@ struct SliderView: View {
 /// under it, and (CLA-273) its own fill; #820: the volume bar too.
 struct SoftBar: View {
     let fraction: Double
+    /// Dark Mode: the screen's colors.
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         GeometryReader { geo in
             let fill = geo.size.width * min(max(fraction, 0), 1)
-            Pocket.barTrack
+            palette.barTrack.fill
                 .overlay(alignment: .leading) {
                     Pocket.progressFill.frame(width: fill)
                 }
                 .overlay(alignment: .topLeading) {
-                    Self.reflection(fill: fill).offset(y: geo.size.height)
+                    Self.reflection(fill: fill, palette).offset(y: geo.size.height)
                 }
         }
         .frame(height: Pocket.softBarHeight)
@@ -414,14 +420,10 @@ struct SoftBar: View {
 
     /// 9 tall from the bar's bottom edge, same left and width: light blue under the fill, white under the empty
     /// track, then faded out top to bottom. An overlay, so the bar row's layout does not change.
-    static func reflection(fill: CGFloat) -> some View {
+    static func reflection(fill: CGFloat, _ palette: PocketPalette) -> some View {
         HStack(spacing: 0) {
-            LinearGradient(  // CLA-273: under the "Blue 1" fill
-                stops: [.init(color: Color(hex: 0xb4ecf8), location: 0), .init(color: Color(hex: 0xc9f5ff), location: 0.18),
-                        .init(color: Color(hex: 0xd3f3fe), location: 1)],
-                startPoint: .top, endPoint: .bottom)
-            .frame(width: fill)
-            LinearGradient.vertical(.white.opacity(0.55), .white.opacity(0))
+            palette.barReflectionFill.fill.frame(width: fill)  // CLA-273: under the "Blue 1" fill
+            palette.barReflectionEmpty.fill
         }
         .frame(height: 9)
         .mask(LinearGradient.vertical(.black, .clear))
@@ -434,12 +436,14 @@ struct SoftBar: View {
 /// fill, and the track its white reflection.
 struct ScrubTrack: View {
     let fraction: Double
+    /// Dark Mode: the screen's colors.
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         GeometryReader { geo in
-            Pocket.barTrack
+            palette.barTrack.fill
                 .background(alignment: .topLeading) {
-                    SoftBar.reflection(fill: 0).offset(y: geo.size.height)
+                    SoftBar.reflection(fill: 0, palette).offset(y: geo.size.height)
                 }
                 .overlay(alignment: .leading) {
                     Diamond().fill(Pocket.progressFill).frame(width: 14, height: 18)
@@ -449,6 +453,18 @@ struct ScrubTrack: View {
         }
         .frame(height: Pocket.softBarHeight)
         .accessibilityLabel("Scrubbing")
+    }
+}
+
+/// Dark Mode: a thin line inside a cover's edge (`PocketPalette.coverEdge`), so a dark cover does
+/// not run into the dark screen. White and the Mac have none. The reflection has none.
+struct CoverEdgeLine: ViewModifier {
+    @Environment(\.pocketPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if let edge = palette.coverEdge { Rectangle().strokeBorder(edge, lineWidth: PocketPalette.coverEdgeWidth) }
+        }
     }
 }
 
@@ -509,13 +525,15 @@ struct NowLines: View {
     var age: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    /// Dark Mode: the screen's colors.
+    @Environment(\.pocketPalette) private var palette
     /// CLA-202: the lines' tops and room (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
     @State private var start = Date.timeIntervalSinceReferenceDate
 
     private var lines: [(text: String, size: Double, color: Color, top: CGFloat)] {
         let top = m.nowTextTops
-        return [(now.title, 15.1, .black, top[0]), (now.artist, 11.7, Color(hex: 0x1e1e1e), top[1]), (now.list, 11.7, Color(hex: 0x1e1e1e), top[2])]
+        return [(now.title, 15.1, palette.nowTitle, top[0]), (now.artist, 11.7, palette.nowLine, top[1]), (now.list, 11.7, palette.nowLine, top[2])]
     }
 
     /// A line's width in bold Helvetica Neue, the font `Font.helvetica` draws it in.

@@ -33,7 +33,7 @@ public enum DownloadedLines {
     /// "downloaded: song with no network, downloaded yes, cover disk". `downloaded` is nil
     /// before a read gave the set ("unknown").
     public static func song(downloaded: Bool?, cover: Cover) -> String {
-        let yes = downloaded.map { $0 ? "yes" : "no" } ?? "unknown"
+        let yes = LogText.yesNo(downloaded, unknown: "unknown")
         return "downloaded: song with no network, downloaded \(yes), cover \(cover.rawValue)"
     }
 

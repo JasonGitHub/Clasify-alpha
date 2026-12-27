@@ -463,7 +463,14 @@ extension EnvironmentValues {
 /// on under `OpeningDark`, one black, so its layers do not show through each other); the wheel fades in
 /// and grows from 94 %. After the opening, the part as built; the clock stops.
 struct OpeningPart: ViewModifier {
-    enum Part { case screen, wheel }
+    enum Part {
+        case screen, wheel
+        /// CLA-408: the black border is there from the start. Over the metal shell, which comes on
+        /// in the same time, a border that faded in would first let the metal through.
+        case blackBorder
+
+        static func frame(_ border: BuildParts.Border) -> Part { border == .black ? .blackBorder : .screen }
+    }
     let part: Part
     @Environment(\.firstRunOpening) private var opening
     @Environment(\.animationTime) private var fixedTime
@@ -475,7 +482,7 @@ struct OpeningPart: ViewModifier {
         let on = opening != nil && !over
         TimelineView(.animation(paused: !on || fixedTime != nil || opening?.waiting == true)) { context in
             let t = opening?.time(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate) ?? Opening.end
-            let shown = !on ? 1 : part == .screen ? Opening.screen(at: t)
+            let shown = !on || part == .blackBorder ? 1 : part == .screen ? Opening.screen(at: t)
                 : Opening.wheel(drawn: Opening.drawn(at: t), circle: opening?.circle ?? 1)
             content
                 .opacity(shown)
@@ -500,6 +507,16 @@ struct OpeningDark: View {
             }
             .allowsHitTesting(false)
         }
+    }
+}
+
+/// CLA-408: a metal shell is black while the line of light draws the device, then comes on with
+/// the screen, under the same black (`OpeningDark`). The black shell is drawn as it is.
+struct OpeningShell: ViewModifier {
+    let shell: BuildParts.Shell
+
+    func body(content: Content) -> some View {
+        content.overlay { if shell != .black { OpeningDark() } }
     }
 }
 

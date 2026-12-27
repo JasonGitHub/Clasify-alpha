@@ -83,17 +83,20 @@ struct ShapeRow: View {
     /// selected too, so the blue never thins in the crossfade. Else it fades with the bars.
     var keepsSelection = false
 
+    @Environment(\.pocketPalette) private var palette
+
+    /// The White values. Cover Flow and About still read them; the rows read the palette.
     static let firstColor = Color(hex: 0xcfd8e2), secondColor = Color(hex: 0xe1e7ee)
     static let firstHeight: CGFloat = 9, secondHeight: CGFloat = 7, gap: CGFloat = 7, radius: CGFloat = 2
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: Self.gap) {
-                bar(first, Self.firstHeight, selected ? .white.opacity(0.8) : Self.firstColor)
-                if let second { bar(second, Self.secondHeight, selected ? .white.opacity(0.5) : Self.secondColor) }
+                bar(first, Self.firstHeight, selected ? .white.opacity(0.8) : palette.shapeFirst)
+                if let second { bar(second, Self.secondHeight, selected ? .white.opacity(0.5) : palette.shapeSecond) }
             }
             Spacer(minLength: 0)
-            if let trailing { bar(trailing, Self.secondHeight, selected ? .white.opacity(0.5) : Self.secondColor) }
+            if let trailing { bar(trailing, Self.secondHeight, selected ? .white.opacity(0.5) : palette.shapeSecond) }
         }
         .padding(.leading, leading)
         .padding(.trailing, trailingInset)
@@ -107,17 +110,21 @@ struct ShapeRow: View {
     }
 }
 
-/// The light sweep over the loading area: a band, white 0 % / 65 % / 0 % at 40 / 50 / 60 % of
+/// The light sweep over the loading area: a band, white 0 % / 65 % / 0 % (Dark: 11 %) at 40 / 50 / 60 % of
 /// a gradient at 100° that is 3 times the area's width (the mock's `background-size: 300%`),
 /// moved from its right end to its left end in one pass, so the band goes left to right.
 struct LoadingSweep: View {
     /// Where the pass is, 0 to 1.
     let phase: Double
 
-    static let band = Gradient(stops: [
-        .init(color: .white.opacity(0), location: 0.4), .init(color: .white.opacity(0.65), location: 0.5),
-        .init(color: .white.opacity(0), location: 0.6),
-    ])
+    @Environment(\.pocketPalette) private var palette
+
+    private var band: Gradient {
+        Gradient(stops: [
+            .init(color: .white.opacity(0), location: 0.4), .init(color: palette.sweep, location: 0.5),
+            .init(color: .white.opacity(0), location: 0.6),
+        ])
+    }
 
     /// The CSS gradient line of `angle` degrees through a box `size`: its start and end as
     /// unit points of the box.
@@ -135,7 +142,7 @@ struct LoadingSweep: View {
             let w = geo.size.width, h = geo.size.height
             let wide = CGSize(width: 3 * w, height: h)
             let line = Self.points(angle: 100, size: wide)
-            LinearGradient(gradient: Self.band, startPoint: line.start, endPoint: line.end)
+            LinearGradient(gradient: band, startPoint: line.start, endPoint: line.end)
                 .frame(width: wide.width, height: h)
                 // background-position 100% -> 0%: the box starts at -2w and ends at 0.
                 .offset(x: -2 * w * (1 - phase))

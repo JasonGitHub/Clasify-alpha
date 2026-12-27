@@ -12,7 +12,7 @@ extension PocketSnapshotTests {
     /// The phone's library with a long title, so Now Playing's title scrolls.
     func darkLibrary(_ glass: ScreenGlass) -> AppState {
         var s = phoneLibrary()
-        s.screenGlass = glass
+        s.phoneLook = glass
         s.library[0].tracks[1].title = "A Very Long Song Title That Does Not Fit On One Line"
         s.current = TrackRef(playlist: s.library[0].id, track: s.library[0].tracks[1].id)
         s.isPlaying = true
@@ -141,7 +141,7 @@ extension PocketSnapshotTests {
         let art = Artwork { _ in cover }
         for phone in Self.phones where phone.name != "16" {
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white] {
                 let base = darkLibrary(glass)
                 for (name, screens, sel) in darkScreens(base) {
                     var lit = base

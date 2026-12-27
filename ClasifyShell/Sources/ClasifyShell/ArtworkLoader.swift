@@ -106,7 +106,7 @@ public final class ArtworkLoader {
     private static let clockStart = ContinuousClock.now
 
     /// CLA-308: seconds since `clockStart`, for `flow`.
-    private static var now: Double { seconds(ContinuousClock.now - clockStart) }
+    private static var now: Double { (ContinuousClock.now - clockStart).inSeconds }
 
     /// The Simulator walk only (`SIM_WALK`, plan builder4/sim-walk): cover bytes for a URL in
     /// place of the network. Nil everywhere else: covers come from the network as before.
@@ -368,11 +368,6 @@ public final class ArtworkLoader {
     /// CLA-308: the cover neither loads nor is in memory.
     private func idle(_ coverID: String) -> Bool { !loading.contains(coverID) && cached(coverID) == nil }
 
-    /// CLA-308: seconds of a duration, for the visit log.
-    private static func seconds(_ d: Duration) -> Double {
-        Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
-    }
-
     /// Play log memory line: covers held by strong reference (the NSCache has no count) and
     /// cover loads in flight.
     public var memoryCounts: (held: Int, loading: Int) { (kept.count, loading.count) }
@@ -541,7 +536,7 @@ public final class ArtworkLoader {
                 // CLA-385 (log only): the load's own work back on the main actor, a span.
                 MainWork.shared.measure("covers:load back") {
                     if image != nil, how == "from disk", disk != nil, CoverDisk.keeps(coverID), let diskDone {
-                        flow.diskLoad(coverID, total: Self.seconds(.now - started), disk: Self.seconds(diskDone - started))
+                        flow.diskLoad(coverID, total: (ContinuousClock.now - started).inSeconds, disk: (diskDone - started).inSeconds)
                     }
                     // Written to disk after the image shows, on the store's own actor.
                     if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
@@ -612,6 +607,7 @@ public final class ArtworkLoader {
     public func mainArtEmptyLine(in state: AppState, network: Bool?) -> String? {
         guard state.isHalf(state.top.screen), !state.mainArt.isEmpty else { emptySet = nil; return nil }
         let asked = state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: !largeCovers) }
+        guard !asked.isEmpty else { emptySet = nil; return nil }  // #1425: its cover ID is still on its way
         let key = asked.joined(separator: "\n")
         if emptySet?.key != key { emptySet = (key, .now, false) }
         guard let set = emptySet, !set.logged, ContinuousClock.now - set.since >= .seconds(2) else { return nil }

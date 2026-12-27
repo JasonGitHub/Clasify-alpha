@@ -4,32 +4,35 @@ import CoreGraphics
 import SwiftUI
 
 /// CLA-310 (Jason 18:31 JST 12-14): the lock card's colors. On: as built, with the screen in
-/// the Screen setting's glass. Off (the lock screen is dim, `isLuminanceReduced`): the spec's
-/// tables (design-review/iphone-cx/lock-card/lock-card-standby-build-spec.md). Layout, sizes and
-/// fonts are the same in both.
+/// the look the app sent (White, Blue, or Dark: Jason's build OK 20:59 JST 12-26). Off (the lock
+/// screen is dim, `isLuminanceReduced`): the spec's tables (design-review/iphone-cx/lock-card/
+/// lock-card-standby-build-spec.md, dark-screen/dark-mode-build-spec.md). The screen's colors are
+/// the palette's; the body, the edge and the wheel are the same in every look. Layout, sizes and
+/// fonts are the same in all.
 struct LockLook {
     let off: Bool
-    let glass: LinearGradient
-    let title: Color, artist: Color, position: Color, time: Color
-    let barFill: Color, barTrack: Color
+    /// The empty cover reads it (`CoverArt`).
+    let palette: PocketPalette
     let body: Color, edge: Color
     let ringTop: Color, ringBottom: Color, ringLine: Color, keys: Color
 
+    private var card: PocketPalette.Card { off ? palette.cardOff : palette.cardOn }
+    var glass: LinearGradient { card.glass.fill }
+    var title: Color { card.title }
+    var artist: Color { card.line }
+    var position: Color { card.count }
+    var time: Color { card.times }
+    var barFill: Color { card.barFill }
+    var barTrack: Color { card.barTrack }
+
     init(off: Bool, screen: ScreenGlass) {
         self.off = off
-        let white = screen == .white
+        palette = .set(screen)
         if off {
-            glass = white ? .vertical(Color(hex: 0x505050), Color(hex: 0x474849)) : .vertical(Color(hex: 0x494c4d), Color(hex: 0x3a4045))
-            (title, artist, position, time) = (Color(hex: 0x191919), Color(hex: 0x191919), Color(hex: 0x1a1a1a), Color(hex: 0x191919))
-            (barFill, barTrack) = (Color(hex: 0x1c2232), Color(hex: white ? 0x3b3b3c : 0x34373a))
             (body, edge) = (Color(hex: 0x101010), Color(hex: 0x161616))
             (ringTop, ringBottom, ringLine, keys) = (Color(hex: 0x242424), Color(hex: 0x1d1d1d), .white.opacity(0.03), Color(hex: 0x5c5c5c))
         } else {
-            glass = Pocket.glass(screen)
-            (title, artist, position, time) = (.black, Color(hex: 0x1e1e1e), Color(hex: 0x292929), .black)
-            // `LockCard.barTint`, `.barTrack` and `.body` (main actor; the same values).
-            (barFill, barTrack) = (Color(hex: 0x6993c5), Color(.sRGB, red: 120 / 255, green: 120 / 255, blue: 128 / 255, opacity: 0.24))
-            (body, edge) = (Color(hex: 0x1c1c1c), Color(hex: 0x2a2a2a))
+            (body, edge) = (Color(hex: 0x1c1c1c), Color(hex: 0x2a2a2a))  // `LockCard.body` (main actor; the same value)
             (ringTop, ringBottom, ringLine, keys) = (Color(hex: 0x3c3c3c), Color(hex: 0x303030), .white.opacity(0.06), Color(hex: 0x999999))
         }
     }

@@ -93,10 +93,8 @@ public enum Action: Equatable, Sendable {
     /// read with no network keep their covers. A song in a read list whose cover the read could
     /// not find (`Track.coverUnknown`) takes its remembered one now; a cover ID a read found wins.
     case coverIDsRemembered(CoverIDTable)
-    /// Saved library lists (Jason 15:34 JST 12-19, the iPhone): the lists of the last launches,
-    /// from the app's file (`SavedListsFile`). They show at once where no read answered yet; the
-    /// reads of today still run and replace them in place.
-    case listsRemembered(SavedLists)
+    /// #1425 (`Features.listFirst`): the covers of a first read that gave its names before them.
+    case coversFound(CoverLanding)
     /// The app started. It tries to log in again with the stored login. Before the first
     /// launch setup ends, it shows Hello (card AT) first.
     case launch
@@ -136,10 +134,18 @@ public enum Action: Equatable, Sendable {
     /// library reads as after a sign in, under the main menu. The phone only
     /// (`Features.accountWatch`): on the Mac it does nothing.
     case accountChanged
+    /// #1360: the first download date StoreKit gave at launch (verified only), and whether it came
+    /// from Apple's sandbox (TestFlight, development builds); nil when not known (an error, no
+    /// network and no cache, unverified). Sets `founderNow`; About takes it at its next open.
+    case appFirstGot(Date?, sandbox: Bool)
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the app's window has this
     /// shape (`PhoneScreen.shape`), at launch and after each size change (a fold). The phone
     /// only: on the Mac it does nothing. Not saved.
     case screenShape(PhoneScreen)
+    /// The iPhone turned Dark Mode on or off, or the app read it at launch (`systemDark`). The
+    /// screens read the iPhone's look themselves; this is for what the app sends out, such as the
+    /// lock screen card (`cardLook`). Only in front, and the phone only. Not saved.
+    case systemLook(dark: Bool)
     /// #1170, the Duo inner display's album screen: a tap on the open album's cover or beside it
     /// closes it; the finger on the song page (`progress` 1 open to 0 closed) and its lift (its
     /// speed, a second); a tap on song row `row` of the open album plays it with no Now Playing;
@@ -526,44 +532,7 @@ let showsWindow: [Screen] = [.betaSoon, .betaEnded, .betaNew, .activate, .pay]
 
 @discardableResult
 public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -> [Effect] {
-    // CLA-202: the phone has no menu bar icon and no 3D device. The app never sends these there;
-    // if one comes, it changes nothing.
-    switch action {
-    case .menuBarClick where !s.features.menuBar: return []
-    case .view3D where !s.features.views3D, .deviceTurned where !s.features.views3D: return []
-    default: break
-    }
-    // CLA-226: a dark screen takes no input but the light. The first touch only lights it: the
-    // phone shell sends `.wake` and drops the rest of that touch; an input that still comes is
-    // taken as the same wake. Both clocks start again, so Now Playing and dark come as after any touch.
-    if action == .wake || (s.backlightDark && action.isUserInput) {
-        s.backlightDark = false
-        (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
-        return []
-    }
-    if action == .touchDown {
-        if s.keepScreenOn { s.lastTouchAt = env.now() }
-        return []
-    }
-    if action == .appInactive {
-        s.appFront = false
-        s.backlightDark = false
-        s.resumeBox.value.playOnRestore = false  // CLA-338: no music starts by itself when the app is back
-        return []
-    }
-    if action == .appActive {
-        s.appFront = true
-        s.lastTouchAt = env.now()
-        return []
-    }
-    // CLA-306: a tap on the middle cover is the center press. In its own function, with no
-    // second `reduce` call: this frame is near the macOS test stack limit (CLA-187).
-    // #1170: on the Duo's inner display the finger's actions move its own strip (`applyInnerFlow`).
-    // The wheel's keys are not on that screen; one that still comes (a keyboard, a test) moves
-    // no screen under it. The lock card's keys (`.transport`) act on the song as everywhere.
-    // Can't Reach's Try Again sends `.select`, the front's retry action. In its own function
-    // (`innerDrops(_:)`), out of this frame (stack, #1179).
-    if innerDrops(s, action) { return [] }
+    if reduceTakes(&s, action, env) { return [] }
     let action = s.innerShows && action.isFlow ? action : flowFirst(&s, action, env.now())
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
@@ -598,6 +567,64 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     swap(&s, &run.s)
     var fx = run.run()
     swap(&s, &run.s)
+    reduceAfter(&s, &fx, action, env, before: before, steps: steps, top: top, handOver: handOver)
+    return fx
+}
+
+/// The actions that `reduce` ends at once, with no run and no effects: true. In its own function,
+/// so its debug stack frame is gone while the run goes on (reducer stack limit).
+@inline(never) private func reduceTakes(_ s: inout AppState, _ action: Action, _ env: Dependencies) -> Bool {
+    // CLA-202: the phone has no menu bar icon and no 3D device. The app never sends these there;
+    // if one comes, it changes nothing.
+    switch action {
+    case .menuBarClick where !s.features.menuBar: return true
+    case .view3D where !s.features.views3D, .deviceTurned where !s.features.views3D: return true
+    default: break
+    }
+    // CLA-226: a dark screen takes no input but the light. The first touch only lights it: the
+    // phone shell sends `.wake` and drops the rest of that touch; an input that still comes is
+    // taken as the same wake. Both clocks start again, so Now Playing and dark come as after any touch.
+    if action == .wake || (s.backlightDark && action.isUserInput) {
+        s.backlightDark = false
+        (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
+        return true
+    }
+    if action == .touchDown {
+        if s.keepScreenOn { s.lastTouchAt = env.now() }
+        return true
+    }
+    if action == .appInactive {
+        s.appFront = false
+        s.backlightDark = false
+        s.resumeBox.value.playOnRestore = false  // CLA-338: no music starts by itself when the app is back
+        return true
+    }
+    if action == .appActive {
+        s.appFront = true
+        s.lastTouchAt = env.now()
+        return true
+    }
+    if case .appFirstGot(let date, let sandbox) = action {
+        s.founderNow = Founder.decide(firstGot: date, sandbox: sandbox)
+        return true
+    }
+    // CLA-306: a tap on the middle cover is the center press. In its own function, with no
+    // second `reduce` call: this frame is near the macOS test stack limit (CLA-187).
+    // #1170: on the Duo's inner display the finger's actions move its own strip (`applyInnerFlow`).
+    // The wheel's keys are not on that screen; one that still comes (a keyboard, a test) moves
+    // no screen under it. The lock card's keys (`.transport`) act on the song as everywhere.
+    // Can't Reach's Try Again sends `.select`, the front's retry action. In its own function
+    // (`innerDrops(_:)`), out of this frame (stack, #1179).
+    if innerDrops(s, action) { return true }
+    return false
+}
+
+/// The steps of `reduce` after the run: the reads, the events and the window. In its own function,
+/// so the run does not pay for its debug stack frame (reducer stack limit).
+@inline(never) private func reduceAfter(
+    _ s: inout AppState, _ fx: inout [Effect], _ action: Action, _ env: Dependencies,
+    before: BeforeEvents, steps: BeforeFirstSteps, top: Screen, handOver: Bool
+) {
     // #1256 (Codex on #1257): a message or a change that takes the line's finger away (its view
     // goes) ends the drag with no move, so no old place stays on the line.
     if s.inner.line != nil && !s.innerLineCanDrag { s.inner.line = nil }
@@ -616,7 +643,6 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // CLA-257: a cover tap whose stack or song changed never flies back: it goes, so it no
     // longer hides the panel's cover under a later Now Playing.
     if let tap = s.coverTap, tap.stack != s.stack || tap.current != s.current { s.coverTap = nil }
-    return fx
 }
 
 /// CLA-350: the state a `ReducerRun` holds before `reduce` swaps the real state in.
@@ -725,7 +751,7 @@ extension ReducerRun {
             let all = Playlist.allSongsID
             let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
                 && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
-            let forAll = s.coverFlowHoldForAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil
+            let forAll = s.coverFlowHoldForAll && ((!s.loadedTracks.contains(all) && s.artReads[all] != nil) || s.coverReads.held.contains(all))
             if forList || forAll { return }
         }
         s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
@@ -823,7 +849,7 @@ extension ReducerRun {
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
+        case .wake, .touchDown, .appInactive, .appActive, .appFirstGot: break  // CLA-226, #1360: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
@@ -837,7 +863,8 @@ extension ReducerRun {
             fx.append(.addToLibrary(track: id))
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
-        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .listsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .coversFound, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .systemLook: applySystemLook()
         case .screenShape: applyScreenShape()  // #1179: out of `applySession` (stack)
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
@@ -845,7 +872,23 @@ extension ReducerRun {
         case .firstRunMenuCoversLoaded: firstRunMenuCoversLoaded()
         }
     }
+    /// What `runAfter` compares with: the state's values from before the action.
+    fileprivate struct RunBefore {
+        let before: (Int, Screen, Bool), arriving: Int?, playHintDone: Bool, tourShown: Hint?
+        let wasOverPanel: Bool, wasSignedIn: Bool, rowBefore: Row?, wasOffline: Bool
+        let artBefore: (Row?, [Playlist], TrackRef?, Set<String>, [Track], [Track])
+        fileprivate let searchBefore: SearchInputs, offlineBefore: Heap<PhoneOffline>
+    }
+    /// The action, between its two parts. Each part has its own function, so `apply`, the deepest
+    /// call, does not pay for their debug stack frames (reducer stack limit).
     mutating func run() -> [Effect] {
+        guard let was = runBefore() else { return [] }
+        apply()
+        runAfter(was)
+        return fx
+    }
+    /// Nil: the device takes no input now, so the action does nothing.
+    @inline(never) fileprivate mutating func runBefore() -> RunBefore? {
         let before = (s.stack.count, top.screen, top.loading)
         // CLA-347: the read of the empty Now Playing that is on top (its token).
         let arriving = nowLoadingToken(s)
@@ -856,7 +899,7 @@ extension ReducerRun {
         if !s.arrived || s.deviceTurned {
             switch action {
             case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
-                .flowDrag, .flowLift, .flowTap, .flowStep, .wheelFollow, .wheelFollowEnd: return []
+                .flowDrag, .flowLift, .flowTap, .flowStep, .wheelFollow, .wheelFollowEnd: return nil
             default: break
             }
         }
@@ -868,9 +911,18 @@ extension ReducerRun {
         let searchBefore = SearchInputs(s)
         offlineLate()  // CLA-365 Q8: a cut read's late answer
         let offlineBefore = s.offlineBox  // CLA-365
-        apply()
-        searchAfter(&s, searchBefore, now: now)
-        offlineAfter(offlineBefore)
+        return RunBefore(
+            before: before, arriving: arriving, playHintDone: playHintDone, tourShown: tourShown,
+            wasOverPanel: wasOverPanel, wasSignedIn: wasSignedIn, rowBefore: rowBefore, wasOffline: wasOffline,
+            artBefore: artBefore, searchBefore: searchBefore, offlineBefore: offlineBefore)
+    }
+    /// Everything that follows an action: the reads, the slide, the covers and the hints.
+    @inline(never) fileprivate mutating func runAfter(_ was: RunBefore) {
+        let (before, arriving, playHintDone, tourShown) = (was.before, was.arriving, was.playHintDone, was.tourShown)
+        let (wasOverPanel, wasSignedIn, rowBefore) = (was.wasOverPanel, was.wasSignedIn, was.rowBefore)
+        let (wasOffline, artBefore) = (was.wasOffline, was.artBefore)
+        searchAfter(&s, was.searchBefore, now: now)
+        offlineAfter(was.offlineBefore)
         if s.phoneScreen == .wide { innerReadIfNeeded() }  // its own frame (@inline(never))  // #1170: the inner screen's albums
         // CLA-179, card CR: On This Mac reads the whole library when its main menu opens, also with
         // no covers. Empty, "No songs yet" takes the main menu's place until a read finds songs.
@@ -973,7 +1025,7 @@ extension ReducerRun {
             // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
             // menu's rows (see `refreshArt`), which nothing else reads at first open.
             let artList: String? = switch s.artRow {
-            case .playlist(let id)?, .artist(let id)?: id  // CLA-222: an artist reads as Playlists does
+            case .playlist(let id)?, .artist(let id)?, .artistSongs(let id)?: id  // CLA-222: an artist reads as Playlists does; CLA-406: "All" too
             case .nowPlaying?, nil: nil
             default: top.screen == .main ? s.albumsList : nil  // Playlists picks a playlist soon
             }
@@ -1085,7 +1137,6 @@ extension ReducerRun {
                 s.hint = hint; s.hintAt = now; s.hintTip = false
             }
         }
-        return fx
     }
 }
 
@@ -1234,8 +1285,6 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
         key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
     }
     func isRead(_ key: String) -> Bool {
-        // Saved lists: a list shown from the file is not read yet: its read runs as today.
-        if s.savedListsBox.value.fromFile.contains(key) { return false }
         return switch key {
         case playlists: s.playlistsLoaded
         case artists: s.artistsLoaded
@@ -1301,8 +1350,6 @@ private func searchReads(_ s: inout AppState) -> [Effect] {
         key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
     }
     func isRead(_ key: String) -> Bool {
-        // Saved lists: a list shown from the file is not read yet: its read runs as today.
-        if s.savedListsBox.value.fromFile.contains(key) { return false }
         return switch key {
         case playlists: s.playlistsLoaded
         case artists: s.artistsLoaded

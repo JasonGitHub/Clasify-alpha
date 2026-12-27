@@ -33,7 +33,7 @@ public struct ArrivalBatch: Sendable, Equatable {
     }
 
     /// An arrival has waited `maxWait` at `time`.
-    public func overdue(at time: Double) -> Bool {
+    func overdue(at time: Double) -> Bool {
         since.map { time - $0 >= Self.maxWait } ?? false
     }
 }

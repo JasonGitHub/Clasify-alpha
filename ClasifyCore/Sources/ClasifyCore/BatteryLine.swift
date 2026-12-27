@@ -13,7 +13,7 @@ public enum BatteryLine {
         let power = charging ? "charging" : onPower ? "full on power" : "not charging"
         let bright = brightness.map { two(min(max($0, 0), 1)) } ?? "-"
         return "battery \(percent) %, \(power), app \(app), brightness \(bright), "
-            + "low power \(lowPower ? "yes" : "no"), playing \(playing ? "yes" : "no"), why \(why)"
+            + "low power \(LogText.yesNo(lowPower)), playing \(LogText.yesNo(playing)), why \(why)"
     }
 
     /// The seconds between two timed lines: 5 minutes.

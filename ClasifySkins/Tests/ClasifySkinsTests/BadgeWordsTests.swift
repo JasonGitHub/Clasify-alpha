@@ -16,7 +16,7 @@ struct BadgeWordsTests {
     func textWords(_ text: String) -> some View {
         Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
-                Text(text).font(.system(size: AudioBadgeLine.wordsSize, weight: .semibold)).foregroundStyle(AudioBadgeLine.ink)
+                Text(text).font(.system(size: AudioBadgeLine.wordsSize, weight: .semibold)).foregroundStyle(PocketPalette.mac.quality)
                     .lineLimit(1).fixedSize()
                     .offset(x: AudioBadgeLine.wordsLeft, y: AudioBadgeLine.wordsBaseline)
             }
@@ -27,7 +27,7 @@ struct BadgeWordsTests {
         Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: .topLeading) {
                 MarkShape(WaveMark.fillPath, viewBox: WaveMark.viewBox)
-                    .fill(AudioBadgeLine.ink, style: FillStyle(eoFill: true))
+                    .fill(PocketPalette.mac.quality, style: FillStyle(eoFill: true))
                     .frame(width: 14.3, height: 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width)
                     .fixedSize()
                     .offset(y: AudioBadgeLine.waveTop)
@@ -75,7 +75,7 @@ struct BadgeWordsTests {
         let words = BadgeWords.shape(text)
         return Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: .topLeading) {
-                PlacedShape(source: words.path).fill(AudioBadgeLine.ink)
+                PlacedShape(source: words.path).fill(PocketPalette.mac.quality)
                     .frame(width: words.width, height: words.ascent + words.descent)
                     .offset(x: AudioBadgeLine.wordsLeft, y: AudioBadgeLine.wordsBaseline - words.ascent)
             }
@@ -118,15 +118,15 @@ struct BadgeWordsTests {
 }
 
 /// Pictures for the design check: Now Playing with Lossless and Hi-Res Lossless (words as a
-/// shape) and Dolby Atmos (#1159: Dolby's picture), Pro Max and SE, White and Blue screen, 3x, 2x and 1x:
+/// shape) and Dolby Atmos (#1159: Dolby's picture), Pro Max and SE, White and Dark screen, 3x, 2x and 1x:
 /// `phone-<phone>-badge-words-<badge>-<glass>-<n>x.png`.
 extension PocketSnapshotTests {
     @Test func badgeWordsPicturesForTheDesignCheck() throws {
         for badge in [AudioBadge.lossless, .hiResLossless, .dolbyAtmos] {
             for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white, .dark] {
                     var s = badgeNow(badge)
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     for scale in [3, 2, 1] {
                         let skin = PocketSkin(state: s, interactive: false, phone: true)
                             .environment(\.phoneSafeArea, phone.safe)

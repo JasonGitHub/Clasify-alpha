@@ -163,7 +163,7 @@ import Testing
     }
 
     /// Real-size pictures for the MATCH: the whole phone in a window (1x, Core Animation), SE and
-    /// Pro Max, White and Blue, with a cover and with none, and White with a cover at Brightness
+    /// Pro Max, White and Dark, with a cover and with none, and White with a cover at Brightness
     /// 50, to `SNAPSHOT_DIR` as `cla361-<phone>-<glass>-<cover>[-dim50]-window-1x.png`. Taken before and after the fix.
     @Test func phonePicturesInAWindow() throws {
         let cover = try #require(PocketSnapshotTests.solidImage(red: 0.85, green: 0.35, blue: 0.2))
@@ -172,12 +172,12 @@ import Testing
             // The last case: Brightness at 50 (CLA-360), White, with a cover.
             let art = Artwork { _ in cover }
             var cases: [(glass: ScreenGlass, cover: String, art: Artwork, level: Int)] = []
-            for glass in [ScreenGlass.white, .blue] { cases += [(glass, "cover", art, 100), (glass, "none", Artwork.none, 100)] }
+            for glass in [ScreenGlass.white, .dark] { cases += [(glass, "cover", art, 100), (glass, "none", Artwork.none, 100)] }
             cases.append((.white, "cover", art, 50))
             for (glass, coverName, art, level) in cases {
                 var s = snapshots.phoneLibrary()
                 s.stack = [Frame(screen: .main), Frame(screen: .now)]
-                s.screenGlass = glass
+                s.phoneLook = glass
                 s.brightness = level
                 let skin = PocketSkin(state: s, interactive: false, phone: true)
                     .environment(\.phoneSafeArea, phone.safe)
