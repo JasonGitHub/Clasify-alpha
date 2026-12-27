@@ -214,7 +214,9 @@ extension AppState {
     var libraryJoins: [String: LibraryJoin.Join] {
         albumLists.libraryJoins {
             guard albumsHaveAll else { return [:] }
-            return LibraryJoin.joins(library: allTracks(in: albumsList), outside: playlistOnlyTracks)
+            let outside = playlistOnlyTracks
+            guard !outside.isEmpty else { return [:] }  // #1425: nothing to join, so no keys for the whole library
+            return LibraryJoin.joins(library: allTracks(in: albumsList), outside: outside)
         }
     }
 
