@@ -111,6 +111,8 @@ struct CoverArt: View {
     static var softFade: Animation { .easeInOut(duration: softFadeTime) }
     /// Only a test changes it, to read the fade part way.
     static var softFadeTime = 0.2
+    /// #1425: the empty square under a cover that fades in: at half the time still 99 % there.
+    static var squareHold: Animation { .timingCurve(1, 0, 1, 0, duration: softFadeTime) }
 
     /// A cover that showed, with the cover ID it belongs to.
     struct Shown {
@@ -138,13 +140,14 @@ struct CoverArt: View {
 
     var body: some View {
         if softLayer, fadesIn {
+            let empty = under == nil && image == nil
             ZStack {
-                if under == nil, image == nil {
-                    // It stays whole under the cover until the fade ends.
-                    EmptyCover(notesSize: notesSize, dim: dim)
-                        .zIndex(-1)
-                        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0).delay(Self.softFadeTime))))
-                }
+                // The square stays whole under the cover until the fade is almost done. It is a
+                // layer with an opacity, not a view that goes: as one that went, it was gone from
+                // the first frame and the white ground showed through (CI on #1434).
+                EmptyCover(notesSize: notesSize, dim: dim)
+                    .opacity(empty ? 1 : 0)
+                    .animation(empty ? nil : Self.squareHold, value: empty)
                 softPicture
             }
             .compositingGroup()
