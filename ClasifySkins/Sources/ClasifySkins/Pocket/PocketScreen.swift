@@ -440,7 +440,8 @@ struct PocketScreen: View {
                         ServiceLogo(service: logo).frame(width: Pocket.screenWidth - Pocket.paneWidth)
                     } else {
                         // #1264: after the retry, the first covers fade in as a list's covers arrive.
-                        MainArtPanel(tracks: state.mainArt, firstFade: state.firstRun.retried ? LoadArrival.coverTime : nil)
+                        MainArtPanel(tracks: state.mainArt, firstFade: state.firstRun.retried ? LoadArrival.coverTime : nil,
+                                     listFirst: state.features.listFirst)
                     }
                 }
                 .padding(.leading, Pocket.paneWidth).transition(stay)
