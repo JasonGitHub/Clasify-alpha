@@ -205,6 +205,30 @@ public enum AppleMusicReads {
         }
     }
 
+    /// The songs of a library playlist, or of "Favorite Songs" (`Playlist.likedSongsID`).
+    static func songs(ofList id: String) async throws -> [Song] {
+        // CLA-223: a library playlist's songs are the shared read, which the player's merged Songs
+        // queue uses too. Throws `missing` for a playlist that is not in the library.
+        guard id == ClasifyCore.Playlist.likedSongsID else { return try await songs(ofPlaylist: id) }
+        // "Favorite Songs" is not in the playlist list, so it reads by itself. None yet: empty.
+        return try await playlistAndSongs(id)?.songs ?? []
+    }
+
+    /// #1425: the songs of `playlists` that are not `known` (store IDs), each once, in order. Four
+    /// playlists at a time. A playlist that can't be read is left out.
+    static func songs(ofPlaylists playlists: [String], without known: Set<String>) async -> [Song] {
+        let reads = SongsByPlaylist()
+        await withTaskGroup(of: Void.self) { group in
+            for (i, id) in playlists.enumerated() {
+                if i >= 4 { _ = await group.next() }
+                group.addTask { @Sendable @MainActor in reads.songs[i] = try? await songs(ofPlaylist: id) }
+            }
+        }
+        var seen = known
+        return playlists.indices.flatMap { reads.songs[$0] ?? [] }.filter { seen.insert(AppleMusicID.song($0.id)).inserted }
+    }
+    @MainActor private final class SongsByPlaylist { var songs: [Int: [Song]] = [:] }
+
     /// The playlist `id` (or `playlist`, when the caller has it) and its songs, with one time
     /// limit for both reads (#1423). nil when there is no such playlist. Throws when a read fails.
     static func playlistAndSongs(_ id: String, playlist: MusicKit.Playlist? = nil) async throws -> (playlist: MusicKit.Playlist, songs: [Song])? {
@@ -1065,7 +1089,8 @@ public enum AppleMusicReads {
         let found: CatalogCoverReader.Covers
         if let early {
             let read = await catalogReader.coversEarly(
-                for: wanted, saved: saved, now: Dependencies.live.now(), wanted: early.wanted, ask: { await askCatalog($0) }, land: early.found)
+                for: wanted, saved: saved, now: Dependencies.live.now(), wanted: early.wanted,
+                ask: { await early.turn(); return await askCatalog($0) }, land: early.found)
             found = read.covers
             early.rest = read.rest
             asked = found.unknown.count

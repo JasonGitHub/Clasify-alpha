@@ -281,11 +281,15 @@ import Testing
     // MARK: - The library's read (`ListFirst`)
 
     @MainActor final class FakeRead {
-        let first = ListFirst(), reader = Reader(), late: LateCatalog, songs: [Reader.Song]
+        let first: ListFirst, reader = Reader(), late: LateCatalog, songs: [Reader.Song]
         var landings: [CoverLanding] = [], settled: [Track]?, names: [Track]?
-        init(_ count: Int) {
+        var fullWorks = true
+        /// `with`: another list of the same library.
+        init(_ count: Int, with other: FakeRead? = nil) {
+            first = other?.first ?? ListFirst()
             let (songs, catalog) = CatalogCoverReaderTests.library(count)
             self.songs = songs; late = LateCatalog(catalog)
+            guard other == nil else { return }
             first.isOn = true
             first.land = { [unowned self] in landings.append($0) }
         }
@@ -293,14 +297,15 @@ import Testing
             songs.map { Track(id: "p:" + $0.id, title: $0.id, artist: "x", duration: 1, coverID: covers.covers[$0.id]?.small,
                               largeCoverID: covers.covers[$0.id]?.large, coverUnknown: covers.unknown.contains($0.id)) }
         }
-        func read() async throws {
-            names = try await first.read(ListFirstTests.list, prefix: "p:", names: { early in
+        func read(_ list: String = ListFirstTests.list, whole: Bool = false, after: String? = nil) async throws {
+            names = try await first.read(list, prefix: "p:", whole: whole, after: after, names: { early in
                 let got = await self.reader.coversEarly(for: self.songs, saved: { _ in nil }, now: 0, sleep: { _ in }, wanted: early.wanted,
-                                                        ask: { await self.late.ask($0) }, land: early.found)
+                                                        ask: { await early.turn(); return await self.late.ask($0) }, land: early.found)
                 early.rest = got.rest
                 return self.tracks(got.covers)
             }, full: {
-                self.tracks(await self.reader.covers(for: self.songs, saved: { _ in nil }, now: 0) { self.late.catalog.ask($0) })
+                guard self.fullWorks else { return nil }
+                return self.tracks(await self.reader.covers(for: self.songs, saved: { _ in nil }, now: 0) { self.late.catalog.ask($0) })
             }, settled: { self.settled = $0 })
         }
     }
@@ -322,6 +327,57 @@ import Testing
         #expect(read.landings.map(\.step) == [.started, .found, .ended] && read.landings.last?.covers.count == 200)
         #expect(read.settled?.allSatisfy { $0.coverID != nil } == true)
         #expect(Set(read.late.catalog.asked.joined()).count == 200 && read.late.catalog.asked.joined().count == 200)  // the full list asks nothing
+    }
+
+    /// A list with playlist songs: the store gets the whole list too, and the songs' covers are asked
+    /// after the library's.
+    @Test(.timeLimit(.minutes(1))) func aListWithPlaylistSongsGivesTheWholeListAndLetsTheLibraryGoFirst() async throws {
+        let library = FakeRead(30), all = FakeRead(20, with: library), id = Playlist.allSongsID
+        try await library.read()
+        try await all.read(id, whole: true, after: Self.list)
+        #expect(all.names?.count == 20 && library.landings.map(\.step) == [.started, .started])  // the names do not wait
+        await library.late.until { library.late.isAsked }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!all.late.isAsked)
+        for read in [library, library, all, all] { await read.late.answer() }  // each: the albums' first songs, the rest
+        await library.first.settled()
+        let ends = library.landings.filter { $0.step == .ended }
+        #expect(ends.map(\.list) == [Self.list, id])
+        #expect(ends[0].tracks == nil)  // its album IDs are Apple's
+        #expect(ends[1].tracks == all.settled && all.settled?.count == 20)
+        #expect(await !library.first.settled(id))  // nothing on its way now
+    }
+
+    /// Every song of All is in the library, so it asks nothing itself: it still ends after the
+    /// library's covers (Codex on #1436).
+    @Test(.timeLimit(.minutes(1))) func aListWithNothingToAskEndsAfterTheLibrary() async throws {
+        let library = FakeRead(30), all = FakeRead(0, with: library), id = Playlist.allSongsID
+        try await library.read()
+        try await all.read(id, whole: true, after: Self.list)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(all.settled == nil && !library.landings.contains { $0.step == .ended })
+        await library.late.answer()
+        await library.late.answer()
+        await library.first.settled()
+        #expect(library.landings.filter { $0.step == .ended }.map(\.list) == [Self.list, id] && all.settled != nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFullListThatFailsEndsTheReadWithNoList() async throws {
+        let read = FakeRead(20)
+        read.fullWorks = false
+        try await read.read(whole: true)
+        await read.late.answer()
+        await read.late.answer()
+        await read.first.settled()
+        #expect(read.landings.last == CoverLanding(list: Self.list, step: .ended) && read.settled == nil)
+    }
+
+    @Test func aListReadAgainIsNoFirstRead() {
+        let first = ListFirst()
+        first.isOn = true
+        #expect(first.isFirst("p"))
+        first.notFirst("p")
+        #expect(!first.isFirst("p") && first.isFirst("q"))
     }
 
     @Test(.timeLimit(.minutes(1))) func aLogOutEndsTheReadAndTheNextOneIsAFirstRead() async throws {
