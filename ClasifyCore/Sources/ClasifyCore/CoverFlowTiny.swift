@@ -65,6 +65,7 @@ extension CoverFlowTiny {
     public static func listsComplete(_ state: AppState) -> Bool {
         state.playlistsLoaded && state.loadedTracks.contains(state.albumsList)
             && (!state.albumsHaveAll || state.loadedTracks.contains(Playlist.allSongsID))
+            && state.coverReads.running.isEmpty  // #1425: covers are on their way
     }
 
     /// When the phone builds the small copies (CTO review of #983). A build starts once the Cover

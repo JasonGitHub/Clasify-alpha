@@ -89,7 +89,7 @@ struct PocketCoverFlow: View {
                 let make = { (pos: Double, part: CoverFlowStrip.Part, source: CoverFlowGlide.Source) in
                     CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers, pos: pos,
                                    spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
-                                   restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny,
+                                   restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny, fadesIn: state.features.listFirst,
                                    source: source, clocked: clocked)
                 }
                 let strip = { (part: CoverFlowStrip.Part) in
@@ -391,6 +391,8 @@ struct CoverFlowStrip: View, Animatable {
     var restsAt: Double?
     /// CLA-308 part 1: the covers' small copies (`Features.coverFlowTiny`, the phone).
     var softCovers = false
+    /// #1425: a cover fades in over the empty square (`Features.listFirst`).
+    var fadesIn = false
     /// Flow glide 120 (log only): what moved the strip to `pos`, and whether the app's clock placed it.
     var source = CoverFlowGlide.Source.glide
     var clocked = false
@@ -517,7 +519,7 @@ struct CoverFlowStrip: View, Animatable {
     /// the middle cover at rest has none, so it stays as built to the pixel (its edges are straight,
     /// and the flight to Now Playing starts from it).
     func cover(_ image: CGImage?, soft: CGImage? = nil, turned: Bool = true) -> some View {
-        let art = CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers)
+        let art = CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers, fadesIn: fadesIn)
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
@@ -533,7 +535,7 @@ struct CoverFlowStrip: View, Animatable {
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
     /// column, from the same image stretched and clipped, 12% darker (card AE.1, change 129).
     func edge(_ image: CGImage?, soft: CGImage? = nil, side: Double) -> some View {
-        CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers)
+        CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers, fadesIn: fadesIn)
             .frame(width: m.flowSide, height: m.flowSide)
             .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()

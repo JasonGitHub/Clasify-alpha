@@ -169,6 +169,11 @@ public struct Features: Equatable, Sendable {
     /// #1312, #1360: the founder look on the iPhone About (`AppState.founderEdition`), for those
     /// who got the app before `Founder.cutoff`. The phone only; the Mac never shows it.
     public var founderEdition: Bool
+    /// #1425 (Jason "Do it" 10:07 JST 12-27, Designer 2's mock): the first read of a list gives its
+    /// names after at most `CatalogCoverReader.coverWait`, and the covers come after them
+    /// (`.coversFound`). Off for everyone until the design check; tests turn it on with
+    /// `AppState.listFirstTest`. The phone only.
+    public var listFirst: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -220,6 +225,7 @@ public struct Features: Equatable, Sendable {
         clockMoves = !mac
         clockStrip = !mac
         founderEdition = !mac
+        listFirst = false
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -252,6 +258,7 @@ extension AppState {
         var features = Features(platform)
         if artistAlbumsOff { features.artistAlbums = false }
         if platform == .phone && bodyBuildTest { features.bodyBuild = true }
+        if platform == .phone && listFirstTest { features.listFirst = true }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

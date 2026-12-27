@@ -1132,6 +1132,8 @@ public struct AppState: Equatable, Sendable {
     public var custom = CustomBody()
     /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
     public var bodyBuildTest = false
+    /// Turns `Features.listFirst` on before the app does. Only tests set it.
+    public var listFirstTest = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;
     /// always Light on the Mac, which keeps its Clicker for the sound and the tap.
     public var haptics = HapticsLevel.light
@@ -1171,6 +1173,8 @@ public struct AppState: Equatable, Sendable {
     /// CLA-367 PR 3: the cover IDs remembered from the last launches (`RememberedCoverIDs`), on
     /// the heap as Search's.
     var coverIDsBox = Heap(RememberedCoverIDs())
+    /// #1425: the first reads whose covers still come (`CoverReads`), on the heap as Search's.
+    var coverReadsBox = Heap(CoverReads())
     /// When About opened (card BF). Its scroll bar shows from 0.3 s after (change 207).
     public var aboutAt: Double = 0
     /// #1360: whether the person got the app before `Founder.cutoff` (`.appFirstGot`), or nil

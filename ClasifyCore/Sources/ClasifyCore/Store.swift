@@ -232,7 +232,7 @@ public final class Store {
     @ObservationIgnored private var fetches: [Int: Task<Void, Never>] = [:]  // in flight, by token
     /// Counts service switches. A background read with no token that ends after a switch is
     /// dropped, so the old service's lists never show on the new one (CLA-103).
-    @ObservationIgnored private var serviceGen = 0
+    @ObservationIgnored private(set) var serviceGen = 0
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?

@@ -23,8 +23,9 @@ extension AppState {
         switch artRow {
         case .playlist(let id)?, .artist(let id)?, .artistSongs(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
-            let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
-            if !picks.isEmpty { mainArt = picks; artPicked = nil }
+            let songs = known ? tracks(in: id) : []
+            let picks = Self.albums(songs, seed: artSeed, count: mainArtCount)
+            if !picks.isEmpty { mainArt = picks; artPicked = nil } else if let song = songWaitingForCover(songs) { mainArt = [song]; artPicked = nil }
             return
         case .nowPlaying?:
             pool = []
@@ -51,6 +52,14 @@ extension AppState {
         if picks.isEmpty, let playing { picks = [playing] }
         mainArt = takeOverRemembered(picks)
         artPicked = fromPool ? artSeed : nil
+    }
+
+    /// #1425: for a row whose songs have no cover yet, while covers are on their way (`CoverReads`):
+    /// its first song, so the panel shows the empty square and not the last row's cover. Nil when no
+    /// covers come (offline, all in) or Apple has none for it: the covers that show stay, as before.
+    func songWaitingForCover(_ songs: [Track]) -> Track? {
+        guard !coverReads.running.isEmpty, songs.contains(where: \.coverUnknown) else { return nil }
+        return songs.first
     }
 
     /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those

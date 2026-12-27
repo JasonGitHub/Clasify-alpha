@@ -214,7 +214,9 @@ extension AppState {
     var libraryJoins: [String: LibraryJoin.Join] {
         albumLists.libraryJoins {
             guard albumsHaveAll else { return [:] }
-            return LibraryJoin.joins(library: allTracks(in: albumsList), outside: playlistOnlyTracks)
+            let outside = playlistOnlyTracks
+            guard !outside.isEmpty else { return [:] }  // #1425: nothing to join, so no keys for the whole library
+            return LibraryJoin.joins(library: allTracks(in: albumsList), outside: outside)
         }
     }
 
@@ -232,8 +234,10 @@ extension AppState {
     /// None before the All list is read, as the playlist songs; a read All list with no songs
     /// still takes them (Codex on #1349: an account whose only songs are in Favorite Songs).
     var albumsAllTracks: [Track] {
+        guard !outsideWaits else { return [] }  // #1425
         let all = allTracks(in: Playlist.allSongsID)
-        let favorites = allTracks(in: Playlist.likedSongsID)
+        // #1425: Favorite Songs joins when its own covers are in.
+        let favorites = coverReads.held.contains(Playlist.likedSongsID) ? [] : allTracks(in: Playlist.likedSongsID)
         guard loadedTracks.contains(Playlist.allSongsID), !favorites.isEmpty else { return all }
         let ids = Set(all.map(\.id))
         return all + favorites.filter { !ids.contains($0.id) }

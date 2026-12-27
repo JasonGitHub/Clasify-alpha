@@ -93,6 +93,8 @@ public enum Action: Equatable, Sendable {
     /// read with no network keep their covers. A song in a read list whose cover the read could
     /// not find (`Track.coverUnknown`) takes its remembered one now; a cover ID a read found wins.
     case coverIDsRemembered(CoverIDTable)
+    /// #1425 (`Features.listFirst`): the covers of a first read that gave its names before them.
+    case coversFound(CoverLanding)
     /// The app started. It tries to log in again with the stored login. Before the first
     /// launch setup ends, it shows Hello (card AT) first.
     case launch
@@ -749,7 +751,7 @@ extension ReducerRun {
             let all = Playlist.allSongsID
             let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
                 && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
-            let forAll = s.coverFlowHoldForAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil
+            let forAll = s.coverFlowHoldForAll && ((!s.loadedTracks.contains(all) && s.artReads[all] != nil) || s.coverReads.held.contains(all))
             if forList || forAll { return }
         }
         s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
@@ -861,7 +863,7 @@ extension ReducerRun {
             fx.append(.addToLibrary(track: id))
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
-        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .coversFound, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .systemLook: applySystemLook()
         case .screenShape: applyScreenShape()  // #1179: out of `applySession` (stack)
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
