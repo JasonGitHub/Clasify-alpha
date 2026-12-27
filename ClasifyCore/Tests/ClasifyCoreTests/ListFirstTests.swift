@@ -211,6 +211,8 @@ import Testing
         var ended = Self.names(), off = Self.names(on: false), none = Self.names()
         send(&ended, .coversFound(Self.landing(.ended)))
         send(&none, .coversFound(Self.landing(.found, none: ["b1"])))
+        // The switch off: no covers are ever on their way (`land` takes none), so no song waits for one.
+        #expect(off.coverReads.running.isEmpty && off.songWaitingForCover(off.tracks(in: Self.list)) == nil)
         for var state in [ended, off, none] {
             state.mainArt = [last]
             turn(&state, to: Old.other)
