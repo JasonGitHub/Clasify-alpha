@@ -126,7 +126,7 @@ import Testing
     /// Albums open on the iPhone, the names in at 100 s and no cover yet.
     static func names(on: Bool = true) -> AppState {
         var s = AppState(platform: .phone)
-        s.listFirstTest = on
+        s.listFirstOff = !on
         s.setupDone = true; s.signedIn = true; s.service = .appleMusic; s.words = .appleMusic
         var albums = Frame(screen: .albums)
         albums.loading = true; albums.token = 1
@@ -220,6 +220,25 @@ import Testing
         }
     }
 
+    /// The same with the wheel: from an album that shows its cover to one whose cover is on its way,
+    /// and back. The panel's own test is `ListFirstHalfScreenTests`.
+    @Test func theWheelTurnsFromACoverToTheSquareAndBack() {
+        var s = Self.names(), now = 200.0
+        func turn(_ by: Int) {
+            send(&s, .wheel(by), now: now)
+            send(&s, .tick, now: now + 1)  // the panel follows the row after `artDelay`
+            now += 5
+        }
+        send(&s, .coversFound(Self.landing(.found, [Old.songs[0]])), now: 199)
+        let own = s.albums.firstIndex { $0.id == Old.album.id }!, step = own == 0 ? 1 : -1
+        s.top.sel = own; s.artRow = .album(Old.album.id); s.refreshArt()
+        #expect(s.mainArt.map(\.coverID) == [Old.songs[0].coverID] && s.mainArt.first?.coverID != nil)
+        turn(step)
+        #expect(s.albums[s.top.sel].id == Old.other.id && s.mainArt.map(\.coverID) == [nil])
+        turn(-step)
+        #expect(s.mainArt.map(\.coverID) == [Old.songs[0].coverID])
+    }
+
     @Test func withTheSwitchOffOrAfterASignOutNothingLands() {
         var off = Self.names(on: false)
         let before = off
@@ -230,7 +249,7 @@ import Testing
         #expect(out.coverReads == CoverReads())
         send(&out, .coversFound(Self.landing(.ended, Old.songs)))
         #expect(out.coverReads == CoverReads())
-        #expect(!Features(.phone).listFirst && !Features(.mac).listFirst)
+        #expect(Features(.phone).listFirst && !Features(.mac).listFirst)
     }
 
     /// The cover ID file: one write after the last part, none for a part.

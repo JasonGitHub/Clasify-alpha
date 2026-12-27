@@ -242,8 +242,17 @@ struct MainArtPanel: View {
     /// #1264: the fade of the first covers into an empty panel, when it is not `MainArt.fade`.
     let firstFade: Double?
 
-    /// #1425: `Features.listFirst`, for `switches`.
+    /// #1425: `Features.listFirst`, for `switches` and `leaving`.
     let listFirst: Bool
+
+    /// A set of covers with its `generation`.
+    private struct Layer: Identifiable {
+        let id: Int, tracks: [ClasifyCore.Track]
+    }
+    /// #1425 (`listFirst`): the sets under the one that fades in. They stay in the view until its
+    /// fade has ended. As a view that goes (`MainArt.crossfade`), the square was gone from the first
+    /// frame, and the dark background showed through (CI on #1438).
+    @State private var leaving: [Layer] = []
 
     init(tracks: [ClasifyCore.Track], firstFade: Double? = nil, listFirst: Bool = false) {
         self.tracks = tracks
@@ -274,16 +283,32 @@ struct MainArtPanel: View {
             ? !tracks.isEmpty && newIDs.contains(where: loaded)
             : Self.switches(to: newIDs, from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }, listFirst: listFirst, loaded: loaded)
         ZStack {
-            MainArt(tracks: shown)
-                .id(generation)
-                .zIndex(Double(generation))
-                .transition(MainArt.crossfade)
+            if listFirst {
+                ForEach(leaving + [Layer(id: generation, tracks: shown)]) { layer in
+                    MainArt(tracks: layer.tracks)
+                        .zIndex(Double(layer.id))
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
+            } else {
+                MainArt(tracks: shown)
+                    .id(generation)
+                    .zIndex(Double(generation))
+                    .transition(MainArt.crossfade)
+            }
         }
         .onChange(of: ready ? tracks.map(\.coverID) : nil) { _, ids in
             guard ids != nil else { return }
-            withAnimation(.linear(duration: shown.isEmpty ? firstFade ?? MainArt.fade : MainArt.fade)) {
+            let fade = shown.isEmpty ? firstFade ?? MainArt.fade : MainArt.fade
+            withAnimation(.linear(duration: fade)) {
+                if listFirst { leaving.append(Layer(id: generation, tracks: shown)) }
                 shown = tracks
                 generation += 1
+            }
+            guard listFirst else { return }
+            let new = generation
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(fade + 0.1))
+                leaving.removeAll { $0.id < new }
             }
         }
         // Behind the covers, and over them the gloss, once for the whole panel, so a fade

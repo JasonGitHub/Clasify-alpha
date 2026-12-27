@@ -171,8 +171,7 @@ public struct Features: Equatable, Sendable {
     public var founderEdition: Bool
     /// #1425 (Jason "Do it" 10:07 JST 12-27, Designer 2's mock): the first read of a list gives its
     /// names after at most `CatalogCoverReader.coverWait`, and the covers come after them
-    /// (`.coversFound`). Off for everyone until the design check; tests turn it on with
-    /// `AppState.listFirstTest`. The phone only.
+    /// (`.coversFound`). The phone only; tests turn it off with `AppState.listFirstOff`.
     public var listFirst: Bool
 
     public init(_ platform: Platform) {
@@ -225,7 +224,7 @@ public struct Features: Equatable, Sendable {
         clockMoves = !mac
         clockStrip = !mac
         founderEdition = !mac
-        listFirst = false
+        listFirst = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -258,7 +257,7 @@ extension AppState {
         var features = Features(platform)
         if artistAlbumsOff { features.artistAlbums = false }
         if platform == .phone && bodyBuildTest { features.bodyBuild = true }
-        if platform == .phone && listFirstTest { features.listFirst = true }
+        if listFirstOff { features.listFirst = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

@@ -108,10 +108,13 @@ actor SimWalkCovers {
     /// so the walk can press MENU while the store prepares that answer off the main thread.
     static var onAlbumAnswer: (@MainActor (String) -> Void)?
 
+    /// #1425: the walk's large library in place of this one (`SimWalkRun.large`).
+    static var large: SimWalkLarge?
+
     let words = LibraryWords.appleMusic
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 
-    func playlists() async -> [Playlist]? { await read(); return Self.lists }
+    func playlists() async -> [Playlist]? { await read(); return Self.large?.playlists() ?? Self.lists }
     func rereadPlaylists() async -> [Playlist]? { await playlists() }
     func reread(_ playlist: String) async -> [Track]? { await tracks(of: playlist) }
     func track(_ id: String) async -> Track? { Self.songs.first { $0.id == id } }
@@ -119,10 +122,11 @@ actor SimWalkCovers {
     func logIn(page: String?) async -> LoginResult { .ok }
     func cancelLogIn() async {}
     func restoreSession() async -> LoginResult { .ok }
-    func logOut() {}
+    func logOut() { Self.large?.logOut() }
 
     func tracks(of playlist: String) async -> [Track]? {
         await read()
+        if let large = Self.large { return await large.tracks(of: playlist) }
         let songs: [Track]
         if Album.isID(playlist) {
             songs = Album.songs(playlist, in: Self.songs)
@@ -151,8 +155,11 @@ actor SimWalkCovers {
     var send: ((Action) -> Void)?
     private var playing: (id: String, generation: Int)?
     private var clock: Task<Void, Never>?
+    /// The loads so far, for the walk: covers that land start none (#1425).
+    private(set) static var loads = 0
 
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
+        Self.loads += 1
         playing = (trackID, generation)
         clock?.cancel()
         clock = Task { @MainActor [weak self] in
@@ -203,10 +210,13 @@ actor SimWalkCovers {
 /// ": fail, screen …"; still screens are between "simwalk still: begin" and "… end"; the last
 /// line is "simwalk done", then the app quits.
 @MainActor final class SimWalkRun {
-    private let store: Store
+    let store: Store
     /// #1228: a finger on the skin: the skin's click, the phone's tap, then the store.
     private let finger: @MainActor (Action) -> Void
-    private var s: AppState { store.state }
+    var s: AppState { store.state }
+    private let started = Date()
+    /// Seconds since the walk began.
+    var elapsed: Double { Date().timeIntervalSince(started) }
 
     init(store: Store, finger: @escaping @MainActor (Action) -> Void) {
         self.store = store
@@ -331,6 +341,7 @@ actor SimWalkCovers {
         await still(2)
         await samplePass()
         await shot("done")
+        await large()
     }
 
     /// First build of the album screen (CTO 12:57 JST 12-23): the phone turns on its side by a
@@ -638,7 +649,7 @@ actor SimWalkCovers {
     /// A screenshot takes 2-13 s on the runner (set 154 walk), so the walk holds still until the
     /// workflow says it is taken: phone.yml makes the file "simwalk-shot-<name>" in the app's tmp
     /// folder after the shot. At most 30 s.
-    private func shot(_ name: String) async {
+    func shot(_ name: String) async {
         let done = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("simwalk-shot-\(name)")
         try? FileManager.default.removeItem(at: done)
         PlayLog.shared.add("simwalk shot: \(name)")
@@ -648,13 +659,13 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in 30 s"))
     }
 
-    private func step(_ name: String, _ ok: Bool) {
+    func step(_ name: String, _ ok: Bool) {
         PlayLog.shared.add("simwalk step \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)"))
     }
 
-    private func send(_ action: Action) { store.send(action) }
+    func send(_ action: Action) { store.send(action) }
 
-    private func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+    func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
 
     /// A still screen for `seconds`: no press, no move (check.py counts cover reloads here).
     private func still(_ seconds: Double) async {
@@ -663,7 +674,7 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk still: end")
     }
 
-    private func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
+    func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
         for _ in 0..<Int(seconds * 20) {
             if ok() { return true }
             await wait(0.05)
@@ -684,7 +695,7 @@ actor SimWalkCovers {
 
     /// The first row that `row` matches comes under the selection, one wheel step at a time
     /// (no quick steps), then Center; true when the screen `screen` matches shows within 3 s.
-    private func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
+    func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
         let before = s.stack.count
         for _ in 0..<5 {  // the list may still be loading
             if s.rows(for: s.top).contains(where: row) { break }
@@ -705,7 +716,7 @@ actor SimWalkCovers {
         return await until(3) { screen(self.s.top.screen) }
     }
 
-    private func backToMain() async -> Bool {
+    func backToMain() async -> Bool {
         for _ in 0..<6 where s.top.screen != .main {
             send(.menu)
             await wait(0.8)
