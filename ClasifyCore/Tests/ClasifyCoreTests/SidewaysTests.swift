@@ -96,16 +96,15 @@ import Testing
     }
 
     /// The guard for the crash above: the rule check of every state stays under the stack limit
-    /// of `ReducerStackTests` (400 KB on macOS; Linux prints only).
+    /// of `ReducerStackTests` (`ReducerStackTests.limit`).
     @Test func theRuleCheckUsesLessStackThanATestThreadHas() {
         let used = ReducerStackTests.highWater {
             for (_, make) in Self.states { _ = Self.rule(make) }
         }
         print("#1192 sideways rule check stack high-water: \(used / 1024) KB")
         #expect(used > 0)
-        #if canImport(Darwin)
-        #expect(used < 400 * 1024, "the rule check used \(used / 1024) KB of stack (limit 400 KB); a macOS test thread has 512 KB")
-        #endif
+        #expect(used < ReducerStackTests.limit,
+                "the rule check used \(used / 1024) KB of stack (limit \(ReducerStackTests.limit / 1024) KB); a macOS test thread has 512 KB")
     }
 
     /// The proof of the crash: the first version made every state as a local of one frame. Run on
