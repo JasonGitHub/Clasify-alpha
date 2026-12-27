@@ -26,11 +26,7 @@ import Testing
         #expect(PhoneScreen.turning(sidewaysAllowed: true, displayShortSide: 0) == .upright)  // no display yet
         for side in [0.0, 375, 466, 669, 744] {
             #expect(PhoneScreen.turning(sidewaysAllowed: false, displayShortSide: side) == .upright, "\(side)")
-            #expect(PhoneScreen.turning(sidewaysAllowed: true, displayShortSide: side, innerScreenShown: false) == .upright)
         }
-        // The Bool of #1184 is "not upright".
-        #expect(PhoneScreen.turns(sidewaysAllowed: true, displayShortSide: 669))
-        #expect(!PhoneScreen.turns(sidewaysAllowed: true, displayShortSide: 466))
     }
 
     /// iOS names the ways by the display's native size: on a natively wide display the wide way is

@@ -2,8 +2,8 @@ import ClasifyCore
 import UIKit
 
 /// #1184 (Jason's BUILD OK 02:40 JST 12-23): which ways the app may turn. The build allows
-/// Portrait and both Landscapes; this delegate narrows it to Portrait unless the album screen is
-/// shipped (`PhoneScreen.innerScreenShown`), may show (`AppState.sidewaysAllowed`), and the
+/// Portrait and both Landscapes; this delegate narrows it to Portrait unless the album screen
+/// may show (`AppState.sidewaysAllowed`) and the
 /// window's display is a phone's or the Duo's inner one (`SidewaysMask`). The Duo's outer display
 /// never turns. The iPhone's own rotation lock still wins: iOS then never turns the app.
 /// #1267 (Jason's BUILD OK 02:30 JST 12-24): on the Duo's inner display, with the album screen
