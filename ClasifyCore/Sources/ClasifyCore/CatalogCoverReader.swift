@@ -55,6 +55,10 @@ public final class CatalogCoverReader {
     /// The quiet check starts this long after a read ended, so the list shows first.
     public nonisolated static let recheckAfter = Duration.seconds(10)
 
+    /// #1425: a first read waits this long for its covers, then gives the names (`coversEarly`),
+    /// so a small library looks as before.
+    public nonisolated static let coverWait = Duration.seconds(1)
+
     /// What Apple answered for a key, and when (nil: saved from the last launches, not asked yet).
     private struct Known {
         var songs: [CatalogSong], at: Double?
@@ -107,6 +111,16 @@ public final class CatalogCoverReader {
             for key in keys where answer.complete || found[key] != nil { keep(found[key] ?? [], for: key, now: now) }
         }
         return Self.match(songs, answers, missed: missed)
+    }
+
+    /// Stub: waits for every cover, as `covers` does.
+    public func coversEarly(
+        for songs: [Song], wait: Duration = coverWait, saved: (String) -> CatalogCover?, now: Double,
+        sleep: @escaping @Sendable (Duration) async -> Void = TimeLimit.sleep,
+        wanted: @escaping @MainActor () -> [String] = { [] },
+        ask: @escaping Ask, land: @escaping @MainActor (_ part: Covers, _ last: Bool) -> Void
+    ) async -> (covers: Covers, done: Bool) {
+        (await covers(for: songs, saved: saved, now: now, ask: ask), true)
     }
 
     /// The quiet check: asks again for the known covers that are due, one request of 100 at a time,
