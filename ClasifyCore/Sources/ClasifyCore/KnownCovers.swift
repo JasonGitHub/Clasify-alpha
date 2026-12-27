@@ -33,8 +33,8 @@ extension AppState {
         for (i, list) in library.enumerated() where i != own && !missing.isEmpty { look(list.tracks) }
         if !missing.isEmpty { look(extraTracks) }
         // #1425: a part of the first read's covers that came before its names.
-        for song in missing { if let c = coverReads.landed[song] { known[song] = (c.small, c.large); missing.remove(song) } }
-        let none = missing.intersection(coverReads.none)
+        for song in missing { if let c = coverReads.landed(song) { known[song] = (c.small, c.large); missing.remove(song) } }
+        let none = coverReads.answers.values.reduce(into: Set<String>()) { $0.formUnion(missing.intersection($1.none)) }
         missing.subtract(none)
         if !missing.isEmpty {
             let remembered = rememberedCoverIDs

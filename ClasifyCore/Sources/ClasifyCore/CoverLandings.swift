@@ -22,9 +22,17 @@ struct CoverReads: Equatable, Sendable {
     var startedAt: [String: Double] = [:], running: Set<String> = []
     /// How many of them ended: the cover ID file is looked at again then (`CoverIDWrites`).
     var ended = 0
-    /// The covers that landed, and the songs with none: a part can come just before the names are
-    /// in the store.
-    var landed: [String: CatalogCover] = [:], none: Set<String> = []
+    /// The covers that landed, and the songs with none, by list: a part can come just before the
+    /// list's names are in the store.
+    var answers: [String: Answers] = [:]
+    struct Answers: Equatable, Sendable {
+        var landed: [String: CatalogCover] = [:], none: Set<String> = []
+    }
+
+    func landed(_ song: String) -> CatalogCover? {
+        for list in answers.values { if let cover = list.landed[song] { return cover } }
+        return nil
+    }
 }
 
 extension AppState {
@@ -37,13 +45,14 @@ extension AppState {
         var reads = coverReads
         switch landing.step {
         case .started:
-            if reads.running.isEmpty { (reads.landed, reads.none) = ([:], []) }
+            // The names of a list that ended took its answers in; one with no names yet keeps them.
+            reads.answers = reads.answers.filter { $0.key != landing.list && (reads.running.contains($0.key) || !loadedTracks.contains($0.key)) }
             reads.startedAt[landing.list] = now
             reads.running.insert(landing.list)
         case .found, .ended:
             guard reads.running.contains(landing.list) else { return false }
-            reads.landed.merge(landing.covers) { _, new in new }
-            reads.none.formUnion(landing.none)
+            reads.answers[landing.list, default: .init()].landed.merge(landing.covers) { _, new in new }
+            reads.answers[landing.list, default: .init()].none.formUnion(landing.none)
             fillUnknownCovers(none: landing.none) { id in landing.covers[id].map { ($0.small, $0.large) } }
             if landing.step == .ended { reads.running.remove(landing.list); reads.ended += 1 }
         }

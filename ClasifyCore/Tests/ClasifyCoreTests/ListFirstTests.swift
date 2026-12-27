@@ -182,6 +182,19 @@ import Testing
         #expect(s.albumCovers == [Old.album.id: Old.small("a")] && !s.tracks(in: Self.list).contains(where: \.coverUnknown))
     }
 
+    /// Another list's read starts between the last part and the names (Codex on #1432).
+    @Test func anotherReadsStartKeepsTheAnswersOfAListWithNoNamesYet() {
+        var s = Self.names()
+        s.library = []; s.loadedTracks = []
+        s.top.loading = true; s.top.token = 2
+        send(&s, .coversFound(Self.landing(.ended, Array(Old.songs.prefix(2)), none: ["b1"])))
+        send(&s, .coversFound(CoverLanding(list: "other", step: .started)))
+        send(&s, .tracksLoaded(token: 2, playlist: Self.list, tracks: Old.offline))
+        #expect(s.albumCovers == [Old.album.id: Old.small("a")] && !s.tracks(in: Self.list).contains(where: \.coverUnknown))
+        send(&s, .coversFound(CoverLanding(list: "third", step: .started)))
+        #expect(s.coverReads.answers.isEmpty)  // the names took them in
+    }
+
     @Test func withTheSwitchOffOrAfterASignOutNothingLands() {
         var off = Self.names(on: false)
         let before = off
