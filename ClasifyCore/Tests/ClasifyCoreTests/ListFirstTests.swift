@@ -29,13 +29,22 @@ import Testing
     }
 
     @MainActor final class Landed {
-        var parts: [Reader.Covers] = [], last: [Bool] = []
-        func land(_ part: Reader.Covers, _ last: Bool) { parts.append(part); self.last.append(last) }
+        var parts: [Reader.Covers] = [], all: Reader.Covers?, ended = false
+        func land(_ part: Reader.Covers) { parts.append(part) }
+        /// The catalog answers each ask until the read ends.
+        func end(_ rest: Task<Reader.Covers?, Never>?, _ late: LateCatalog) async {
+            guard let rest else { return }
+            Task { all = await rest.value; ended = true }
+            while !ended {
+                await late.until { late.isAsked || ended }
+                if !ended { await late.answer() }
+            }
+        }
     }
 
     /// 1,000 songs on 100 albums; the wait for covers ends at once.
     func early(_ late: LateCatalog, _ songs: [Reader.Song], _ landed: Landed, reader: Reader = Reader(),
-               saved: [String: CatalogCover] = [:], wanted: [String] = []) async -> (covers: Reader.Covers, done: Bool) {
+               saved: [String: CatalogCover] = [:], wanted: [String] = []) async -> (covers: Reader.Covers, rest: Task<Reader.Covers?, Never>?) {
         await reader.coversEarly(for: songs, saved: { saved[$0] }, now: 0, sleep: { _ in }, wanted: { wanted },
                                  ask: { await late.ask($0) }, land: landed.land)
     }
@@ -44,28 +53,25 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func theNamesComeBeforeTheCatalogAnswers() async {
         let (songs, catalog) = CatalogCoverReaderTests.library(1_000)
         let late = LateCatalog(catalog), landed = Landed()
-        var names: (covers: Reader.Covers, done: Bool)?
+        var names: (covers: Reader.Covers, rest: Task<Reader.Covers?, Never>?)?
         let read = Task { names = await early(late, songs, landed) }
         await late.until { late.isAsked && names != nil }
-        #expect(names?.done == false)
+        #expect(names?.rest != nil)
         #expect(names?.covers.covers.isEmpty == true && names?.covers.unknown.count == 1_000)
         #expect(landed.parts.isEmpty && catalog.requests == 0)
-        while landed.last.last != true, late.isAsked { await late.answer() }
         await read.value
+        await landed.end(names?.rest, late)
         let all = await Reader().covers(for: songs, saved: { _ in nil }, now: 0) { catalog.ask($0) }
-        #expect(landed.last.last == true && landed.parts.last == all)
+        #expect(landed.all == all)
     }
 
     @Test(.timeLimit(.minutes(1))) func everyAlbumsFirstSongIsAskedBeforeTheRestAndTheWantedOnesFirst() async {
         let (songs, catalog) = CatalogCoverReaderTests.library(7_000)  // 700 albums
         let late = LateCatalog(catalog), landed = Landed()
-        let read = Task { await early(late, songs, landed, wanted: ["i.6005", "i.6010", "gone"]) }
-        #expect(await read.value.done == false)
-        while landed.last.last != true, late.isAsked { await late.answer() }
+        await landed.end(await early(late, songs, landed, wanted: ["i.6005", "i.6010", "gone"]).rest, late)
         #expect(catalog.asked.map(\.count) == [100, 500, 101, 6_299])
         #expect(catalog.asked[0].prefix(4) == [.id("6005"), .id("6010"), .id("0"), .id("10")])
-        #expect(landed.parts.map(\.covers.count) == [100, 500, 101, 7_000])
-        #expect(landed.last == [false, false, false, true])
+        #expect(landed.parts.map(\.covers.count) == [100, 500, 101] && landed.all?.covers.count == 7_000)
         #expect(Set(catalog.asked.joined()).count == 7_000)  // each song once
     }
 
@@ -74,7 +80,7 @@ import Testing
         let landed = Landed(), never: @Sendable (Duration) async -> Void = { _ in try? await Task.sleep(for: .seconds(3600)) }
         let got = await Reader().coversEarly(for: songs, saved: { _ in nil }, now: 0, sleep: never, ask: { catalog.ask($0) }, land: landed.land)
         let plain = await Reader().covers(for: songs, saved: { _ in nil }, now: 0) { catalog.ask($0) }
-        #expect(got.done && got.covers == plain && landed.parts.isEmpty)
+        #expect(got.rest == nil && got.covers == plain && landed.parts.isEmpty)
     }
 
     @Test(.timeLimit(.minutes(1))) func savedCoversComeWithTheNamesAndTheirAlbumsAreNotAskedFirst() async {
@@ -82,7 +88,7 @@ import Testing
         let late = LateCatalog(catalog), landed = Landed()
         let names = await early(late, songs, landed, saved: ["i.5": CatalogCoverReaderTests.cover("p0")])
         #expect(names.covers.covers == ["i.5": CatalogCoverReaderTests.cover("p0")] && names.covers.unknown.count == 29)
-        while landed.last.last != true, late.isAsked { await late.answer() }
+        await landed.end(names.rest, late)
         #expect(catalog.asked.first == [.id("10"), .id("20")])
     }
 
@@ -90,21 +96,21 @@ import Testing
         let (songs, catalog) = CatalogCoverReaderTests.library(30)
         let late = LateCatalog(catalog), landed = Landed()
         catalog.works = false
-        _ = await early(late, songs, landed)
+        let names = await early(late, songs, landed)
         await late.answer()  // the three albums' first songs
         catalog.works = true
-        while landed.last.last != true, late.isAsked { await late.answer() }
-        #expect(landed.parts.last?.unknown == ["i.0", "i.10", "i.20"] && landed.parts.last?.covers.count == 27)
+        await landed.end(names.rest, late)
+        #expect(landed.all?.unknown == ["i.0", "i.10", "i.20"] && landed.all?.covers.count == 27)
     }
 
     @Test(.timeLimit(.minutes(1))) func aLogOutDropsTheCoversOnTheirWay() async {
         let (songs, catalog) = CatalogCoverReaderTests.library(30)
         let late = LateCatalog(catalog), landed = Landed(), reader = Reader()
-        _ = await early(late, songs, landed, reader: reader)
+        let names = await early(late, songs, landed, reader: reader)
         await late.until { late.isAsked }
         reader.forget()
-        await late.answer()
-        #expect(landed.parts.isEmpty && !late.isAsked && catalog.asked.count == 1)
+        await landed.end(names.rest, late)
+        #expect(landed.ended && landed.all == nil && landed.parts.isEmpty && !late.isAsked && catalog.asked.count == 1)
     }
 
     // MARK: - In the store

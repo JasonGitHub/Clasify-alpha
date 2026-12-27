@@ -61,7 +61,8 @@ extension AppState {
         case .tracksLoaded(_, let list, _), .artTracksRead(_, let list, _):
             return loadedTracks.contains(list) && !before.loadedTracks.contains(list) ? line("names shown", list) : nil
         case .coversFound(let landing):
-            return before.coverReads.ended != coverReads.ended ? line("all covers known", landing.list) : nil
+            // All covers in time: the read ends before its names show, and their line says it.
+            return before.coverReads.ended != coverReads.ended && loadedTracks.contains(landing.list) ? line("all covers known", landing.list) : nil
         default: return nil
         }
     }

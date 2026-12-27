@@ -93,8 +93,8 @@ public final class CatalogCoverReader {
 
     /// #1425 (`Features.listFirst`): `covers`, but it answers after `wait` at the latest, with the
     /// covers known by then; the other songs are `unknown`. The rest goes on by itself: `land` gets
-    /// each part as it comes, then once the whole result, with `last` true. `done`: every cover came
-    /// in time, and `land` is never called. A log out (`forget`) ends it with no more landings.
+    /// each part as it comes, and `rest` ends with the whole result. `rest` is nil when every cover
+    /// came in time. A log out (`forget`) ends it: no more parts, and `rest` gives nil.
     ///
     /// The order: the songs that `wanted` names (asked before each part), then the first song of each
     /// album (its cover is the album's), then the rest in one ask. The first part is one request, so
@@ -103,15 +103,13 @@ public final class CatalogCoverReader {
         for songs: [Song], wait: Duration = coverWait, saved: (String) -> CatalogCover?, now: Double,
         sleep: @escaping @Sendable (Duration) async -> Void = TimeLimit.sleep,
         wanted: @escaping @MainActor () -> [String] = { [] },
-        ask: @escaping Ask, land: @escaping @MainActor (_ part: Covers, _ last: Bool) -> Void
-    ) async -> (covers: Covers, done: Bool) {
+        ask: @escaping Ask, land: @escaping @MainActor (_ part: Covers) -> Void
+    ) async -> (covers: Covers, rest: Task<Covers?, Never>?) {
         let read = begin(songs, saved: saved, now: now)
-        let all = try? await TimeLimit.run(wait, sleep: sleep) { [self] in
-            await askInOrder(songs, read, now: now, wanted: wanted, ask: ask, land: land)
-        }
-        if let all { return (all, true) }
+        let rest = Task { await askInOrder(songs, read, now: now, wanted: wanted, ask: ask, land: land) }
+        let inTime = (try? await TimeLimit.run(wait, sleep: sleep) { await rest.value }) != nil
         read.namesGiven = true
-        return (Self.match(songs, read.answers, missed: read.missed.union(read.open)), false)
+        return (Self.match(songs, read.answers, missed: read.missed.union(read.open)), inTime ? nil : rest)
     }
 
     /// One read's answers so far, the keys not asked yet in the songs' order, and those whose
@@ -158,9 +156,9 @@ public final class CatalogCoverReader {
         read.open.removeAll { asked.contains($0) }
     }
 
-    /// `coversEarly`'s parts, in its order. The whole result.
+    /// `coversEarly`'s parts, in its order. The whole result, or nil after a log out.
     private func askInOrder(_ songs: [Song], _ read: Read, now: Double, wanted: @MainActor () -> [String], ask: Ask,
-                            land: @MainActor (Covers, Bool) -> Void) async -> Covers {
+                            land: @MainActor (Covers) -> Void) async -> Covers? {
         let generation = self.generation
         var firsts = Self.firstOfEachAlbum(songs, open: Set(read.open)), size = 100
         let keys = Dictionary(songs.map { ($0.id, $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -170,17 +168,15 @@ public final class CatalogCoverReader {
             let part = (wanted().compactMap { keys[$0] }.filter { open.contains($0) } + firsts).filter { picked.insert($0).inserted }.prefix(size)
             size = 500  // 1 request alone, then 4 at a time (`Retry.batches`)
             await askPart(Array(part), of: read, now: now, ask: ask)
-            guard generation == self.generation else { return Self.match(songs, read.answers, missed: read.missed) }
+            guard generation == self.generation else { return nil }
             let asked = Set(part)
             firsts.removeAll { asked.contains($0) }
             if read.namesGiven && !read.open.isEmpty {
-                land(Self.match(songs.filter { asked.contains($0.key) }, read.answers, missed: read.missed), false)
+                land(Self.match(songs.filter { asked.contains($0.key) }, read.answers, missed: read.missed))
             }
         }
         await askPart(read.open, of: read, now: now, ask: ask)
-        let all = Self.match(songs, read.answers, missed: read.missed)
-        if read.namesGiven && generation == self.generation { land(all, true) }
-        return all
+        return generation == self.generation ? Self.match(songs, read.answers, missed: read.missed) : nil
     }
 
     /// The key of the first song of each album (by title), for the albums with no known cover.
