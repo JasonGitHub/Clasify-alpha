@@ -367,8 +367,6 @@ public enum Row: Equatable, Sendable {
     case lockScreen
     /// CLA-272: the iPhone's "Audio Quality" row, after Lock Screen.
     case audioQuality
-    /// CLA-227: the iPhone's "Screen" row, before Clicker: Blue or White (`ScreenGlass`).
-    case screenGlass
     /// The iPhone's "Dark Mode" row, the first row of Settings › Screen: Auto, On or Off (`DarkMode`).
     case darkMode
     /// CLA-360: the iPhone's "Brightness" row, after Screen, before Screen On. It opens `Screen.brightness`.
@@ -612,9 +610,6 @@ public enum SettingsGroup: String, CaseIterable, Codable, Sendable {
     case music, screen, wheel
 }
 
-/// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Screen setting, the screens' background:
-/// Blue (as built) or White. Only the background gradient changes.
-/// Codable: CLA-310, the lock card's content carries it.
 /// The iPhone's Wheel setting (Jason "Go with A and build" 03:31 JST 12-18, Designer 2's spec
 /// wheel-color-build-spec.md): the click wheel's ring color, in the row's order. Black is today's wheel.
 public enum WheelColor: String, CaseIterable, Codable, Sendable {
@@ -643,8 +638,6 @@ public enum HapticsLevel: String, CaseIterable, Sendable {
 /// go to the lock screen card, so they stay.
 public enum ScreenGlass: String, CaseIterable, Codable, Sendable {
     case blue = "Blue", white = "White", dark = "Dark"
-    /// The old Color row's next value: Blue and White only.
-    public var next: ScreenGlass { self == .blue ? .white : .blue }
 }
 
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
@@ -1102,9 +1095,6 @@ public struct AppState: Equatable, Sendable {
     /// CLA-272: the Audio Quality setting: Now Playing shows the quality mark (iPhone only,
     /// `Features.audioBadge`). Show by default.
     public var audioQuality = true
-    /// CLA-227: the Screen setting (iPhone only, `Features.screenGlassChoice`). The phone loads
-    /// White when no choice is saved (`AppState.settings`); the Mac stays Blue.
-    public var screenGlass = ScreenGlass.blue
     /// The Dark Mode setting (iPhone only, `Features.darkMode`). Auto for everyone (Jason "ok"
     /// 21:01 JST 12-26). The screens take it through `screenLook(systemDark:)`.
     public var darkMode = DarkMode.auto

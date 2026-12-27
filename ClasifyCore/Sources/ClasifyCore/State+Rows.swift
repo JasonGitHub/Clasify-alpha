@@ -69,7 +69,6 @@ extension AppState {
         if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259: after Cover Flow
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
-        if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227: before Clicker
         if features.brightness { rows.append(.brightness) }  // CLA-360: after Screen, before Screen On
         if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226: after Screen
         rows.append(.clicker)
@@ -167,9 +166,8 @@ extension AppState {
             if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259
             if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220
             if features.audioBadge { rows.append(.audioQuality) }  // CLA-272
-        case .screen:  // Dark Mode or Color (the Screen setting), Brightness, Stay On (Screen On)
-            if features.darkMode { rows.append(.darkMode) }  // in Color's place
-            if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227
+        case .screen:  // Dark Mode, Brightness, Stay On (Screen On)
+            if features.darkMode { rows.append(.darkMode) }
             if features.brightness { rows.append(.brightness) }  // CLA-360
             if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226
         case .wheel:  // Color (the wheel's color), Clicker, Haptics
