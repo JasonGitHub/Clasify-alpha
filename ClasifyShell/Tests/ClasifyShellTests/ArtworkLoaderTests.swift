@@ -204,8 +204,11 @@ import ClasifyShell
         }
         let same = loader(), changed = loader()
         for loader in [same, changed] {
-            #expect(loader.buildTiny(in: Self.own(1, .coverFlow), file: { _ in nil }))
-            #expect(await waited { !loader.tinyBuilding })
+            // Outside `#expect`: the macro passes each argument through a `@Sendable` closure.
+            let started = loader.buildTiny(in: Self.own(1, .coverFlow), file: { _ in nil })
+            #expect(started)
+            let built = await waited { !loader.tinyBuilding }
+            #expect(built)
             #expect(loader.tinyBytes > 0 && loader.tinyVersion == 1)
         }
         same.prefetchNext(in: main)
@@ -213,7 +216,8 @@ import ClasifyShell
         pictures.blue = 0.8
         changed.prefetchNext(in: main)
         await Self.settle(changed, [id])
-        #expect(await waited { changed.tinyVersion == 2 })
+        let renewed = await waited { changed.tinyVersion == 2 }
+        #expect(renewed)
         #expect(changed.tinyBytes == same.tinyBytes && same.tinyVersion == 1)
     }
 }
