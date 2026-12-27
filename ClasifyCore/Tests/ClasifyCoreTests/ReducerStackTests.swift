@@ -93,6 +93,19 @@ import Testing
         }
     }
 
+    /// The most stack one `reduce` may use. A macOS test thread has 512 KB, where the reducer
+    /// crashed. The limit leaves room for `Store.sendNow` and the test around it, which are not in
+    /// the number. Linux has its own limit, so the Linux tests fail too, before a macOS run.
+    /// The number changes with the toolchain, so each has a limit of its own. The highest measured
+    /// (the refresh path): 241 KB on Linux with Swift 6.0, as CI, and 422 KB with Swift 6.2.4.
+    #if canImport(Darwin)
+    static let limit = 300 * 1024
+    #elseif compiler(>=6.1)
+    static let limit = 480 * 1024
+    #else
+    static let limit = 280 * 1024
+    #endif
+
     /// Measured on main e94c615 (CLA-350): 440 KB on macOS 15 CI (Xcode), 438 KB on Linux CI
     /// (swift:6.0). Swift 6.2.4 on x86_64 Linux measured 608 KB: a newer compiler can need more.
     /// After the `ReducerRun` struct (#936): 329 KB on macOS CI, 261 KB on Linux CI.
@@ -100,13 +113,7 @@ import Testing
         let used = Self.highWater { Self.script() }
         print("CLA-350 reduce stack high-water: \(used / 1024) KB (\(used) bytes)")
         #expect(used > 0)
-        // A macOS test thread has 512 KB, where the reducer crashed. The limit is 400 KB: the
-        // measured 329 KB with room, so a growth that would crash shows here first. A Linux
-        // test thread has more, and the number there changes with the toolchain (608-619 KB on
-        // Swift 6.2.4 x86_64), so Linux prints it only.
-        #if canImport(Darwin)
-        #expect(used < 400 * 1024, "reduce used \(used / 1024) KB of stack (limit 400 KB); a macOS test thread has 512 KB")
-        #endif
+        #expect(used < Self.limit, "reduce used \(used / 1024) KB of stack (limit \(Self.limit / 1024) KB); a macOS test thread has 512 KB")
     }
 
     /// CLA-392: the simulator walk (Debug) crashed with a stack overflow in `Store.prepare`, on a
@@ -127,6 +134,8 @@ import Testing
         let (prepared, _) = await store.prepare(action)
         print("CLA-392 prepared path stack high-water: \(used / 1024) KB; prepare thread stack: \(prepared.stack / 1024) KB")
         #expect(used > 0)
+        // The same refresh also runs unprepared, on the thread of the caller.
+        #expect(used < Self.limit, "the refresh used \(used / 1024) KB of stack (limit \(Self.limit / 1024) KB); a macOS test thread has 512 KB")
         #expect(!prepared.onMain)
         // On Linux the thread's size is Foundation's number, not read from the thread (see
         // `Prepared.threadStack`), so Linux prints it only, as `reduceUsesLessStackThanATestThreadHas`.

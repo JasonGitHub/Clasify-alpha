@@ -140,6 +140,7 @@ private struct TestPanel: View {
         case .coverFlow, .albumPanel: "Cover Flow"
         case .tracks(let id): state.listName(id) ?? state.album(id)?.name ?? "Tracks"
         case .artists: "Artists"
+        case .artistAlbums(let id): state.listName(id) ?? "Albums"  // CLA-406: the phone only
         case .settings: "Settings"
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"
         case .about: "About"
@@ -159,6 +160,9 @@ private struct TestPanel: View {
         case .pay: "myPod"
         case .brightness: "Brightness"  // CLA-360: the phone only
         case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
+        case .bodies: "Body"  // CLA-408: the phone only
+        case .customBody: "Custom"
+        case .bodyColor: "Color"
         }
     }
 
@@ -176,6 +180,7 @@ private struct TestPanel: View {
         case .artists: "Artists"
         case .songs: "Songs"
         case .artist(let id): state.listName(id) ?? id
+        case .artistSongs: "All"  // CLA-406: the phone only
         case .album(let id): state.album(id)?.name ?? id
         case .track(let id): trackLabel(id)
         case .service: "Service: \((state.pendingService ?? state.service).rawValue)"
@@ -192,10 +197,17 @@ private struct TestPanel: View {
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
         case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
         case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
+        case .darkMode: "Dark Mode: \(state.darkMode.rawValue)"  // the phone only
         case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
         case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365
         case .brightness: "Brightness"  // CLA-360: the phone only
         case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
+        case .bodies: "Body: \(state.bodyBuild.rawValue)"  // CLA-408: the phone only
+        case .build(let build): build.rawValue
+        case .customShell: "Shell: \(state.custom.shell.rawValue)"
+        case .customWheel: "Wheel Color"
+        case .customTextMode: "Wheel Text: \(state.custom.text == nil ? "Auto" : "Custom")"
+        case .customText: "Text Color"
         case .haptics: "Haptics: \(state.haptics.rawValue)"  // the phone only
         case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         case .about: "About"

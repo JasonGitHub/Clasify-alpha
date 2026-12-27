@@ -11,6 +11,7 @@ import SwiftUI
 struct PocketList: View {
     /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    @Environment(\.pocketPalette) private var palette
     let state: AppState
 
     var body: some View {
@@ -69,7 +70,7 @@ struct PocketList: View {
             if let footnote, !footnote.isEmpty {  // at the bottom, as on the color pick
                 Text(footnote)
                     .pocketFont(10)
-                    .foregroundStyle(Color(hex: 0x5d6772))
+                    .foregroundStyle(palette.setupDetail)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(EdgeInsets(top: 0, leading: 9, bottom: 10, trailing: 6))
@@ -130,7 +131,7 @@ struct PocketList: View {
     private func scrollBar(first: Int, count: Int) -> some View {
         GeometryReader { geo in
             let thumb = Self.thumb(height: geo.size.height, shown: state.shownRows, count: count, first: first)
-            Capsule().fill(Color(hex: 0x5d6772))
+            Capsule().fill(palette.scrollBar)
                 .frame(height: thumb.length)
                 .offset(y: thumb.offset)
         }
@@ -151,11 +152,12 @@ struct PocketRow: View {
     /// A scroll bar shows, so the row leaves room for it.
     let scrolls: Bool
     var height: CGFloat = 22.9
+    @Environment(\.pocketPalette) private var palette
 
     /// The second line's color. Card CR: a missing song's artist is as gray as its title.
     private var detailColor: Color {
         if text.missing { return selected ? Pocket.missingSelected : Pocket.missing }
-        return selected ? Pocket.detailSelected : Pocket.detail
+        return selected ? Pocket.detailSelected : palette.detail
     }
 
     var body: some View {
@@ -177,16 +179,17 @@ struct PocketRow: View {
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: text.opens && !text.value.isEmpty ? 6 : 4) {  // card BF.2: 6 pt from "Activated"
+            HStack(spacing: text.opens && (!text.value.isEmpty || text.swatch != nil) ? 6 : 4) {  // card BF.2: 6 pt from "Activated"
                 if !text.value.isEmpty {
                     // A setting's value: bold and blue (gray for "Not activated"), or white on the selected row.
                     Text(text.value).pocketFont(12, bold: true)
-                        .foregroundStyle(selected ? Color.white : text.grayValue ? Pocket.grayValue : Pocket.blue)
+                        .foregroundStyle(selected ? Color.white : text.grayValue ? Pocket.grayValue : palette.value)
                 }
+                if let swatch = text.swatch { BodySwatch(code: swatch, side: 10, selected: selected) }  // CLA-408
                 if text.playing {
                     // The photo's soft blue, or white on the selected row.
                     IconView(.speakerLoud, width: 13, height: 11, label: "Now playing")
-                        .foregroundStyle(selected ? Color.white : Color(hex: 0x6993c5))
+                        .foregroundStyle(selected ? Color.white : palette.rowSpeaker)
                 }
                 // Only the selected row shows its chevron, in white.
                 if text.opens && selected { IconView(.chevron, width: 8, height: 12) }
@@ -196,7 +199,7 @@ struct PocketRow: View {
         .padding(.leading, 9)
         .padding(.trailing, scrolls ? 14 : 10)
         .frame(height: height)
-        .foregroundStyle(text.missing ? (selected ? Pocket.missingSelected : Pocket.missing) : selected ? Color.white : Pocket.ink)
+        .foregroundStyle(text.missing ? (selected ? Pocket.missingSelected : Pocket.missing) : selected ? Color.white : palette.ink)
         .background { if selected { Pocket.selection } }
         .overlay {
             // Two-line rows have a faint line between them, except under the selection.
@@ -213,6 +216,7 @@ struct PocketRow: View {
 /// The phone scales the screen (`PocketMeasures.pointsPerUnit`): there the line is the whole
 /// pixels of one unit, rounded down, and the move is in units.
 struct RowDivider: View {
+    @Environment(\.pocketPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     @Environment(\.pocketMeasures.pointsPerUnit) private var pointsPerUnit
 
@@ -230,7 +234,7 @@ struct RowDivider: View {
         GeometryReader { g in
             let line = Self.place(bottom: g.frame(in: .global).maxY, rowHeight: g.size.height,
                                   displayScale: displayScale, pointsPerUnit: pointsPerUnit)
-            Pocket.divider
+            palette.rowLine
                 .frame(width: g.size.width, height: line.height)
                 .offset(y: line.top)
         }

@@ -27,13 +27,12 @@ public enum NowCoverSquare {
     /// The line. `lastSame`: the last cover shown had an asked ID (nil: none shown yet in this view).
     /// `afterFlight`: Now Playing came by a cover's flight. `age`: seconds since the view showed.
     public static func line(_ asks: [Ask], lastSame: Bool?, afterFlight: Bool, age: Double) -> String {
-        func yn(_ b: Bool) -> String { b ? "yes" : "no" }
         let each = asks.enumerated().map { i, a in
-            "\(i + 1) \(a.kind.rawValue): memory \(yn(a.inMemory)), pending \(yn(a.pending)), wanted \(yn(a.wanted)), "
-                + "held only \(yn(a.heldOnly)), failed \(yn(a.failed))"
+            "\(i + 1) \(a.kind.rawValue): memory \(LogText.yesNo(a.inMemory)), pending \(LogText.yesNo(a.pending)), wanted \(LogText.yesNo(a.wanted)), "
+                + "held only \(LogText.yesNo(a.heldOnly)), failed \(LogText.yesNo(a.failed))"
         }
         let ms = Int((max(0, age) * 1000).rounded())
         return "now cover square: \(asks.count) asked [" + each.joined(separator: "; ") + "], last cover same ID "
-            + (lastSame.map(yn) ?? "none") + ", after flight \(yn(afterFlight)), view age \(ms) ms"
+            + LogText.yesNo(lastSame, unknown: "none") + ", after flight \(LogText.yesNo(afterFlight)), view age \(ms) ms"
     }
 }

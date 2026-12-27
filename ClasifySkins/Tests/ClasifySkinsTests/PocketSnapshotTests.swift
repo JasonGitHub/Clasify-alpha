@@ -342,6 +342,22 @@ import Testing
         #expect(MainArtPanel.switches(to: ["b", "x"], from: ["a"], loaded: loaded))  // a new cover is loaded
         #expect(!MainArtPanel.switches(to: ["x"], from: ["a"], loaded: loaded))  // keep the shown cover
         #expect(MainArtPanel.switches(to: ["x"], from: ["y"], loaded: loaded))  // nothing shows anyway
+        // #1425: the row's cover is on its way (no cover ID): the empty square, until a cover is loaded.
+        #expect(MainArtPanel.switches(to: [nil], from: ["a"], listFirst: true, loaded: loaded))
+        #expect(!MainArtPanel.switches(to: [nil], from: [nil], listFirst: true, loaded: loaded))
+        #expect(!MainArtPanel.switches(to: ["x"], from: [nil], listFirst: true, loaded: loaded))
+        #expect(MainArtPanel.switches(to: ["b"], from: [nil], listFirst: true, loaded: loaded))
+        #expect(MainArtPanel.switches(to: [], from: [nil], listFirst: true, loaded: loaded))
+        // With the switch off the rule is main's, for every pair of sets of up to two covers: none,
+        // two loaded ones and one that is not loaded.
+        let one: [String?] = [nil, "a", "b", "x"]
+        let sets: [[String?]] = [[]] + one.map { [$0] } + one.flatMap { first in one.map { [first, $0] } }
+        for new in sets {
+            for old in sets {
+                let main = new != old && (new.contains(where: loaded) || !old.contains(where: loaded))
+                #expect(MainArtPanel.switches(to: new, from: old, loaded: loaded) == main, "\(old) to \(new)")
+            }
+        }
     }
 
     @Test func aScreenChangePushesTheOldScreenOutTheOtherSide() {

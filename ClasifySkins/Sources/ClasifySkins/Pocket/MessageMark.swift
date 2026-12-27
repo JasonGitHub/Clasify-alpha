@@ -6,7 +6,8 @@ import SwiftUI
 /// shows a grey mark with its reflection and one bold line, centered in the content. A full screen
 /// draws the mark 66 points (the cloud 84 x 63) with the line 24 points under it; a half screen's
 /// 150 point pane draws it 48 points wide with the line 18 points under it. The reflection does not
-/// take room: the column is the mark, the gap and the line, as the mock's CSS.
+/// take room: the column is the mark, the gap and the line, as the mock's CSS. CLA-407: "Apple
+/// Music access is off" has a button 22 points under the line, in the same centered column.
 struct MessageMarkView: View {
     let mark: Labels.Mark
     /// The 150 point pane of a half screen (Artists, Albums, Playlists, the main menu).
@@ -14,8 +15,7 @@ struct MessageMarkView: View {
     /// The old title and help line, read by VoiceOver (the spec's suggestion).
     let label: String
 
-    /// The mark's gradient, top to bottom of the glyph.
-    static let top = Color(hex: 0xc3cfdc), bottom = Color(hex: 0x93a5b9)
+    @Environment(\.pocketPalette) private var palette
     /// The mock's line: 13 bold, CSS line-height 16.
     static let fontSize: CGFloat = 13, lineBox: CGFloat = 16
 
@@ -32,6 +32,13 @@ struct MessageMarkView: View {
     var gap: CGFloat { half ? 18 : 24 }
 
     var body: some View {
+        VStack(spacing: 0) {
+            markAndLine
+            if let button = mark.button { MessagePill(title: button).padding(.top, 22) }
+        }
+    }
+
+    @ViewBuilder private var markAndLine: some View {
         let line = half ? (mark.halfLine ?? mark.line) : mark.line
         // CSS line-height 16: the half of the extra room above and below each line.
         let extra = max(0, Self.lineBox - Self.naturalLineHeight)
@@ -48,7 +55,7 @@ struct MessageMarkView: View {
                         .offset(y: box.height)
                 }
             SharpText { b in Text(line).font(.helvetica(Self.fontSize * b, bold: true)).lineSpacing(extra * b) }
-                .foregroundStyle(Pocket.ink)
+                .foregroundStyle(palette.ink)
                 .padding(.vertical, extra / 2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, gap)
@@ -66,7 +73,7 @@ struct MessageMarkView: View {
         let fit = shape.fit(in: box)
         let (y1, y2) = MessageMarkShape.gradientY(mark.kind)
         return shape
-            .fill(LinearGradient(colors: [Self.top, Self.bottom],
+            .fill(LinearGradient(colors: [palette.messageMark.top, palette.messageMark.bottom],
                                  startPoint: UnitPoint(x: 0.5, y: (fit.ty + y1 * fit.scale) / box.height),
                                  endPoint: UnitPoint(x: 0.5, y: (fit.ty + y2 * fit.scale) / box.height)))
             .frame(width: box.width, height: box.height)
@@ -78,6 +85,25 @@ struct MessageMarkView: View {
         let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString, fontSize, nil)
         return CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
     }()
+}
+
+/// A message's button (CLA-407), copied from the iPhone Duo's `InnerGlassButton`: glass with a
+/// hairline edge inside, here 30 points high with bold 12 words. The front screen takes no touch,
+/// so it shows what the center button does.
+struct MessagePill: View {
+    let title: String
+    @Environment(\.pocketPalette) private var palette
+
+    var body: some View {
+        SharpText { b in Text(title).font(.helvetica(12 * b, bold: true)) }
+            .foregroundStyle(palette.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 18)
+            .frame(height: 30)
+            .background(Capsule().fill(palette.pill))
+            .overlay(Capsule().strokeBorder(palette.pillEdge, lineWidth: 0.5))
+    }
 }
 
 /// The mark's outline in the mock's SVG units, fitted into its box as SVG's `xMidYMid meet` does.

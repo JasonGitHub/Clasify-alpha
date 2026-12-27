@@ -311,7 +311,7 @@ extension ReducerRun {
 
     static func remaps(_ screen: Screen) -> Bool {
         switch screen {
-        case .tracks, .albumPanel, .playlists, .artists, .albums, .coverFlow: true
+        case .tracks, .albumPanel, .playlists, .artists, .albums, .coverFlow, .artistAlbums: true
         default: false
         }
     }

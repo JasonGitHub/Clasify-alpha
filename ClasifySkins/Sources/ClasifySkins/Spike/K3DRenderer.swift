@@ -506,10 +506,20 @@ import Synchronization
         steps?.lap("textures")
         // CLA-299: a frame that changes what shows, or where, is always drawn (`K3DPresentGate`).
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
-        let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size
+        // CLA-405: so is the frame that ends a turn. After a pause of the main thread the angle can go
+        // from -31.7 to 0 in one step: the 2D device comes back in this same update, and with this
+        // frame skipped, the old turned body showed behind it (frame test, main b04fd2f).
+        let turned = abs(view.drawnAngle) > Self.restAngle, turnEnds = turned && abs(pose.angle) <= Self.restAngle
+        let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size || turnEnds
+        // CLA-405: the 2D device starts to come back at 2 degrees off the front, so the first frame
+        // that near, after one further off, is drawn too (frame test: the 2D device 75 % back over a
+        // body at -2.1). Only while fewer than 2 frames wait, as for a spin's start: it never takes
+        // the last of the 3 drawables.
+        let nearsFront = K3DFlip.offRest(angle: view.drawnAngle, tilt: view.drawnTilt) > K3DShader.restAngle
+            && K3DFlip.offRest(angle: pose.angle, tilt: pose.tilt) <= K3DShader.restAngle && view.presentGate.waiting < 2
         // Fix-series run 6 (TURN_LATE): the first frame that leaves angle 0 is a spin's start.
-        let spinStart = abs(pose.angle) > Self.restAngle && abs(view.drawnAngle) <= Self.restAngle
-        guard view.mayTakeDrawable(handover: handover, spinStart: spinStart) else { return false }
+        let spinStart = abs(pose.angle) > Self.restAngle && !turned
+        guard view.mayTakeDrawable(handover: handover || nearsFront, spinStart: spinStart) else { return false }
         steps?.lap("gate")
         let current = view.currentDrawable
         waited("currentDrawable")
@@ -548,6 +558,7 @@ import Synchronization
         view.drawnShows = shows
         view.drawnPlace = (center, view.bounds.size)
         view.drawnAngle = pose.angle
+        view.drawnTilt = pose.tilt
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
         waited("encode")
         buffer.commit()
@@ -987,5 +998,4 @@ struct K3DRendererParts: @unchecked Sendable {
         (self.linear, self.nearest, self.filterSampler, self.flatSampler) = (linear, nearest, filterSampler, flatSampler)
     }
 }
-
 #endif

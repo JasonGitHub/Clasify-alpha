@@ -53,10 +53,9 @@ public enum TinyCoverMeasure {
         func each(_ seconds: Double, _ count: Int) -> String {
             count > 0 ? String(format: "%.1f", seconds * 1000 / Double(count)) : "-"
         }
-        func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
-        let read = "read \(reads.files) files in \(ms(reads.seconds)) ms (\(each(reads.seconds, reads.files)) ms each)"
+        let read = "read \(reads.files) files in \(LogText.ms(reads.seconds)) ms (\(each(reads.seconds, reads.files)) ms each)"
         let parts = sizes.map { size in
-            "\(size.side) px: \(size.made) decoded in \(ms(size.seconds)) ms (\(each(size.seconds, size.made)) ms each), "
+            "\(size.side) px: \(size.made) decoded in \(LogText.ms(size.seconds)) ms (\(each(size.seconds, size.made)) ms each), "
                 + String(format: "%.1f MB", Double(size.bytes) / 1_000_000)
         }
         return "tiny covers: \(items) items, on one thread; " + ([read] + parts).joined(separator: "; ")

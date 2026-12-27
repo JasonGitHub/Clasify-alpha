@@ -232,6 +232,7 @@ actor SimWalkCovers {
 
         // Lists: push and Back.
         step("playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
+        await textSize()
         step("playlist", await open({ if case .playlist = $0 { true } else { false } }, { if case .tracks = $0 { true } else { false } }))
         step("playlist back", await back(to: { $0 == .playlists }))
         step("playlists back", await back(to: { $0 == .main }))
@@ -425,6 +426,68 @@ actor SimWalkCovers {
         step("side back to main", await backToMain())
         send(.play)  // the walk below starts its own songs
         await wait(0.5)
+    }
+
+    /// #1423: the title and MENU were drawn about 1.5 times too large. The
+    /// phone's text size setting must not change the device: Playlists is drawn at the standard
+    /// size twice (the control: a still screen gives the same pixels), then at a large
+    /// accessibility size. The steps "text size …" compare the list side of the screen (the title
+    /// with it) and the wheel (MENU).
+    private func textSize() async {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
+            return step("text size (no window)", false)
+        }
+        await wait(3)  // the scroll bar and the slide have ended
+        window.traitOverrides.preferredContentSizeCategory = .large
+        await wait(1)
+        let first = picture(of: window)
+        await wait(1)
+        let again = picture(of: window)
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityMedium
+        await wait(1)
+        let large = picture(of: window)
+        await shot("text-size-large")
+        window.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+        await wait(0.5)
+        for (name, part) in [("list", CGRect(x: 0, y: 0, width: 0.45, height: 0.5)), ("wheel", CGRect(x: 0, y: 0.55, width: 1, height: 0.45))] {
+            let still = Self.changed(first, again, in: part), moved = Self.changed(first, large, in: part)
+            step("text size control \(name) (\(still) pixels)", still >= 0 && still <= 50)
+            step("text size \(name) (\(moved) pixels changed)", moved >= 0 && moved <= 50)
+        }
+    }
+
+    /// The window as it shows, 1 pixel per point: RGBA bytes.
+    private func picture(of window: UIWindow) -> (width: Int, height: Int, bytes: [UInt8])? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        guard let cg = image.cgImage else { return nil }
+        var bytes = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: cg.width, height: cg.height, bitsPerComponent: 8,
+                                          bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            return true
+        }
+        return drawn ? (cg.width, cg.height, bytes) : nil
+    }
+
+    /// How many pixels of `part` (shares of the window) differ by more than 24 in a channel; -1
+    /// when a picture is missing or the sizes differ.
+    private static func changed(_ a: (width: Int, height: Int, bytes: [UInt8])?, _ b: (width: Int, height: Int, bytes: [UInt8])?,
+                                in part: CGRect) -> Int {
+        guard let a, let b, a.width == b.width, a.height == b.height else { return -1 }
+        var count = 0
+        for y in Int(part.minY * Double(a.height))..<Int(part.maxY * Double(a.height)) {
+            for x in Int(part.minX * Double(a.width))..<Int(part.maxX * Double(a.width)) {
+                let i = (y * a.width + x) * 4
+                if (0..<3).contains(where: { abs(Int(a.bytes[i + $0]) - Int(b.bytes[i + $0])) > 24 }) { count += 1 }
+            }
+        }
+        return count
     }
 
     /// #1293 (CTO 12-24): a film of the standard turn, for Designer 2's mock. Now Playing with a

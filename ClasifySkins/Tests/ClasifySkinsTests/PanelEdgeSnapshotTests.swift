@@ -56,7 +56,7 @@ extension PocketSnapshotTests {
         if let i = s.library.firstIndex(where: { $0.id == Playlist.libraryID }) { s.library[i].tracks = tracks }
         s.coverFlowShows = .albumsOnly
         s.current = nil; s.isPlaying = false
-        if phone { s.screenGlass = glass }
+        if phone { s.phoneLook = glass }
         s.refreshArt()
         var panel = Frame(screen: .albumPanel(album: prefix + "e3"))
         if c.scrolled { panel.sel = 12; panel.off = 9 } else { panel.sel = 1 }
@@ -78,10 +78,10 @@ extension PocketSnapshotTests {
         #expect(AlbumPanel.radius == 5 && AlbumPanel.shadowOpacity == 0.34)
         for c in Self.panelCases {
             for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white] {
                     let (s, art) = panelState(c, phone: true, glass: glass)
                     #expect(AlbumPanel.Shown(s) != nil, "\(c.name): the panel shows")
-                    let name = "cla327-\(glass == .white ? "white" : "blue")-\(c.name)"
+                    let name = "cla327-\(glass.rawValue.lowercased())-\(c.name)"
                     try renderPhone(s, phone, name, artwork: art)
                     try savePhone1x(s, phone, name, artwork: art)
                 }

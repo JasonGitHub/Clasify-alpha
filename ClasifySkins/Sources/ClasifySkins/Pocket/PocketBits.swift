@@ -61,6 +61,7 @@ struct HintTip: View {
 /// A screen with no list: a spinner, a title and a line of help.
 struct MessageView: View {
     let message: Labels.Message
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         VStack(spacing: 8) {
@@ -68,7 +69,7 @@ struct MessageView: View {
             Text(message.title).pocketFont(14, bold: true)
             if !message.body.isEmpty {
                 SharpText { b in Text(message.body).font(.helvetica(11 * b)).lineSpacing(2 * b) }
-                    .foregroundStyle(Pocket.gray)
+                    .foregroundStyle(palette.messageDetail)
             }
         }
         .multilineTextAlignment(.center)
@@ -78,12 +79,13 @@ struct MessageView: View {
 
 /// The mockup's spinner: a gray ring with a dark top quarter that turns every 0.8 s.
 struct Spinner: View {
+    @Environment(\.pocketPalette) private var palette
     var body: some View {
         TimelineView(.animation) { context in
             let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8
             ZStack {
-                Circle().stroke(Color(hex: 0x9aa6b2), lineWidth: 2)
-                Circle().trim(from: 0.625, to: 0.875).stroke(Pocket.ink, lineWidth: 2)
+                Circle().stroke(palette.spinnerRing, lineWidth: 2)
+                Circle().trim(from: 0.625, to: 0.875).stroke(palette.spinnerArc, lineWidth: 2)
             }
             .rotationEffect(.degrees(turn * 360))
         }

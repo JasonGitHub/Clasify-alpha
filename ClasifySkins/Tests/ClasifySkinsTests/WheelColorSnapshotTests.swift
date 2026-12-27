@@ -100,15 +100,15 @@ extension PocketSnapshotTests {
     }
 
     /// Designer 2's MATCH: Settings › Wheel with Color selected for each value (Pro Max and SE,
-    /// White and Blue, 2x and 1x, and the dark look), and each wheel at rest, with a ring press
+    /// White and Dark, 2x and 1x, and Stay On's dimmed screen), and each wheel at rest, with a ring press
     /// (its spot) and with a center press.
     @Test func wheelColorPicturesForTheDesignCheck() throws {
         for color in WheelColor.allCases {
             let name = Self.fileName(color)
             for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white, .dark] {
                     var s = phoneLibrary()
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
                     s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))
                     s.wheelColor = color
@@ -122,7 +122,7 @@ extension PocketSnapshotTests {
                 dark.wheelColor = color
                 dark.keepScreenOn = true
                 dark.backlightDark = true
-                _ = try renderDark(dark, phone, "wheel-\(name)-dark", artwork: .none)
+                _ = try renderDark(dark, phone, "wheel-\(name)-stay-on", artwork: .none)
             }
             for scale in [2, 1] {
                 try renderColorWheel(color, "rest", scale: scale)
@@ -133,15 +133,15 @@ extension PocketSnapshotTests {
     }
 
     /// Designer 3's MATCH for the calmer Silver, Red and Cosmic Orange (wheel-calm-build-spec.md,
-    /// Jason 12:28 JST 12-18): the whole phone, Pro Max and SE, White and Blue screen, the wheel at
+    /// Jason 12:28 JST 12-18): the whole phone, Pro Max and SE, White and Dark screen, the wheel at
     /// rest, with a ring press (MENU) and with a center press, 2x and 1x:
     /// `phone-<phone>-wheel-calm-<color>-<glass>-<rest|press-ring|press-center>.png` and `-1x`.
     @Test func calmerWheelPicturesForTheDesignCheck() throws {
         for color in [WheelColor.silver, .red, .cosmicOrange] {
             for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white, .dark] {
                     var s = phoneLibrary()
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     s.wheelColor = color
                     s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
                     s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))

@@ -100,8 +100,8 @@ final class PhoneModel {
     @ObservationIgnored private let accountWatch: PhoneAccountWatch
     /// CLA-367 PR 3: the songs' cover IDs between launches (`coverIDs.json` in Caches).
     @ObservationIgnored private let coverIDs = PhoneCoverIDs()
-    /// Saved lists PR 3: the library lists between launches (`lists.json` in Caches).
-    @ObservationIgnored private let savedLists = PhoneSavedLists()
+    /// CLA-408: the metal shells' pictures, in memory only.
+    @ObservationIgnored private var shellKeep = ShellKeep()
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
@@ -153,6 +153,10 @@ final class PhoneModel {
         }
         // Build 131: after a start with no network, a playlist's song cover from the remembered IDs.
         library.rememberedCover = { [weak store] song in store?.state.rememberedCover(of: song) }
+        // #1425: the first library read gives its names first, and its covers land after them.
+        library.listFirst.isOn = store.state.features.listFirst
+        library.listFirst.wanted = { [weak store] in store?.state.coversWantedFirst ?? [] }
+        library.listFirst.land = { [weak store] in store?.land($0) }
         // CLA-367: the network came back after skipped catalog asks: the lists read again.
         NetworkPathLog.shared.onBack = { [weak library] in library?.networkBack() }
         player.setActive(true)  // the one service, so it is always the active one
@@ -196,11 +200,13 @@ final class PhoneModel {
         let covers = PhoneCovers()
         store.send(.coversRemembered(covers.remembered))
         coverIDs.load(into: store)  // CLA-367 PR 3: comes in a moment later, off the main actor
-        // Saved lists PR 3: the lists come in a moment later, off the main actor; the file's
-        // account keys let the watch check the account at once (CTO point 1).
-        savedLists.accountKeys = { [accountWatch] in accountWatch.baseKeys }
-        savedLists.load(into: store) { [accountWatch] keys in accountWatch.seed(keys) }
+        // The saved lists are gone (Jason 16:18 JST 12-26): a `lists.json` left by builds
+        // 142-143 is removed, unread, off the main actor.
+        if let leftOver = LeftOverLists.inCaches() {
+            Task { if let line = await leftOver.remove() { PlayLog.shared.add(line) } }
+        }
         store.send(.launch)  // restores the stored login
+        PhoneFounder.ask(store)  // #1360: the founder line on About, in memory only
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
         LockKeys.press = { [weak store, lock] key in
@@ -221,6 +227,7 @@ final class PhoneModel {
             MainActor.assumeIsolated {
                 artwork.memoryWarning()
                 self?.tinyCopiesDropped()  // CLA-308 part 1: back at most once, at the next visit
+                if let keep = self?.shellKeep { ShellImages.shared.run(keep.memoryWarning()) }  // CLA-408
                 PhoneMemory.log(MemoryLine.memoryWarning, artwork: artwork)  // play log: memory line
             }
         }
@@ -230,7 +237,7 @@ final class PhoneModel {
         }
         MainWork.shared.clock = { CACurrentMediaTime() }  // first-run freezes: the frames' clock
         MainWork.shared.onChange = { PhoneRunLoopWork.shared.set(on: $0) }  // smooth moves PR 1: "draw", "main tasks"
-        ticker = Task { [weak self, weak store, artwork, covers, coverIDs, savedLists, lock, backlight, batteryLog, badgeLog, frameRate] in
+        ticker = Task { [weak self, weak store, artwork, covers, coverIDs, lock, backlight, batteryLog, badgeLog, frameRate] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             // One step; `state` is the copy read at the top of the beat.
             @MainActor func runStep(_ step: BeatStep, _ state: AppState) {
@@ -240,7 +247,6 @@ final class PhoneModel {
                 case .rememberCovers:
                     covers.update(from: state)
                     coverIDs.update(from: state)  // CLA-367 PR 3
-                    savedLists.update(from: state)  // saved lists PR 3
                 case .updateLockCard: lock.update(from: state, artwork: artwork)
                 case .badgeLog: badgeLog.tick(state)  // CLA-318
                 case .backlight(let dark):
@@ -284,6 +290,7 @@ final class PhoneModel {
                 work.measure("beat:coverTapMiss") { self?.coverTapMiss(store?.state ?? state) }  // #1340 (log only)
                 work.measure("beat:cantReach") { self?.cantReach(store?.state ?? state) }  // #1292 (log only)
                 work.measure("beat:offlineMode") { self?.offlineMode(store?.state ?? state) }  // CLA-365 PR B
+                work.measure("beat:shells") { self?.keepShells(store?.state ?? state) }  // CLA-408
                 work.measure("beat:offlineCovers") { self?.offlineCovers(store?.state ?? state) }  // offline main menu (Jason 16:40 JST 12-18)
                 MainWork.shared.set(on: fastUntil != nil)  // first-run freezes: on while the first run moves
                 frameRate.timeWork(at: CACurrentMediaTime())  // smooth moves PR 1: off `MainWork.linger` after the last move
@@ -301,6 +308,13 @@ final class PhoneModel {
     /// the Simulator's walk and hand mode.
     private func cantReach(_ state: AppState) {
         for line in cantReachLog.lines(for: state, now: Dependencies.live.now(), fake: fakeLibrary) { PlayLog.shared.add(line) }
+    }
+
+    /// CLA-408: both metal shells are drawn, off the main thread, while the person can choose a
+    /// body; then only the shown one stays. Nothing runs for the two black builds outside of it.
+    private func keepShells(_ state: AppState) {
+        guard state.features.bodyBuild else { return }
+        ShellImages.shared.run(shellKeep.step(used: ShellImages.metal(in: state), choosing: state.choosesBody))
     }
 
     /// #1340 (log only): why Now Playing's cover takes no tap, once per song.
@@ -326,8 +340,7 @@ final class PhoneModel {
             downloadedCount = count
             downloadedCountSince = .now
         }
-        let held = ContinuousClock.now - downloadedCountSince
-        let heldSeconds = Double(held.components.seconds) + Double(held.components.attoseconds) / 1e18
+        let heldSeconds = (ContinuousClock.now - downloadedCountSince).inSeconds
         guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied, offline: state.offlineSetting),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
@@ -656,7 +669,6 @@ final class PhoneModel {
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
         if !active { coverIDs.update(from: store.state, leaving: true) }  // CLA-367 PR 3: a changed table goes to disk now
-        if !active { savedLists.update(from: store.state, leaving: true) }  // saved lists PR 3: the same
         if !active { writeTinyFile(store.state, leaving: true) }  // tiny on disk: changed copies go to disk now
     }
 

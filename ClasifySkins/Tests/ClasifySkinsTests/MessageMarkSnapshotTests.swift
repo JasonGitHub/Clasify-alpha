@@ -134,14 +134,14 @@ extension PocketSnapshotTests {
         #expect(marked == 0, "the Mac shows mark pixels")
     }
 
-    /// Designer 2's MATCH: every row of the spec's table, Pro Max and SE, White and Blue, and the
-    /// dark look; 2x and 1x.
+    /// Designer 2's MATCH: every row of the spec's table, Pro Max and SE, White and Dark, and
+    /// Stay On's dimmed screen; 2x and 1x.
     @Test func messageMarkPicturesForTheDesignCheck() throws {
         for phone in Self.phones where phone.name != "16" {
             for c in Self.messageCases {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white, .dark] {
                     var s = emptyPhone(c.stack, error: c.error)
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     for scale in [2, 1] {
                         _ = try renderDark(s, phone, "cla372-\(c.name)-\(glass.rawValue.lowercased())", artwork: .none, scale: scale)
                     }
@@ -149,7 +149,7 @@ extension PocketSnapshotTests {
                 var dark = emptyPhone(c.stack, error: c.error)
                 dark.keepScreenOn = true
                 dark.backlightDark = true
-                _ = try renderDark(dark, phone, "cla372-\(c.name)-dark", artwork: .none)
+                _ = try renderDark(dark, phone, "cla372-\(c.name)-stay-on", artwork: .none)
             }
         }
     }
