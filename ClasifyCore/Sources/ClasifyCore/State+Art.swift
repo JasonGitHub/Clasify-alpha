@@ -60,7 +60,7 @@ extension AppState {
     /// covers come (offline, all in) or Apple has none for it: the covers that show stay, as before.
     func songWaitingForCover(_ songs: [Track]) -> Track? {
         guard !coverReads.running.isEmpty, songs.contains(where: \.coverUnknown) else { return nil }
-        return songs.first
+        return songs.first { $0.coverID == nil }  // #1453: never an own cover that waits for the album's server cover
     }
 
     /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
