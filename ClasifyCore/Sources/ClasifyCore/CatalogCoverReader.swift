@@ -84,11 +84,14 @@ public final class CatalogCoverReader {
     /// The covers of `songs`: the known ones, then Apple's answer for the others only. `saved`: a
     /// song's cover saved from the last launches. It counts only for a song with a catalog ID: for
     /// the others the album key must know which release the cover came from (`OutsideAlbumKeys`),
-    /// and the saved covers do not say it.
-    public func covers(for songs: [Song], saved: (String) -> CatalogCover?, now: Double, ask: Ask) async -> Covers {
+    /// and the saved covers do not say it. `own` (#1453): the pictures stored with the songs, for
+    /// those with no server cover.
+    public func covers(for songs: [Song], saved: (String) -> CatalogCover?, now: Double, own: OwnCovers? = nil,
+                       ask: Ask) async -> Covers {
         let read = begin(songs, saved: saved, now: now)
         await askPart(read.open, of: read, now: now, ask: ask)
-        return Self.match(songs, read.answers, missed: read.missed)
+        let covers = Self.match(songs, read.answers, missed: read.missed)
+        return await own?.adding(to: covers) ?? covers
     }
 
     /// #1425 (`Features.listFirst`): `covers`, but it answers after `wait` at the latest, with the
@@ -99,23 +102,41 @@ public final class CatalogCoverReader {
     /// The order: the songs that `wanted` names (asked before each part), then the first song of each
     /// album (its cover is the album's), then the rest in one ask. The first part is one request, so
     /// the first covers come soon; each later one is as many as `Retry.batches` reads in two steps.
+    /// `own` (#1453) runs beside it, in the same `wait`, for the songs with no key.
     public func coversEarly(
         for songs: [Song], wait: Duration = coverWait, saved: (String) -> CatalogCover?, now: Double,
         sleep: @escaping @Sendable (Duration) async -> Void = TimeLimit.sleep,
-        wanted: @escaping @MainActor () -> [String] = { [] },
+        wanted: @escaping @MainActor () -> [String] = { [] }, own: OwnCovers? = nil,
         ask: @escaping Ask, land: @escaping @MainActor (_ part: Covers) -> Void
     ) async -> (covers: Covers, rest: Task<Covers?, Never>?) {
         let read = begin(songs, saved: saved, now: now)
-        let rest = Task { await askInOrder(songs, read, now: now, wanted: wanted, ask: ask, land: land) }
+        let generation = self.generation
+        let keyless = own.map { own in Task {
+            let found = await own.covers(of: own.keyless(in: songs))
+            guard generation == self.generation else { return }
+            read.own = found
+            if read.namesGiven && !found.isEmpty { land(Covers(covers: found)) }
+        } }
+        let rest = Task { () -> Covers? in
+            guard let all = await askInOrder(songs, read, now: now, wanted: wanted, ask: ask, land: land) else { return nil }
+            guard let own else { return all }
+            await keyless?.value
+            let whole = await own.adding(to: all, keyless: read.own ?? [:], in: songs)
+            return generation == self.generation ? whole : nil
+        }
         let inTime = (try? await TimeLimit.run(wait, sleep: sleep) { await rest.value }) != nil
         read.namesGiven = true
-        return (Self.match(songs, read.answers, missed: read.missed.union(read.open)), inTime ? nil : rest)
+        if inTime, own != nil, let all = await rest.value { return (all, nil) }
+        let names = Self.match(songs, read.answers, missed: read.missed.union(read.open))
+        return (own?.soFar(names, keyless: read.own, in: songs) ?? names, inTime ? nil : rest)
     }
 
     /// One read's answers so far, the keys not asked yet in the songs' order, and those whose
     /// request failed.
     private final class Read {
         var answers: [CatalogKey: [CatalogSong]] = [:], open: [CatalogKey] = [], missed: Set<CatalogKey> = []
+        /// The own covers of the songs with no key (`OwnCovers`), nil until they are in.
+        var own: [String: CatalogCover]?
         /// `coversEarly` gave the names: what comes now lands.
         var namesGiven = false
     }
@@ -125,7 +146,7 @@ public final class CatalogCoverReader {
         let read = Read()
         var waiting = Set(due)
         for song in songs where read.answers[song.key] == nil {
-            if known[song.key] == nil, case .id(let id) = song.key, let cover = saved(song.id) {
+            if known[song.key] == nil, case .id(let id) = song.key, let cover = saved(song.id), !LibraryCover.isOne(cover.small) {
                 known[song.key] = Known(songs: [CatalogSong(id: id, isrc: nil, album: nil, cover: cover)], at: nil)
             }
             if let mine = known[song.key] {

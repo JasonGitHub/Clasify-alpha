@@ -119,4 +119,105 @@ import ClasifyShell
         #expect(net.count(Self.a) == 1)
         #expect(loader.image(for: Self.a) != nil)
     }
+
+    // MARK: - #1453: the picture stored with a song
+
+    /// The phone's library with drawn pictures: counts each ask, and has none for item 2.
+    @MainActor final class FakePictures {
+        private(set) var asked: [String] = []
+        var blue = 0.3
+        func image(_ persistentID: UInt64, _ side: Int) -> CGImage? {
+            asked.append("\(persistentID) \(side)")
+            guard persistentID != 2 else { return nil }
+            let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.setFillColor(red: 0.9, green: 0.5, blue: blue, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            return context.makeImage()
+        }
+    }
+
+    /// The phone's cover folder: only counts what the loader does with it.
+    actor FakeStore: CoverStore {
+        private(set) var uses = 0
+        func data(for coverID: String) -> Data? { uses += 1; return nil }
+        func store(_ data: Data, for coverID: String) { uses += 1 }
+    }
+
+    /// `screen` over a library of one song with the own cover of item `pid`.
+    static func own(_ pid: UInt64, _ screen: Screen) -> AppState {
+        let cover = LibraryCover.covers(persistentID: pid)
+        let song = Track(id: "applemusic:song:1", title: "Song", artist: "Artist", duration: 200, coverID: cover.small,
+                         album: Album(id: "applemusic:album:1", name: "Album", artist: "Artist"), largeCoverID: cover.large)
+        var state = AppState(platform: .phone)
+        state.signedIn = true; state.service = .appleMusic; state.words = .appleMusic
+        state.library = [Playlist(id: Playlist.libraryID, name: "Library", tracks: [song])]
+        state.loadedTracks = [Playlist.libraryID]
+        state.stack = [Frame(screen: screen)]
+        var small = song
+        small.largeCoverID = nil  // the panel asks for one cover here
+        state.mainArt = [small]
+        return state
+    }
+
+    /// The own cover shows, is read once over many beats, and uses neither the network nor the cover folder.
+    @Test func anOwnCoverShowsAndStaysInMemory() async {
+        let net = FakeNet(), store = FakeStore(), pictures = FakePictures(), main = Self.own(1, .main)
+        let loader = ArtworkLoader(libraryImage: { pictures.image($0, $1) }, disk: store, preload: 3, fetch: net.fetch)
+        let id = LibraryCover.covers(persistentID: 1).small
+        for _ in 0..<5 {
+            loader.prefetchNext(in: main)
+            await Self.settle(loader, [id])
+        }
+        #expect(loader.image(for: id)?.width == 300)
+        #expect(pictures.asked == ["1 300"])
+        #expect(net.count(id) == 0)
+        #expect(await store.uses == 0)
+    }
+
+    /// A picture that iOS does not give is a failed cover (the notes mark), with no ask on each redraw.
+    @Test func anOwnCoverThatDoesNotOpenFails() async {
+        let pictures = FakePictures(), main = Self.own(2, .main)
+        let loader = ArtworkLoader(libraryImage: { pictures.image($0, $1) }, preload: 3)
+        let id = LibraryCover.covers(persistentID: 2).small
+        for _ in 0..<5 {
+            loader.prefetchNext(in: main)
+            await Self.settle(loader, [id])
+        }
+        #expect(loader.image(for: id) == nil && loader.hasFailed(id))
+        #expect(pictures.asked == ["2 300"])
+    }
+
+    /// Cover Flow's small copy is made from the picture, as it has no file. When the song's picture
+    /// changed, the copy changes at its next load; the same picture changes nothing.
+    @Test func anOwnCoverGetsASmallCopyThatFollowsThePicture() async {
+        let pictures = FakePictures(), main = Self.own(1, .main)
+        let id = LibraryCover.covers(persistentID: 1).small
+        func loader() -> ArtworkLoader {
+            let loader = ArtworkLoader(libraryImage: { pictures.image($0, $1) }, preload: 3)
+            loader.tinyOn = true
+            return loader
+        }
+        func waited(_ done: () -> Bool) async -> Bool {
+            for _ in 0..<300 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+            return done()
+        }
+        let same = loader(), changed = loader()
+        for loader in [same, changed] {
+            // Outside `#expect`: the macro passes each argument through a `@Sendable` closure.
+            let started = loader.buildTiny(in: Self.own(1, .coverFlow), file: { _ in nil })
+            #expect(started)
+            let built = await waited { !loader.tinyBuilding }
+            #expect(built)
+            #expect(loader.tinyBytes > 0 && loader.tinyVersion == 1)
+        }
+        same.prefetchNext(in: main)
+        await Self.settle(same, [id])
+        pictures.blue = 0.8
+        changed.prefetchNext(in: main)
+        await Self.settle(changed, [id])
+        let renewed = await waited { changed.tinyVersion == 2 }
+        #expect(renewed)
+        #expect(changed.tinyBytes == same.tinyBytes && same.tinyVersion == 1)
+    }
 }

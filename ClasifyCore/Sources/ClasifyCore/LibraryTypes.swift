@@ -158,28 +158,30 @@ public struct Playlist: Equatable, Sendable {
     public static let likedSongsID = "liked"
 
     /// CLA-254: the cover of the first song that has one, small and large, for a playlist with
-    /// no own picture. Nil for no songs or no song with a cover.
-    public static func songCover(_ tracks: [Track]) -> (small: String, large: String?)? {
-        guard let song = tracks.first(where: { $0.coverID != nil }), let small = song.coverID else { return nil }
-        return (small, song.largeCoverID)
+    /// no own picture. Nil for no songs or no song with a cover. `serverFirst` (#1453, the
+    /// iPhone): a picture stored with a song only when no song has a server cover.
+    public static func songCover(_ tracks: [Track], serverFirst: Bool = false) -> (small: String, large: String?)? {
+        songCover(tracks, known: nil, serverFirst: serverFirst, remembered: { _ in nil })
     }
     /// A reread's song cover: as `songCover`, but songs that came with no cover at all (offline,
     /// the catalog read was skipped or failed) keep the `known` cover. An empty playlist has none.
-    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?) -> (small: String, large: String?)? {
-        guard !tracks.isEmpty else { return nil }
-        return songCover(tracks) ?? known
+    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?,
+                                 serverFirst: Bool = false) -> (small: String, large: String?)? {
+        songCover(tracks, known: known, serverFirst: serverFirst, remembered: { _ in nil })
     }
     /// Build 131: as `songCover(_:known:)`, and a song whose cover the read could not say
     /// (`coverUnknown`, a start with no network) gives its `remembered` cover. The first song with
     /// a cover, found or remembered, wins.
-    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?,
+    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?, serverFirst: Bool = false,
                                  remembered: (String) -> (small: String, large: String?)?) -> (small: String, large: String?)? {
         guard !tracks.isEmpty else { return nil }
+        var own: (small: String, large: String?)?
         for t in tracks {
-            if let small = t.coverID { return (small, t.largeCoverID) }
-            if t.coverUnknown, let cover = remembered(t.id) { return cover }
+            guard let cover = t.coverID.map({ ($0, t.largeCoverID) }) ?? (t.coverUnknown ? remembered(t.id) : nil) else { continue }
+            guard serverFirst, LibraryCover.isOne(cover.0) else { return cover }
+            own = own ?? cover
         }
-        return known
+        return own ?? known
     }
     /// The songs of the library's albums, each carrying its album (Apple Music only, where
     /// Albums and Cover Flow show the library's own albums, as the Music app's Library does). It is never a Playlists row, a play context or a playlist count.

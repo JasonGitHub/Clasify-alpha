@@ -171,6 +171,10 @@ public struct Features: Equatable, Sendable {
     /// names after at most `CatalogCoverReader.coverWait`, and the covers come after them
     /// (`.coversFound`). The phone only; tests turn it off with `AppState.listFirstOff`.
     public var listFirst: Bool
+    /// #1453 (Jason 17:07 JST 12-27): a library song with no cover from Apple's image server shows
+    /// the picture stored with it (`OwnCovers`). A server cover goes first. The phone only: the
+    /// Mac's own path (`LibraryCovers`) stays as it is.
+    public var ownCovers: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -222,6 +226,7 @@ public struct Features: Equatable, Sendable {
         clockStrip = !mac
         founderEdition = !mac
         listFirst = !mac
+        ownCovers = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

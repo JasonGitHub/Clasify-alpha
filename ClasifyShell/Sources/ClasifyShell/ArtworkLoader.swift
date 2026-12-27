@@ -83,7 +83,8 @@ public final class ArtworkLoader {
     }()
 
     /// Reads an Apple Music library cover (persistent ID, side in pixels) in memory. CLA-202:
-    /// the Mac app passes `AppleMusicArt`; nil (the phone) means library covers never load.
+    /// the Mac app passes `AppleMusicArt`, the phone `PhoneOwnPictures` (#1453); with nil, library
+    /// covers never load. Their pictures never go to `disk`.
     private let libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)?
 
     /// CLA-202: the skin draws the main menu and Now Playing covers large enough to want the
@@ -205,7 +206,10 @@ public final class ArtworkLoader {
         let missing = items.filter { tiny.image($0.key) == nil }
         guard !missing.isEmpty else { return false }
         starting()
-        tiny.build(missing, file: file) { [weak self] in self?.tinyAdded() }
+        tiny.build(missing, file: file, own: { [libraryImage] id in  // #1453
+            guard let libraryImage, let own = LibraryCover.parse(id) else { return nil }
+            return await libraryImage(own.persistentID, own.side).map { TinyCoverTier.TinyImage(image: $0) }
+        }, added: { [weak self] in self?.tinyAdded() })
         return true
     }
 
@@ -563,7 +567,7 @@ public final class ArtworkLoader {
                 glide?.loadLanded(at: CACurrentMediaTime(), bytes: cost)  // CLA-308, gap fields (log only)
                 // CLA-308 part 1: a Cover Flow cover with no small copy gets one from this image.
                 if tinyOn, let key = tinyKey[coverID] {
-                    tiny.add(key, from: image) { [weak self] in self?.tinyAdded() }
+                    tiny.add(key, from: image, renew: key == coverID && LibraryCover.isOne(key)) { [weak self] in self?.tinyAdded() }
                 }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
