@@ -242,17 +242,23 @@ struct MainArtPanel: View {
     /// #1264: the fade of the first covers into an empty panel, when it is not `MainArt.fade`.
     let firstFade: Double?
 
-    init(tracks: [ClasifyCore.Track], firstFade: Double? = nil) {
+    /// #1425: `Features.listFirst`, for `switches`.
+    let listFirst: Bool
+
+    init(tracks: [ClasifyCore.Track], firstFade: Double? = nil, listFirst: Bool = false) {
         self.tracks = tracks
         self.firstFade = firstFade
+        self.listFirst = listFirst
         _shown = State(initialValue: tracks)
     }
 
     /// True when the panel moves from the `old` covers to the `new` ones: they differ, and one
     /// of the new covers is loaded, or none of the old ones is.
-    /// #1425: a set with no cover ID at all is the empty square (`songWaitingForCover`). It shows at
-    /// once, and stays until a new cover is loaded, so it fades to that cover and not to itself.
-    static func switches(to new: [String?], from old: [String?], loaded: (String?) -> Bool) -> Bool {
+    /// #1425 (`listFirst`): a set with no cover ID at all is the empty square (`songWaitingForCover`).
+    /// It shows at once, and stays until a new cover is loaded, so it fades to that cover and not to
+    /// itself.
+    static func switches(to new: [String?], from old: [String?], listFirst: Bool = false, loaded: (String?) -> Bool) -> Bool {
+        guard listFirst else { return new != old && (new.contains(where: loaded) || !old.contains(where: loaded)) }
         func square(_ set: [String?]) -> Bool { !set.isEmpty && set.allSatisfy { $0 == nil } }
         return new != old && (square(new) || new.contains(where: loaded)
             || (!old.contains(where: loaded) && (!square(old) || new.isEmpty)))
@@ -266,7 +272,7 @@ struct MainArtPanel: View {
         // loaded, so the fade shows a cover, not the empty square again.
         let ready = firstFade != nil && shown.isEmpty
             ? !tracks.isEmpty && newIDs.contains(where: loaded)
-            : Self.switches(to: newIDs, from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }, loaded: loaded)
+            : Self.switches(to: newIDs, from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }, listFirst: listFirst, loaded: loaded)
         ZStack {
             MainArt(tracks: shown)
                 .id(generation)

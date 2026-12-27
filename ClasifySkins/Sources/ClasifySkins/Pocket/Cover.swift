@@ -137,7 +137,7 @@ struct CoverArt: View {
     }
 
     var body: some View {
-        if softLayer, fadesIn || under != nil || image != nil {
+        if softLayer, fadesIn {
             ZStack {
                 if under == nil, image == nil {
                     // It stays whole under the cover until the fade ends.
@@ -145,29 +145,12 @@ struct CoverArt: View {
                         .zIndex(-1)
                         .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0).delay(Self.softFadeTime))))
                 }
-                if let under {
-                    // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
-                    // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
-                    // stronger for `softKept`). The copy is square, so it stays inside its inset
-                    // frame. With no real cover the inset is 0: the copy-only look as before.
-                    Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
-                        .padding(image == nil ? 0 : 1 / displayScale)
-                        .animation(nil, value: image == nil)
-                }
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                        .id(ObjectIdentifier(image))
-                        .transition(.opacity)
-                }
+                softPicture
             }
-            // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
-            // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
-            // strong while the copy was under the real cover).
             .compositingGroup()
-            // Only over a small copy: with none under it, a change of picture keeps the
-            // transaction it came in (as the plain branch below), so it draws as before.
-            .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
-            .transaction(value: image == nil) { if fadesIn { $0.animation = Self.softFade } }
+            .transaction(value: image == nil) { $0.animation = Self.softFade }
+        } else if softLayer, under != nil || image != nil {
+            softPicture
         } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()
@@ -176,6 +159,33 @@ struct CoverArt: View {
         } else {
             EmptyCover(notesSize: notesSize, dim: dim)
         }
+    }
+
+    /// `softLayer`: the cover, over its small copy when it has one.
+    private var softPicture: some View {
+        ZStack {
+            if let under {
+                // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
+                // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
+                // stronger for `softKept`). The copy is square, so it stays inside its inset
+                // frame. With no real cover the inset is 0: the copy-only look as before.
+                Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+                    .padding(image == nil ? 0 : 1 / displayScale)
+                    .animation(nil, value: image == nil)
+            }
+            if let image {
+                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
+            }
+        }
+        // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
+        // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
+        // strong while the copy was under the real cover).
+        .compositingGroup()
+        // Only over a small copy: with none under it, a change of picture keeps the
+        // transaction it came in (as the plain branch below), so it draws as before.
+        .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
     }
 
     /// The reflection under a cover of `side` points: the cover's lower part mirrored, fading out downward.
