@@ -104,7 +104,7 @@ public struct LibraryRereadLog: Sendable {
             parts.append("songs \(old) -> \(new)")
         }
         if failed > 0 { parts.append("\(failed) failed") }
-        parts.append("changed \(changed ? "yes" : "no")")
+        parts.append("changed \(LogText.yesNo(changed))")
         parts.append("\(ms) ms")
         self = LibraryRereadLog()
         return "library reread: " + parts.joined(separator: ", ")

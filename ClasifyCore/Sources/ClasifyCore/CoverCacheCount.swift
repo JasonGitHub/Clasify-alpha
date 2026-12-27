@@ -45,7 +45,7 @@ public final class CoverCacheCount: Sendable {
     public func removed(_ key: String) { held.withLock { _ = $0.forget(key) } }
 
     /// We asked the cache to remove all: call before `removeAllObjects`.
-    public func removedAll() { held.withLock { $0 = Held() } }
+    func removedAll() { held.withLock { $0 = Held() } }
 
     /// The NSCache delegate's `willEvictObject`: a drop we did not ask for, if the cover is held.
     public func evicted(_ object: ObjectIdentifier) {

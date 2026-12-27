@@ -37,10 +37,11 @@ extension AppState {
                            playlists: count(.playlists, .playlist))
     }
 
-    /// #1312: the founder look on About (the gold line, no Wheel row). Who is a founder is not
-    /// decided (Jason), so `Features.founderEdition` is off for everyone; tests and snapshots turn
-    /// it on with `founderEditionOn`. Nothing is stored and no server field exists for it.
-    public var founderEdition: Bool { Self.founderEditionOn ?? features.founderEdition }
+    /// #1312, #1360: the founder look on About (the gold line, no Wheel row): the phone, and the
+    /// answer About took when it opened (`aboutFounder`), so the look never changes while About
+    /// shows. Tests and snapshots force it with `founderEditionOn`. Nothing is stored and no
+    /// server field exists for it.
+    public var founderEdition: Bool { Self.founderEditionOn ?? (features.founderEdition && aboutFounder) }
 
     /// A test's override of `Features.founderEdition`.
     @TaskLocal public static var founderEditionOn: Bool?

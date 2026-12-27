@@ -37,7 +37,7 @@ import Testing
         // CLA-275: no Log out. CLA-373: the groups (Screen, Brightness, Screen On, Clicker and Audio Quality moved into them). CLA-365: Offline Mode after Repeat.
         #expect(s.rows(for: Frame(screen: .settings))
             == [.shuffle, .repeatMode, .offlineMode, .settingsGroup(.music), .settingsGroup(.screen), .settingsGroup(.wheel), .lockScreen, .about])
-        #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.screenGlass, .brightness, .keepScreenOn])
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.darkMode, .brightness, .keepScreenOn])
         #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // the Wheel row: Wheel › Color
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
@@ -99,7 +99,7 @@ import Testing
         send(&s, .wheel(2), now: 100.5)  // Music, then Screen (CLA-373: the group, where Color was)
         #expect(s.rows(for: s.top)[s.top.sel] == .settingsGroup(.screen))
         send(&s, .select, now: 101)
-        #expect(s.top.screen == .settingsGroup(.screen) && s.rows(for: s.top)[s.top.sel] == .screenGlass)
+        #expect(s.top.screen == .settingsGroup(.screen) && s.rows(for: s.top)[s.top.sel] == .darkMode)
         send(&s, .wheel(1), now: 101.5)  // then Brightness (CLA-360)
         #expect(s.rows(for: s.top)[s.top.sel] == .brightness)
         send(&s, .wheel(1), now: 102)  // then Keep Screen On (CLA-226)

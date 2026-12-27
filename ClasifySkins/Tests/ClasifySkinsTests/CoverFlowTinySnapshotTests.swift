@@ -71,9 +71,9 @@ extension PocketSnapshotTests {
             ("none", Artwork({ _ in nil })),
         ]
         for phone in Self.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .blue] {
+            for glass in [ScreenGlass.white] {
                 var s = flowLibrary()
-                s.screenGlass = glass
+                s.phoneLook = glass
                 s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
                 s.top.sel = 2
                 var shots: [String: Snapshot] = [:]

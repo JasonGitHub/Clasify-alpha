@@ -232,7 +232,7 @@ public final class Store {
     @ObservationIgnored private var fetches: [Int: Task<Void, Never>] = [:]  // in flight, by token
     /// Counts service switches. A background read with no token that ends after a switch is
     /// dropped, so the old service's lists never show on the new one (CLA-103).
-    @ObservationIgnored private var serviceGen = 0
+    @ObservationIgnored private(set) var serviceGen = 0
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
@@ -269,10 +269,6 @@ public final class Store {
     static let flowTickGap = 0.025
     /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
     @ObservationIgnored public var playLog = PlayLog.shared
-    /// Saved lists, PR 3 (log only): when `.launch` came, and whether the first list in the store
-    /// was logged (`firstListLine`).
-    @ObservationIgnored var launchedAt: Double?
-    @ObservationIgnored var firstListLogged = false
     /// CLA-334: the main menu cover sets' play log lines.
     @ObservationIgnored var artLog = MainArtLog()
     /// CLA-381 (log only): one line per library change reread.
@@ -375,6 +371,7 @@ public final class Store {
         }
         if let settings {
             self.state.settings = Settings(from: settings)
+            Settings.dropOldLook(in: settings, self.state.features)
             resumeWritten = ResumeSpot(from: settings)
             // The player keeps its own shuffle and repeat for when it takes over playback later.
             player.setShuffle(self.state.shuffle)
@@ -666,6 +663,12 @@ public final class Store {
         } else {
             effects = reduce(&state, action, env)
         }
+        afterReduce(action, before: before, effects: effects)
+    }
+
+    /// What follows the reducer: the log, the timeline, the saves, the sounds and the effects. In its
+    /// own function, so `reduce` does not pay for its debug stack frame (reducer stack limit).
+    @inline(never) private func afterReduce(_ action: Action, before: AppState, effects: [Effect]) {
         // CLA-393: a progress report that changed nothing is not a write, so a copy being
         // prepared stays good (the library reports at the end of every list read).
         if Self.changedNothing(action, from: before, to: state, effects: effects) { unwrote() }
@@ -673,15 +676,14 @@ public final class Store {
         // How long the state before this action held: read before the action changes it.
         let stateSeconds = timeline.stateSeconds(at: now)
         timeline.record(action, from: before, to: state, at: now)
-        afterReduce(action, from: before, now: now)
+        marksSavesAndSounds(action, from: before, now: now)
         logPlay(action, from: before, effects: effects, now: now)
         for effect in effects { runEffect(effect, for: action, before: before, now: now, stateSeconds: stateSeconds) }
     }
 
-    /// The store's steps after the reduce, before the effects run, in this order: the control
-    /// and finish marks, the settings and resume saves, the wheel and Cover Flow sounds and their
-    /// log lines. Tech debt row 2 (12-26): out of `sendNow`, unchanged.
-    private func afterReduce(_ action: Action, from before: AppState, now: Double) {
+    /// The steps before the effects run, in this order: the control and finish marks, the settings
+    /// and resume saves, the wheel and Cover Flow sounds, and their log lines.
+    private func marksSavesAndSounds(_ action: Action, from before: AppState, now: Double) {
         // Only a real return of control: the reducer ignores `.controlBack` with no loss open (Codex on #529).
         if case .controlBack = action, before.controlLostAt != nil { after?.back = true }
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
@@ -709,8 +711,8 @@ public final class Store {
         }
     }
 
-    /// Runs one effect of `action`. `before`, `now` and `stateSeconds` are `sendNow`'s, for the
-    /// analytics event. Tech debt row 2 (12-26): out of `sendNow`, unchanged.
+    /// Runs one effect of `action`. `before`, `now` and `stateSeconds` are `afterReduce`'s, for the
+    /// log lines and the analytics event.
     private func runEffect(_ effect: Effect, for action: Action, before: AppState, now: Double, stateSeconds: Int?) {
         switch effect {
         case .load(let id, let context, let autoplay, let gen):

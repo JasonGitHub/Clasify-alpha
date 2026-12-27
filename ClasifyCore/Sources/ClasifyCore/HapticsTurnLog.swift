@@ -73,7 +73,7 @@ public struct HapticsTurnLog: Sendable {
     /// The app's phase changed: "active" starts the count since active again.
     public mutating func phase(_ name: String, at t: Double, level: HapticsLevel, firmerMade: Bool, uptime: Double) -> String {
         if name == "active" { sinceActive = 0 }
-        return "haptics app: \(name), level \(level.rawValue), taps since start \(sinceStart), since active \(sinceActive), nonstop taps \(nonstop()), firmer generators made \(firmerMade ? "yes" : "no"), app up \(Int(uptime)) s"
+        return "haptics app: \(name), level \(level.rawValue), taps since start \(sinceStart), since active \(sinceActive), nonstop taps \(nonstop()), firmer generators made \(LogText.yesNo(firmerMade)), app up \(Int(uptime)) s"
     }
 
     /// The generator the step's tap uses at `level` (`HapticFeel`).

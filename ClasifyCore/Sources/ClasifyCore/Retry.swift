@@ -97,4 +97,57 @@ public enum Retry {
         }
         return (values, failed)
     }
+
+    /// #1425: `batches` for a long read, at most `atOnce` at a time, the values still in batch
+    /// order. The first batch reads alone, so a catalog that can't be reached costs the waits
+    /// once. When a batch fails in a group (Apple refuses so many at a time, or the network went),
+    /// the failed ones and all later ones read one at a time, each with `batches`' tries.
+    @MainActor
+    public static func batches<Batch: Sendable, T: Sendable>(
+        _ batches: [Batch],
+        atOnce: Int,
+        waits: [Duration] = catalogWaits,
+        sleep: @MainActor (Duration) async -> Void = Retry.sleep,
+        tried: @MainActor (_ index: Int, _ tries: [Try]) -> Void = { _, _ in },
+        _ read: @escaping @MainActor (Batch) async throws -> T
+    ) async -> (values: [T], failed: Bool) {
+        var values = [T?](repeating: nil, count: batches.count), tries = [[Try]](repeating: [], count: batches.count)
+        var failed = false
+        func alone(_ i: Int) async {
+            values[i] = await value(waits: failed ? [] : waits, sleep: sleep, tried: { tries[i].append($0) }) { try await read(batches[i]) }
+            tried(i, tries[i])
+            if values[i] == nil { failed = true }
+        }
+        var next = 0, together = false
+        while next < batches.count {
+            guard together, atOnce > 1, batches.count - next > 1 else {
+                await alone(next)
+                together = next == 0 && !failed
+                next += 1
+                continue
+            }
+            let group = next..<min(next + atOnce, batches.count)
+            next = group.upperBound
+            await withTaskGroup(of: (Int, T?, [Try]).self) { tasks in
+                for i in group {
+                    let batch = batches[i]
+                    tasks.addTask { @Sendable @MainActor in
+                        var mine: [Try] = []
+                        let value = await value(waits: [], tried: { mine.append($0) }) { try await read(batch) }
+                        return (i, value, mine)
+                    }
+                }
+                for await (i, value, mine) in tasks { (values[i], tries[i]) = (value, mine) }
+            }
+            for i in group {
+                if values[i] == nil {
+                    together = false
+                    await alone(i)
+                } else {
+                    tried(i, tries[i])
+                }
+            }
+        }
+        return (values.compactMap { $0 }, failed)
+    }
 }

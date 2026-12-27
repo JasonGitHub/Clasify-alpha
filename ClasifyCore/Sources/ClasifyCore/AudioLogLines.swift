@@ -2,7 +2,7 @@
 /// session, the player's interrupted status, the network and a failed start. Built here so the
 /// tests can check them. Only kinds, counts and times: no names, no IDs, no free error text.
 public enum AudioLogLines {
-    static func yesNo(_ value: Bool?) -> String { value.map { $0 ? "yes" : "no" } ?? "-" }
+    static func yesNo(_ value: Bool?) -> String { LogText.yesNo(value, unknown: "-") }
 
     /// `AVAudioSession.interruptionNotification`, type began.
     public static func interruptionBegan(reason: String?, wasSuspended: Bool?) -> String {

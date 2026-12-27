@@ -100,12 +100,19 @@ struct CoverArt: View {
     /// keeps one structure whether its small copy is under it or not, so the copy can go once
     /// the real cover has faded in, with no change on screen. False: as before.
     var softLayer = false
+    /// #1425 (`Features.listFirst`, Cover Flow on the phone): a cover that comes to the empty square
+    /// fades in over it (`softFade`), and so does its reflection. False: it cuts in, as before.
+    var fadesIn = false
     /// CLA-371: one pixel, for the copy's inset under a real cover.
     @Environment(\.displayScale) var displayScale
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
     /// (`PocketNowPlaying.coverFade`, 0.2 s).
-    static let softFade = Animation.easeInOut(duration: 0.2)
+    static var softFade: Animation { .easeInOut(duration: softFadeTime) }
+    /// Only a test changes it, to read the fade part way.
+    static var softFadeTime = 0.2
+    /// #1425: the empty square under a cover that fades in: at half the time still 99 % there.
+    static var squareHold: Animation { .timingCurve(1, 0, 1, 0, duration: softFadeTime) }
 
     /// A cover that showed, with the cover ID it belongs to.
     struct Shown {
@@ -132,42 +139,57 @@ struct CoverArt: View {
     }
 
     var body: some View {
-        if softLayer, under != nil || image != nil {
+        if softLayer, fadesIn {
+            let empty = under == nil && image == nil
             ZStack {
-                if let under {
-                    // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
-                    // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
-                    // stronger for `softKept`). The copy is square, so it stays inside its inset
-                    // frame. With no real cover the inset is 0: the copy-only look as before.
-                    Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
-                        .padding(image == nil ? 0 : 1 / displayScale)
-                        .animation(nil, value: image == nil)
-                }
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                        .id(ObjectIdentifier(image))
-                        .transition(.opacity)
-                }
+                // The square stays whole under the cover until the fade is almost done. It is a
+                // layer with an opacity, not a view that goes: as one that went, it was gone from
+                // the first frame and the white ground showed through (CI on #1434).
+                EmptyCover(notesSize: notesSize, dim: dim)
+                    .opacity(empty ? 1 : 0)
+                    .animation(empty ? nil : Self.squareHold, value: empty)
+                softPicture
             }
-            // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
-            // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
-            // strong while the copy was under the real cover).
             .compositingGroup()
-            // Only over a small copy: with none under it, a change of picture keeps the
-            // transaction it came in (as the plain branch below), so it draws as before.
-            .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
+            .transaction(value: image == nil) { $0.animation = Self.softFade }
+        } else if softLayer, under != nil || image != nil {
+            softPicture
         } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()
                 .id(ObjectIdentifier(image))
                 .transition(.opacity)
         } else {
-            LinearGradient.vertical(tone(0xd5dee8), tone(0xa9b8c8))
-                .overlay { IconView(.note, width: notesSize, height: notesSize).foregroundStyle(tone(0xffffff)) }
+            EmptyCover(notesSize: notesSize, dim: dim)
         }
     }
 
-    private func tone(_ hex: UInt32) -> Color { dim ? LockDim.color(hex) : Color(hex: hex) }
+    /// `softLayer`: the cover, over its small copy when it has one.
+    private var softPicture: some View {
+        ZStack {
+            if let under {
+                // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
+                // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
+                // stronger for `softKept`). The copy is square, so it stays inside its inset
+                // frame. With no real cover the inset is 0: the copy-only look as before.
+                Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+                    .padding(image == nil ? 0 : 1 / displayScale)
+                    .animation(nil, value: image == nil)
+            }
+            if let image {
+                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
+            }
+        }
+        // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
+        // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
+        // strong while the copy was under the real cover).
+        .compositingGroup()
+        // Only over a small copy: with none under it, a change of picture keeps the
+        // transaction it came in (as the plain branch below), so it draws as before.
+        .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
+    }
 
     /// The reflection under a cover of `side` points: the cover's lower part mirrored, fading out downward.
     func reflection(side: CGFloat, height: CGFloat, strength: Double = 0.35) -> some View {
@@ -176,7 +198,19 @@ struct CoverArt: View {
 
     /// The same with a fade of several stops (CLA-228, Now Playing on the Mac). The placeholder
     /// keeps its own 0.45 fade.
-    func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
+    @ViewBuilder func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
+        if fadesIn {
+            let empty = image == nil && under == nil
+            ZStack {
+                reflectionLayer(side: side, height: height, fade: fade).id(empty).transition(.opacity)
+            }
+            .animation(Self.softFade, value: empty)
+        } else {
+            reflectionLayer(side: side, height: height, fade: fade)
+        }
+    }
+
+    private func reflectionLayer(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
         Group {
             if image != nil || under != nil {
                 self.frame(width: side, height: side)
@@ -184,7 +218,7 @@ struct CoverArt: View {
                     .frame(width: side, height: height, alignment: .top)
                     .clipped()
             } else {  // the mockup turns the placeholder's gradient over, without the notes
-                LinearGradient.vertical(tone(0xa9b8c8), tone(0xd5dee8))
+                EmptyCover(notesSize: nil, dim: dim)
             }
         }
         .frame(width: side, height: height)
@@ -196,6 +230,34 @@ struct CoverArt: View {
                                startPoint: .top, endPoint: .bottom)
             }
         }
+    }
+}
+
+/// The empty cover: a gradient with the joined notes, or for the reflection (`notesSize` nil) the
+/// gradient turned over, without them. A view of its own, because `CoverArt.reflection` is called
+/// outside `CoverArt`'s body, where a value from the environment is only its default.
+private struct EmptyCover: View {
+    let notesSize: CGFloat?
+    let dim: Bool
+    @Environment(\.pocketPalette) private var palette
+
+    var body: some View {
+        let top = tone(palette.emptyCoverTop, palette.emptyCoverDimTop)
+        let bottom = tone(palette.emptyCoverBottom, palette.emptyCoverDimBottom)
+        if let notesSize {
+            LinearGradient.vertical(top, bottom).overlay {
+                IconView(.note, width: notesSize, height: notesSize)
+                    .foregroundStyle(tone(palette.emptyCoverNote, palette.emptyCoverDimNote))
+            }
+        } else {
+            LinearGradient.vertical(bottom, top)
+        }
+    }
+
+    /// `dim` (the Always-On card): the palette's own dim value, else `LockDim`'s formula.
+    private func tone(_ hex: UInt32, _ dimHex: UInt32?) -> Color {
+        guard dim else { return Color(hex: hex) }
+        return dimHex.map { Color(hex: $0) } ?? LockDim.color(hex)
     }
 }
 

@@ -144,9 +144,9 @@ extension PocketSnapshotTests {
         cases.append(("playlists-empty", offlineEmpty([.main, .playlists])))
         for phone in Self.phones where phone.name != "16" {
             for (name, state) in cases {
-                for glass in [ScreenGlass.white, .blue] {
+                for glass in [ScreenGlass.white, .dark] {
                     var s = state
-                    s.screenGlass = glass
+                    s.phoneLook = glass
                     for scale in [3, 2, 1] {
                         _ = try renderDark(s, phone, "cla365-\(name)-\(glass.rawValue.lowercased())-s\(scale)", artwork: .none, scale: scale)
                     }
