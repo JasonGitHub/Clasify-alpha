@@ -274,9 +274,8 @@ public final class AppleMusicLibrary: Library {
     /// `mergeAllSongs` does, so the rows are the same. Their covers are asked in one read, after the
     /// library's, so no song is asked twice.
     private func readAllNamesFirst() async throws -> [ClasifyCore.Track] {
-        let all = ClasifyCore.Playlist.allSongsID, library = ClasifyCore.Playlist.libraryID
-        return try await listFirst.read(all, prefix: AppleMusicID.songPrefix, whole: true, names: { early in
-            early.turn = { [weak self] in _ = await self?.listFirst.settled(library) }
+        let all = ClasifyCore.Playlist.allSongsID
+        return try await listFirst.read(all, prefix: AppleMusicID.songPrefix, whole: true, after: ClasifyCore.Playlist.libraryID, names: { early in
             let own = try await self.readShared(ClasifyCore.Playlist.songsID)
             guard let lists = await self.playlists() else { throw AppleMusicReadError.noList }
             let songs = await AppleMusicReads.songs(ofPlaylists: lists.map(\.id), without: Set(own.map(\.id)))
@@ -286,8 +285,7 @@ public final class AppleMusicLibrary: Library {
             }) else { throw AppleMusicReadError.changed }  // a log out during the build
             return built.tracks
         }, full: { [weak self] in
-            _ = await self?.listFirst.settled(library)
-            return try? await self?.mergeAllSongs()
+            try? await self?.mergeAllSongs()
         }, settled: { [weak self] _ in self?.askRereadForCovers() })
     }
 
@@ -444,7 +442,9 @@ public final class AppleMusicLibrary: Library {
             return await tracks(of: playlist)
         }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
-            await listFirst.settled(playlist)  // #1425: so its first read does not land over this one
+            // #1425: the first read ends first, also when its names still come, so it does not land over this one.
+            if listFirst.isFirst(playlist) { _ = try? await trackReads[playlist]?.value }
+            await listFirst.settled(playlist)
             listFirst.notFirst(playlist)
             trackReads[playlist] = nil
             AppleMusicReads.forgetPlaylist(playlist)

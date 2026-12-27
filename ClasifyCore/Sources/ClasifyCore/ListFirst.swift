@@ -27,11 +27,12 @@ public final class ListFirst {
         public let found: @MainActor (CatalogCoverReader.Covers) -> Void
         /// The covers that still come (`CatalogCoverReader.coversEarly`), nil when all are in.
         public var rest: Task<CatalogCoverReader.Covers?, Never>?
-        /// Waits before each ask, for a list that lets another list's covers go first.
-        public var turn: @MainActor () async -> Void = {}
+        /// Waits before each ask, for a list that lets another list's covers go first (`after`).
+        public let turn: @MainActor () async -> Void
 
-        init(wanted: @escaping @MainActor () -> [String], found: @escaping @MainActor (CatalogCoverReader.Covers) -> Void) {
-            self.wanted = wanted; self.found = found
+        init(wanted: @escaping @MainActor () -> [String], found: @escaping @MainActor (CatalogCoverReader.Covers) -> Void,
+             turn: @escaping @MainActor () async -> Void) {
+            self.wanted = wanted; self.found = found; self.turn = turn
         }
     }
 
@@ -45,9 +46,10 @@ public final class ListFirst {
     /// The first read of `list`. `names` reads it with an `Early`; its answer is this one's. When
     /// covers still come, `full` makes the list again after the last one, with every cover known,
     /// and `settled` takes it; nil when it could not. `whole`: it goes to the store too
-    /// (`CoverLanding.tracks`). `prefix`: a song's store ID is it and its library ID.
+    /// (`CoverLanding.tracks`). `after`: a list whose songs are in this one too. Its covers come
+    /// first, and this list is not whole before them. `prefix`: a song's store ID is it and its library ID.
     public func read(
-        _ list: String, prefix: String, whole: Bool = false,
+        _ list: String, prefix: String, whole: Bool = false, after: String? = nil,
         names: @MainActor (Early) async throws -> [Track],
         full: @escaping @MainActor () async -> [Track]?,
         settled: @escaping @MainActor ([Track]) -> Void
@@ -59,7 +61,8 @@ public final class ListFirst {
             found: { [weak self] part in
                 let covers = Dictionary(uniqueKeysWithValues: part.covers.map { (prefix + $0.key, $0.value) })
                 self?.land(CoverLanding(list: list, step: .found, covers: covers))
-            })
+            },
+            turn: { [weak self] in if let after { await self?.settled(after) } })
         let tracks: [Track]
         do {
             tracks = try await names(early)
@@ -69,12 +72,15 @@ public final class ListFirst {
         }
         guard mine == generation else { return tracks }
         named.insert(list)
-        guard let rest = early.rest else {
+        let rest = early.rest
+        guard rest != nil || after.map({ settling[$0] != nil }) == true else {
             land(CoverLanding(list: list, step: .ended))
             return tracks
         }
         settling[list] = Task { [weak self] in
-            guard await rest.value != nil, !Task.isCancelled else { return }
+            if let rest, await rest.value == nil { return }  // a log out
+            await early.turn()
+            guard !Task.isCancelled else { return }
             let tracks = await full()
             guard !Task.isCancelled, let self else { return }
             self.settling[list] = nil
