@@ -9,10 +9,11 @@ public struct OwnCoverSong: Equatable, Sendable {
 
 /// One item of the phone's music library.
 public struct OwnCoverItem: Equatable, Sendable {
-    /// `key`: its `LibraryKey`. `album`: its album's persistent ID, 0 when it has none.
-    public let persistentID: UInt64, key: String, album: UInt64
-    public init(persistentID: UInt64, key: String, album: UInt64) {
-        self.persistentID = persistentID; self.key = key; self.album = album
+    /// `key`: its `LibraryKey`. `album`: its album's persistent ID, 0 when it has none. `artwork`: it
+    /// says that it has a picture, read with the item, so a large library needs no query per song.
+    public let persistentID: UInt64, key: String, album: UInt64, artwork: Bool
+    public init(persistentID: UInt64, key: String, album: UInt64, artwork: Bool) {
+        self.persistentID = persistentID; self.key = key; self.album = album; self.artwork = artwork
     }
 }
 
@@ -21,7 +22,6 @@ public protocol OwnCoverItems {
     func items(titled title: String) -> [OwnCoverItem]
     /// The whole library: only for many songs (`OwnCoverLookUp.oneByOne`).
     func all() -> [OwnCoverItem]
-    func hasArtwork(_ persistentID: UInt64) -> Bool
     /// iOS gives the item's picture. An item can have artwork and still give none.
     func opens(_ persistentID: UInt64) -> Bool
 }
@@ -60,7 +60,7 @@ public struct OwnCoverLookUp: Sendable {
             for (song, hit) in found {
                 guard let (item, how) = hit else { answers[song.id] = Answer(match: .none); continue }
                 let album = item.album == 0 ? item.persistentID : item.album
-                var answer = Answer(match: how, artwork: items.hasArtwork(item.persistentID), album: album)
+                var answer = Answer(match: how, artwork: item.artwork, album: album)
                 if answer.artwork {
                     if albums[album] == nil && now() - opening < Self.openFor { albums[album] = items.opens(item.persistentID) }
                     if albums[album] != false { answer.cover = item.persistentID }

@@ -35,11 +35,12 @@ import UIKit
     private struct Items: OwnCoverItems {
         let songs: [OwnCoverSong]
         func item(_ persistentID: UInt64) -> OwnCoverItem? {
-            songs.first { $0.id == "\(persistentID)" }.map { OwnCoverItem(persistentID: persistentID, key: $0.key, album: (persistentID - 1) / 3 + 1) }
+            songs.first { $0.id == "\(persistentID)" }.map {
+                OwnCoverItem(persistentID: persistentID, key: $0.key, album: (persistentID - 1) / 3 + 1, artwork: persistentID <= 9)
+            }
         }
         func items(titled title: String) -> [OwnCoverItem] { songs.filter { $0.title == title }.compactMap { UInt64($0.id).flatMap(item) } }
         func all() -> [OwnCoverItem] { songs.compactMap { UInt64($0.id).flatMap(item) } }
-        func hasArtwork(_ persistentID: UInt64) -> Bool { persistentID <= 9 }
         func opens(_ persistentID: UInt64) -> Bool { persistentID <= 9 }
     }
 

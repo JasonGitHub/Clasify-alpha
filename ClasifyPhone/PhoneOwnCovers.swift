@@ -36,14 +36,13 @@ struct PhoneMusicItems: OwnCoverItems {
     }
     private func plain(_ item: MPMediaItem) -> OwnCoverItem {
         OwnCoverItem(persistentID: item.persistentID, key: LibraryKey.of(title: item.title ?? "", artist: item.artist ?? "", album: item.albumTitle),
-                     album: item.albumPersistentID)
+                     album: item.albumPersistentID, artwork: item.artwork != nil)
     }
     func item(_ persistentID: UInt64) -> OwnCoverItem? { Self.media(persistentID).map(plain) }
     func items(titled title: String) -> [OwnCoverItem] {
         (MPMediaQuery(filterPredicates: [MPMediaPropertyPredicate(value: title, forProperty: MPMediaItemPropertyTitle)]).items ?? []).map(plain)
     }
     func all() -> [OwnCoverItem] { (MPMediaQuery.songs().items ?? []).map(plain) }
-    func hasArtwork(_ persistentID: UInt64) -> Bool { Self.media(persistentID)?.artwork != nil }
     func opens(_ persistentID: UInt64) -> Bool { Self.picture(persistentID, side: CoverFlowTiny.side) != nil }
 
     /// iOS can give no picture at one size and give it at the picture's own size.
