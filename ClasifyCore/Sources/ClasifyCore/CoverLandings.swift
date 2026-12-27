@@ -29,5 +29,40 @@ struct CoverReads: Equatable, Sendable {
 extension AppState {
     var coverReads: CoverReads { coverReadsBox.value }
 
-    mutating func land(_ landing: CoverLanding, at now: Double) {}
+    /// `.coversFound`. A sign-out forgets the reads (`signOut`), so a late part finds no list.
+    mutating func land(_ landing: CoverLanding, at now: Double) {
+        guard features.listFirst else { return }
+        var reads = coverReads
+        switch landing.step {
+        case .started:
+            if reads.running.isEmpty { reads.landed = [:] }
+            reads.startedAt[landing.list] = now
+            reads.running.insert(landing.list)
+        case .found, .ended:
+            guard reads.running.contains(landing.list) else { return }
+            reads.landed.merge(landing.covers) { _, new in new }
+            fillUnknownCovers(none: landing.none) { id in landing.covers[id].map { ($0.small, $0.large) } }
+            if landing.step == .ended { reads.running.remove(landing.list); reads.ended += 1 }
+        }
+        coverReadsBox.value = reads
+    }
+
+    /// Log only: when a list of these reads first shows its names, and when its last cover came, in
+    /// ms from the start of its read. Counts and times, no IDs or names.
+    func coverReadLine(_ action: Action, before: AppState, now: Double) -> String? {
+        func line(_ what: String, _ list: String) -> String? {
+            guard let start = coverReads.startedAt[list] else { return nil }
+            let songs = library.first { $0.id == list }?.tracks ?? []
+            let covers = songs.count { $0.coverID != nil }, unknown = songs.count { $0.coverUnknown }
+            return "\(what) \(Playlist.logName(list)): \(songs.count) songs, \(covers) covers, \(unknown) not known, "
+                + "\(Int(((now - start) * 1000).rounded())) ms"
+        }
+        switch action {
+        case .tracksLoaded(_, let list, _), .artTracksRead(_, let list, _):
+            return loadedTracks.contains(list) && !before.loadedTracks.contains(list) ? line("names shown", list) : nil
+        case .coversFound(let landing):
+            return before.coverReads.ended != coverReads.ended ? line("all covers known", landing.list) : nil
+        default: return nil
+        }
+    }
 }

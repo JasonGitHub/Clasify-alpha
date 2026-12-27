@@ -159,6 +159,8 @@ public struct CoverIDWrites: Sendable {
     }
 
     private var readsSeen: [String: Double]?
+    /// #1425: `CoverReads.ended` at the last look.
+    private var endedSeen = 0
     private var written: CoverIDTable?
     private var writtenAt = -Double.infinity
     private var pending: CoverIDTable?
@@ -191,8 +193,11 @@ public struct CoverIDWrites: Sendable {
         }
         wasSignedIn = true
         guard launchDone else { return .none }  // the reads that came first are looked at after it
-        if s.readAt != readsSeen {
+        // #1425: while the covers of a first read still come, no look, but when the app leaves the
+        // front. The last of them gives one look; a part gives none.
+        if leaving || s.coverReads.running.isEmpty, s.readAt != readsSeen || s.coverReads.ended != endedSeen {
             readsSeen = s.readAt
+            endedSeen = s.coverReads.ended
             let table = s.coverIDsToRemember()
             if table == written {
                 pending = nil

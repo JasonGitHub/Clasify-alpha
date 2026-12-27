@@ -55,4 +55,169 @@ import Testing
         let all = await Reader().covers(for: songs, saved: { _ in nil }, now: 0) { catalog.ask($0) }
         #expect(landed.last.last == true && landed.parts.last == all)
     }
+
+    @Test(.timeLimit(.minutes(1))) func everyAlbumsFirstSongIsAskedBeforeTheRestAndTheWantedOnesFirst() async {
+        let (songs, catalog) = CatalogCoverReaderTests.library(7_000)  // 700 albums
+        let late = LateCatalog(catalog), landed = Landed()
+        let read = Task { await early(late, songs, landed, wanted: ["i.6005", "i.6010", "gone"]) }
+        #expect(await read.value.done == false)
+        while landed.last.last != true, late.isAsked { await late.answer() }
+        #expect(catalog.asked.map(\.count) == [100, 500, 101, 6_299])
+        #expect(catalog.asked[0].prefix(4) == [.id("6005"), .id("6010"), .id("0"), .id("10")])
+        #expect(landed.parts.map(\.covers.count) == [100, 500, 101, 7_000])
+        #expect(landed.last == [false, false, false, true])
+        #expect(Set(catalog.asked.joined()).count == 7_000)  // each song once
+    }
+
+    @Test func coversThatComeInTimeComeWithTheNames() async {
+        let (songs, catalog) = CatalogCoverReaderTests.library(30)
+        let landed = Landed(), never: @Sendable (Duration) async -> Void = { _ in try? await Task.sleep(for: .seconds(3600)) }
+        let got = await Reader().coversEarly(for: songs, saved: { _ in nil }, now: 0, sleep: never, ask: { catalog.ask($0) }, land: landed.land)
+        let plain = await Reader().covers(for: songs, saved: { _ in nil }, now: 0) { catalog.ask($0) }
+        #expect(got.done && got.covers == plain && landed.parts.isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func savedCoversComeWithTheNamesAndTheirAlbumsAreNotAskedFirst() async {
+        let (songs, catalog) = CatalogCoverReaderTests.library(30)
+        let late = LateCatalog(catalog), landed = Landed()
+        let names = await early(late, songs, landed, saved: ["i.5": CatalogCoverReaderTests.cover("p0")])
+        #expect(names.covers.covers == ["i.5": CatalogCoverReaderTests.cover("p0")] && names.covers.unknown.count == 29)
+        while landed.last.last != true, late.isAsked { await late.answer() }
+        #expect(catalog.asked.first == [.id("10"), .id("20")])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFailedRequestLeavesOnlyItsSongsUnknown() async {
+        let (songs, catalog) = CatalogCoverReaderTests.library(30)
+        let late = LateCatalog(catalog), landed = Landed()
+        catalog.works = false
+        _ = await early(late, songs, landed)
+        await late.answer()  // the three albums' first songs
+        catalog.works = true
+        while landed.last.last != true, late.isAsked { await late.answer() }
+        #expect(landed.parts.last?.unknown == ["i.0", "i.10", "i.20"] && landed.parts.last?.covers.count == 27)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aLogOutDropsTheCoversOnTheirWay() async {
+        let (songs, catalog) = CatalogCoverReaderTests.library(30)
+        let late = LateCatalog(catalog), landed = Landed(), reader = Reader()
+        _ = await early(late, songs, landed, reader: reader)
+        await late.until { late.isAsked }
+        reader.forget()
+        await late.answer()
+        #expect(landed.parts.isEmpty && !late.isAsked && catalog.asked.count == 1)
+    }
+
+    // MARK: - In the store
+
+    typealias Old = RememberedCoverIDTests
+    static let list = Playlist.libraryID
+    static func landing(_ step: CoverLanding.Step, _ songs: [Track] = [], none: Set<String> = []) -> CoverLanding {
+        CoverLanding(list: list, step: step, covers: Dictionary(uniqueKeysWithValues: songs.compactMap { t in
+            t.coverID.map { (t.id, CatalogCover(small: $0, large: t.largeCoverID ?? $0)) }
+        }), none: none)
+    }
+
+    /// Albums open on the iPhone, the names in at 100 s and no cover yet.
+    static func names(on: Bool = true) -> AppState {
+        var s = AppState(platform: .phone)
+        s.listFirstTest = on
+        s.setupDone = true; s.signedIn = true; s.service = .appleMusic; s.words = .appleMusic
+        var albums = Frame(screen: .albums)
+        albums.loading = true; albums.token = 1
+        s.stack = [Frame(screen: .main), albums]
+        send(&s, .coversFound(landing(.started)), now: 90)
+        send(&s, .tracksLoaded(token: 1, playlist: list, tracks: Old.offline), now: 100)
+        return s
+    }
+
+    @Test func aCoverLandsBySongIDAndNoRowIDOrQueueChanges() {
+        var s = Self.names()
+        s.current = TrackRef(playlist: Self.list, track: "a2")
+        s.top.sel = 1
+        let before = s
+        #expect(before.albums.map(\.id) == [Old.album.id, Old.other.id] && before.albumCovers.isEmpty)
+        #expect(send(&s, .coversFound(Self.landing(.found, [Old.songs[2]])), now: 101) == [])  // nothing to the player: its queue stays
+        #expect(s.albumCovers == [Old.other.id: Old.small("b")])
+        #expect(s.albumLargeCovers == [Old.other.id: Old.large("b")])
+        #expect(send(&s, .coversFound(Self.landing(.ended, Old.songs)), now: 102) == [])
+        #expect(s.albumCovers == Old.covers)
+        #expect(s.albums == before.albums && s.stack == before.stack && s.current == before.current)
+        #expect(s.tracks(in: Self.list) == Old.songs && !s.tracks(in: Self.list).contains(where: \.coverUnknown))
+        #expect(s.readAt == before.readAt)
+    }
+
+    @Test func aKnownCoverStaysAndASongAppleHasNoCoverForIsAnswered() {
+        var s = Self.names()
+        send(&s, .coversFound(Self.landing(.found, [Old.songs[0]])))
+        var other = Old.songs[0]
+        other.coverID = Old.small("new")
+        send(&s, .coversFound(Self.landing(.ended, [other], none: ["b1"])))
+        let songs = s.tracks(in: Self.list)
+        #expect(songs.map(\.coverID) == [Old.small("a"), nil, nil] && songs.map(\.coverUnknown) == [false, true, false])
+    }
+
+    /// The part and the names go to the store on their own ways, so the part can be first.
+    @Test func aCoverThatLandsJustBeforeTheNamesIsNotLost() {
+        var s = Self.names()
+        s.library = []; s.loadedTracks = []
+        s.top.loading = true; s.top.token = 2
+        send(&s, .coversFound(Self.landing(.ended, Old.songs)))
+        send(&s, .tracksLoaded(token: 2, playlist: Self.list, tracks: Old.offline))
+        #expect(s.albumCovers == Old.covers)
+    }
+
+    @Test func withTheSwitchOffOrAfterASignOutNothingLands() {
+        var off = Self.names(on: false)
+        let before = off
+        send(&off, .coversFound(Self.landing(.ended, Old.songs)))
+        #expect(off == before && off.albumCovers.isEmpty)
+        var out = Self.names()
+        send(&out, .expire)
+        #expect(out.coverReads == CoverReads())
+        send(&out, .coversFound(Self.landing(.ended, Old.songs)))
+        #expect(out.coverReads == CoverReads())
+        #expect(!Features(.phone).listFirst && !Features(.mac).listFirst)
+    }
+
+    /// The cover ID file: one write after the last part, none for a part.
+    @Test func theCoverIDsAreWrittenOnceAfterTheLastPart() {
+        var s = Self.names(), writes = CoverIDWrites()
+        writes.launchRead(nil)
+        #expect(writes.step(s, now: 200) == .none)
+        send(&s, .coversFound(Self.landing(.found, [Old.songs[0]])))
+        #expect(writes.step(s, now: 300) == .none)
+        var leaves = writes
+        #expect(leaves.step(s, now: 300, leaving: true) == .write(s.coverIDsToRemember()))  // the app leaves the front
+        send(&s, .coversFound(Self.landing(.ended, Old.songs)))
+        #expect(writes.step(s, now: 400) == .write(s.coverIDsToRemember()))
+        #expect(s.coverIDsToRemember().songCount == 3)
+        #expect(writes.step(s, now: 500) == .none)
+        #expect(leaves.step(s, now: 400) == .write(s.coverIDsToRemember()))
+    }
+
+    @Test func theLogSaysWhenTheNamesShowAndWhenAllCoversAreIn() {
+        var before = Self.names()
+        before.loadedTracks = []
+        var s = Self.names()
+        let read = Action.tracksLoaded(token: 1, playlist: Self.list, tracks: Old.offline)
+        #expect(s.coverReadLine(read, before: before, now: 98.5) == "names shown \(Playlist.logName(Self.list)): 3 songs, 0 covers, 3 not known, 8500 ms")
+        #expect(s.coverReadLine(read, before: s, now: 99) == nil)  // a reread
+        let old = s, last = Action.coversFound(Self.landing(.ended, Old.songs))
+        send(&s, last, now: 101)
+        #expect(s.coverReadLine(last, before: old, now: 101) == "all covers known \(Playlist.logName(Self.list)): 3 songs, 3 covers, 0 not known, 11000 ms")
+    }
+
+    /// The early return in `libraryJoins` gives what `LibraryJoin.joins` gives with no outside
+    /// songs, and with some the result is the same as before.
+    @Test func theJoinsAreTheSameWithAndWithoutPlaylistSongs() {
+        let tests = LibraryJoinTests()
+        for playlist in [[], LibraryJoinTests.f1Playlist, LibraryJoinTests.playlist, [LibraryJoinTests.blue]] {
+            let s = tests.state(playlist: playlist)
+            #expect(s.albumsHaveAll)
+            let own = Set(LibraryJoinTests.library.compactMap { $0.album?.id })
+            let outside = playlist.filter { $0.album.map { !own.contains($0.id) } ?? false }
+            #expect(s.libraryJoins == LibraryJoin.joins(library: LibraryJoinTests.library, outside: outside))
+            #expect(s.libraryJoins.isEmpty == outside.isEmpty)
+        }
+    }
 }

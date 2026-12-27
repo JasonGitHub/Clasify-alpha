@@ -86,41 +86,107 @@ public final class CatalogCoverReader {
     /// the others the album key must know which release the cover came from (`OutsideAlbumKeys`),
     /// and the saved covers do not say it.
     public func covers(for songs: [Song], saved: (String) -> CatalogCover?, now: Double, ask: Ask) async -> Covers {
-        let generation = self.generation
-        var answers: [CatalogKey: [CatalogSong]] = [:], ids: [CatalogKey] = [], recordings: [CatalogKey] = []
-        var waiting = Set(due)
-        for song in songs where answers[song.key] == nil {
-            if known[song.key] == nil, case .id(let id) = song.key, let cover = saved(song.id) {
-                known[song.key] = Known(songs: [CatalogSong(id: id, isrc: nil, album: nil, cover: cover)], at: nil)
-            }
-            if let mine = known[song.key] {
-                answers[song.key] = mine.songs
-                if mine.isDue(now), waiting.insert(song.key).inserted { due.append(song.key) }
-            } else {
-                answers[song.key] = []
-                if case .id = song.key { ids.append(song.key) } else { recordings.append(song.key) }
-            }
-        }
-        var missed: Set<CatalogKey> = []
-        for keys in [ids, recordings] where !keys.isEmpty {
-            let answer = await ask(keys)
-            let found = Self.byKey(answer.songs, asked: keys)
-            answers.merge(found) { _, new in new }
-            if !answer.complete { missed.formUnion(keys) }
-            guard generation == self.generation else { continue }  // a log out meanwhile
-            for key in keys where answer.complete || found[key] != nil { keep(found[key] ?? [], for: key, now: now) }
-        }
-        return Self.match(songs, answers, missed: missed)
+        let read = begin(songs, saved: saved, now: now)
+        await askPart(read.open, of: read, now: now, ask: ask)
+        return Self.match(songs, read.answers, missed: read.missed)
     }
 
-    /// Stub: waits for every cover, as `covers` does.
+    /// #1425 (`Features.listFirst`): `covers`, but it answers after `wait` at the latest, with the
+    /// covers known by then; the other songs are `unknown`. The rest goes on by itself: `land` gets
+    /// each part as it comes, then once the whole result, with `last` true. `done`: every cover came
+    /// in time, and `land` is never called. A log out (`forget`) ends it with no more landings.
+    ///
+    /// The order: the songs that `wanted` names (asked before each part), then the first song of each
+    /// album (its cover is the album's), then the rest in one ask. The first part is one request, so
+    /// the first covers come soon; each later one is as many as `Retry.batches` reads in two steps.
     public func coversEarly(
         for songs: [Song], wait: Duration = coverWait, saved: (String) -> CatalogCover?, now: Double,
         sleep: @escaping @Sendable (Duration) async -> Void = TimeLimit.sleep,
         wanted: @escaping @MainActor () -> [String] = { [] },
         ask: @escaping Ask, land: @escaping @MainActor (_ part: Covers, _ last: Bool) -> Void
     ) async -> (covers: Covers, done: Bool) {
-        (await covers(for: songs, saved: saved, now: now, ask: ask), true)
+        let read = begin(songs, saved: saved, now: now)
+        let all = try? await TimeLimit.run(wait, sleep: sleep) { [self] in
+            await askInOrder(songs, read, now: now, wanted: wanted, ask: ask, land: land)
+        }
+        if let all { return (all, true) }
+        read.namesGiven = true
+        return (Self.match(songs, read.answers, missed: read.missed.union(read.open)), false)
+    }
+
+    /// One read's answers so far, the keys not asked yet in the songs' order, and those whose
+    /// request failed.
+    private final class Read {
+        var answers: [CatalogKey: [CatalogSong]] = [:], open: [CatalogKey] = [], missed: Set<CatalogKey> = []
+        /// `coversEarly` gave the names: what comes now lands.
+        var namesGiven = false
+    }
+
+    /// The known answers for `songs`, and the keys to ask.
+    private func begin(_ songs: [Song], saved: (String) -> CatalogCover?, now: Double) -> Read {
+        let read = Read()
+        var waiting = Set(due)
+        for song in songs where read.answers[song.key] == nil {
+            if known[song.key] == nil, case .id(let id) = song.key, let cover = saved(song.id) {
+                known[song.key] = Known(songs: [CatalogSong(id: id, isrc: nil, album: nil, cover: cover)], at: nil)
+            }
+            if let mine = known[song.key] {
+                read.answers[song.key] = mine.songs
+                if mine.isDue(now), waiting.insert(song.key).inserted { due.append(song.key) }
+            } else {
+                read.answers[song.key] = []
+                read.open.append(song.key)
+            }
+        }
+        return read
+    }
+
+    /// Asks for `part`, the catalog IDs first, then the recordings, and takes the answers in.
+    private func askPart(_ part: [CatalogKey], of read: Read, now: Double, ask: Ask) async {
+        let generation = self.generation
+        let ids = part.filter { if case .id = $0 { true } else { false } }
+        let recordings = part.filter { if case .isrc = $0 { true } else { false } }
+        for keys in [ids, recordings] where !keys.isEmpty {
+            let answer = await ask(keys)
+            let found = Self.byKey(answer.songs, asked: keys)
+            read.answers.merge(found) { _, new in new }
+            if !answer.complete { read.missed.formUnion(keys) }
+            guard generation == self.generation else { continue }  // a log out meanwhile
+            for key in keys where answer.complete || found[key] != nil { keep(found[key] ?? [], for: key, now: now) }
+        }
+        let asked = Set(part)
+        read.open.removeAll { asked.contains($0) }
+    }
+
+    /// `coversEarly`'s parts, in its order. The whole result.
+    private func askInOrder(_ songs: [Song], _ read: Read, now: Double, wanted: @MainActor () -> [String], ask: Ask,
+                            land: @MainActor (Covers, Bool) -> Void) async -> Covers {
+        let generation = self.generation
+        var firsts = Self.firstOfEachAlbum(songs, open: Set(read.open)), size = 100
+        let keys = Dictionary(songs.map { ($0.id, $0.key) }, uniquingKeysWith: { a, _ in a })
+        while !firsts.isEmpty {
+            let open = Set(read.open)
+            var picked: Set<CatalogKey> = []
+            let part = (wanted().compactMap { keys[$0] }.filter { open.contains($0) } + firsts).filter { picked.insert($0).inserted }.prefix(size)
+            size = 500  // 1 request alone, then 4 at a time (`Retry.batches`)
+            await askPart(Array(part), of: read, now: now, ask: ask)
+            guard generation == self.generation else { return Self.match(songs, read.answers, missed: read.missed) }
+            let asked = Set(part)
+            firsts.removeAll { asked.contains($0) }
+            if read.namesGiven && !read.open.isEmpty {
+                land(Self.match(songs.filter { asked.contains($0.key) }, read.answers, missed: read.missed), false)
+            }
+        }
+        await askPart(read.open, of: read, now: now, ask: ask)
+        let all = Self.match(songs, read.answers, missed: read.missed)
+        if read.namesGiven && generation == self.generation { land(all, true) }
+        return all
+    }
+
+    /// The key of the first song of each album (by title), for the albums with no known cover.
+    private static func firstOfEachAlbum(_ songs: [Song], open: Set<CatalogKey>) -> [CatalogKey] {
+        var seen = Set(songs.lazy.filter { !open.contains($0.key) }.map(\.album))
+        return songs.filter { seen.insert($0.album).inserted }.map(\.key)
     }
 
     /// The quiet check: asks again for the known covers that are due, one request of 100 at a time,
