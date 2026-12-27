@@ -162,14 +162,24 @@ import Testing
         #expect(songs.map(\.coverID) == [Old.small("a"), nil, nil] && songs.map(\.coverUnknown) == [false, true, false])
     }
 
+    /// The names, then every cover.
+    static var landed: AppState {
+        var s = names()
+        send(&s, .coversFound(landing(.ended, Old.songs)))
+        return s
+    }
+
     /// The part and the names go to the store on their own ways, so the part can be first.
     @Test func aCoverThatLandsJustBeforeTheNamesIsNotLost() {
         var s = Self.names()
         s.library = []; s.loadedTracks = []
         s.top.loading = true; s.top.token = 2
-        send(&s, .coversFound(Self.landing(.ended, Old.songs)))
+        send(&s, .coversFound(Self.landing(.ended, Array(Old.songs.prefix(2)), none: ["b1"])))
         send(&s, .tracksLoaded(token: 2, playlist: Self.list, tracks: Old.offline))
-        #expect(s.albumCovers == Old.covers)
+        #expect(s.albumCovers == [Old.album.id: Old.small("a")])
+        // Apple has no cover for b1: a cover saved from an old launch does not come back (Codex on #1432).
+        send(&s, .coverIDsRemembered(Self.landed.coverIDsToRemember()))
+        #expect(s.albumCovers == [Old.album.id: Old.small("a")] && !s.tracks(in: Self.list).contains(where: \.coverUnknown))
     }
 
     @Test func withTheSwitchOffOrAfterASignOutNothingLands() {
@@ -194,6 +204,9 @@ import Testing
         #expect(writes.step(s, now: 300) == .none)
         var leaves = writes
         #expect(leaves.step(s, now: 300, leaving: true) == .write(s.coverIDsToRemember()))  // the app leaves the front
+        #expect(leaves.step(s, now: 310, leaving: true) == .none)  // nothing new
+        send(&s, .coversFound(Self.landing(.found, [Old.songs[1]])))
+        #expect(leaves.step(s, now: 320, leaving: true) == .write(s.coverIDsToRemember()))  // leaves again (Codex on #1432)
         send(&s, .coversFound(Self.landing(.ended, Old.songs)))
         #expect(writes.step(s, now: 400) == .write(s.coverIDsToRemember()))
         #expect(s.coverIDsToRemember().songCount == 3)
