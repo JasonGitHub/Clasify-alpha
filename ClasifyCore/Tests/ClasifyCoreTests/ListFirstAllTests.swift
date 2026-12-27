@@ -33,7 +33,7 @@ import Testing
     /// The library is in with its covers; the read of All began, as the quiet read of the main menu.
     static func reading(on: Bool = true, screen: Screen = .main) -> AppState {
         var s = Join().state()
-        s.listFirstTest = on
+        s.listFirstOff = !on
         s.library.removeAll { $0.id == all }
         s.loadedTracks.remove(all); s.readAt[all] = nil
         s.artists = [Playlist(id: "applemusic:artist:1", name: "Joni Mitchell", tracks: [])]; s.artistsLoaded = true
@@ -116,7 +116,7 @@ import Testing
 
     @Test func aPlaylistKeepsItsRowsAndDoesNotMakeAllOld() {
         var s = Self.plain()
-        s.listFirstTest = true
+        s.listFirstOff = false
         s.library.append(Playlist(id: "p", name: "F1", tracks: []))
         var frame = Frame(screen: .tracks(playlist: "p"))
         frame.loading = true; frame.token = 3
@@ -151,6 +151,43 @@ import Testing
             send(&s, Self.ended(Self.all, Self.full), now: 203)
             #expect(s.firstRunBox.value.allAt == 203 && !s.firstRunBox.value.allFailed)
             #expect(s.firstRunBox.value.albums.contains { $0.cover == Join.f1Cover })
+        }
+    }
+
+    /// The first run of a large library: its names come 7 s after Allow and its covers 42 s after it.
+    /// "You’re all set" shows at the cap, 12 s, as built. Then the main menu has its library; without
+    /// the names first it still waits for it.
+    @Test(arguments: [true, false]) func aLargeLibrarysFirstRunOpensTheMenuAtTheSameTime(on: Bool) {
+        AppState.$firstRunFadeOn.withValue(true) {
+            let run = FirstRunTests(), library = Playlist.libraryID
+            var s = run.newPhone()
+            s.listFirstOff = !on
+            _ = run.allowed(&s)  // Allow at 103
+            let read = s.top.token, quiet = s.artReads[Self.all]!
+            send(&s, .playlistsRefreshed([run.covered]), Self.started(library), Self.started(Self.all), now: 104)
+            let own = Join.library.map { song in
+                var t = song
+                t.coverID = nil; t.largeCoverID = nil; t.coverUnknown = true
+                return t
+            }
+            if on {
+                send(&s, .tracksLoaded(token: read, playlist: library, tracks: own), now: 110)
+                send(&s, .artTracksRead(token: quiet, playlist: Self.all, tracks: Self.names), now: 111)
+            }
+            #expect(s.setupDone == on && s.firstRun.allSetAt == 115 && s.firstRun.exitAt == 116.5)
+            send(&s, .tick, now: 116.6)
+            #expect(s.stack.map(\.screen) == [.main] && s.firstRun.capped)
+            #expect((s.firstRun.lateRead == nil) == on && s.albums.isEmpty == !on)
+            // The covers come: the library is whole, as with the switch off.
+            if on {
+                send(&s, Self.ended(library, Join.library), Self.ended(Self.all, Self.full), now: 145)
+            } else {
+                send(&s, .tracksLoaded(token: read, playlist: library, tracks: Join.library), now: 145)
+                send(&s, .artTracksRead(token: quiet, playlist: Self.all, tracks: Self.full), now: 145)
+            }
+            #expect(s.setupDone && s.stack.map(\.screen) == [.main] && s.albums == Self.plain().albums)
+            let covers = s.albumCovers.filter { $0.key != run.covered.id }  // the first run's own playlist
+            #expect(covers == Self.plain().albumCovers && !s.mainArt.isEmpty)
         }
     }
 

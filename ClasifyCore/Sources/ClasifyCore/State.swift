@@ -1132,8 +1132,8 @@ public struct AppState: Equatable, Sendable {
     public var custom = CustomBody()
     /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
     public var bodyBuildTest = false
-    /// Turns `Features.listFirst` on before the app does. Only tests set it.
-    public var listFirstTest = false
+    /// #1425: turns `Features.listFirst` off. Only tests set it.
+    public var listFirstOff = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;
     /// always Light on the Mac, which keeps its Clicker for the sound and the tap.
     public var haptics = HapticsLevel.light

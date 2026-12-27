@@ -5,7 +5,7 @@ import Testing
 
 @testable import ClasifySkins
 
-/// #1425 (`Features.listFirst`, off in the app): a large library's first load. Its names show at
+/// #1425 (`Features.listFirst`): a large library's first load. Its names show at
 /// once, a cover on its way is the blue-grey square with the note, and no name moves when the
 /// covers come. 1,000 made-up albums of 10 songs, drawn covers. Pictures for Designer 2's MATCH
 /// with the mock: `list-first-<phone>-<albums or flow>-<names, part or done>-<white or dark>.png`.
@@ -37,7 +37,6 @@ import Testing
     /// The names are in, then the covers of the albums that `covers` takes land.
     func state(_ screen: Screen, sel: Int, covers: (Int) -> Bool) throws -> AppState {
         var s = PocketSnapshotTests().phoneLibrary()
-        s.listFirstTest = true
         s.setupDone = true
         s.library.removeAll { $0.id == Self.list || $0.id.hasPrefix("spotify:playlist:") }
         s.loadedTracks.remove(Self.list)
@@ -97,6 +96,35 @@ import Testing
         }
     }
 
+    /// The iPhone Duo's front display (4:3, two-line rows) shows the same steps:
+    /// `duo-outer-list-first-<albums or flow>-<names, part or done>.png`.
+    @Test func theDuosFrontDisplayFillsInPlaceToo() throws {
+        let art = try artwork(), pictures = PocketSnapshotTests(), duo = PocketSnapshotTests.duoOuter
+        let look = PhoneLook.outer43(size: duo.size, safe: duo.safe)
+        func part(_ shot: PocketSnapshotTests.Snapshot, _ box: CGRect) throws -> [UInt8] {
+            let k = look.scale * 3
+            let px = CGRect(x: look.screen.minX * 3 + box.minX * k, y: look.screen.minY * 3 + box.minY * k,
+                            width: box.width * k, height: box.height * k).integral
+            let cut = try #require(shot.bitmap.cgImage?.cropping(to: px))
+            return try #require(K3DRimTests.rgba(cut, cut.width, cut.height))
+        }
+        for (what, screen, sel) in [("albums", Screen.albums, 2), ("flow", Screen.coverFlow, 512)] {
+            var first: PocketSnapshotTests.Snapshot?
+            for load in loads(sel) {
+                let s = pictures.onDuoOuter(try state(screen, sel: sel, covers: load.covers))
+                let shot = try pictures.renderDuoOuter(s, "list-first-\(what)-\(load.name)", artwork: art)
+                let names = first ?? shot
+                first = names
+                guard screen == .albums else { continue }
+                let pane = CGRect(x: 0, y: 20, width: 145, height: 204), right = CGRect(x: 160, y: 60, width: 130, height: 60)
+                let list = try PixelDiff.worst(part(shot, pane), part(names, pane))
+                #expect(list == 0, "\(load.name): the names")
+                let half = try PixelDiff.worst(part(shot, right), part(names, right))
+                #expect((half == 0) == (load.name != "done"), "\(load.name): right half \(half)")
+            }
+        }
+    }
+
     /// Part 3: Songs "All" (the library and 500 playlist songs) and a playlist of 200 songs. They draw
     /// titles only, so the whole screen stays as it was when the names came:
     /// `list-first-<phone>-<songs or playlist>-<names, part or done>-<white or dark>.png`.
@@ -117,7 +145,6 @@ import Testing
         }
         for (what, list, songs) in [("songs", Playlist.allSongsID, all), ("playlist", "applemusic:playlist:lf", playlist)] {
             var names = PocketSnapshotTests().phoneLibrary()
-            names.listFirstTest = true
             names.setupDone = true
             names.service = .appleMusic; names.words = .appleMusic
             names.library.removeAll { $0.id == list }
@@ -214,5 +241,61 @@ import Testing
                                             mid: { green($0.image) > 80 && green($0.image) < square - 20 },
                                             describe: { "green \(green($0.image))" })
         if let mid { try ListFirstSnapshotTests.save(mid.image, "list-first-fade-part-way") }
+    }
+
+    /// The half screen's panel on the phone, with one album's cover as Albums gives it.
+    final class Row: ObservableObject { @Published var tracks: [ClasifyCore.Track] = [] }
+
+    struct Half: View {
+        @ObservedObject var row: Row
+        let art: Artwork
+        var body: some View {
+            MainArtPanel(tracks: row.tracks, listFirst: true)
+                .frame(width: 150, height: 225)
+                .environment(\.pocketMeasures, .phone).environment(\.artwork, art)
+        }
+    }
+
+    static func album(_ cover: String?) -> [ClasifyCore.Track] {
+        [ClasifyCore.Track(id: "s", title: "Song", artist: "Artist", duration: 200, coverID: cover,
+                           largeCoverID: cover.map { $0 + "L" }, coverUnknown: cover == nil)]
+    }
+
+    /// The half screen, at its own 0.6 s: the square, then the album's cover fades in over it. A turn
+    /// to an album whose cover is on its way ends on the square, with nothing of the last cover.
+    /// Back again, the cover shows. No read is darker than the square: the ink behind never shows.
+    @Test func theHalfScreenFadesFromTheSquareAndTurnsBackToIt() async throws {
+        #expect(MainArt.fade == 0.6)
+        let red = try #require(PocketSnapshotTests.solidImage(red: 1, green: 0, blue: 0)), row = Row()
+        row.tracks = Self.album(nil)
+        let window = TestWindow.open(size: CGSize(width: 150, height: 225), Half(row: row, art: Artwork { _ in red }))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(1)
+        /// Red and green low at the left, under the gloss and beside the note.
+        func color(_ image: CGImage) -> (red: Int, green: Int) {
+            guard let p = K3DRimTests.rgba(image, image.width, image.height) else { return (-1, -1) }
+            let at = (image.height * 4 / 5 * image.width + image.width / 10) * 4
+            return (Int(p[at]), Int(p[at + 1]))
+        }
+        let square = color(try #require(CoverEdgeTests.windowImage(window)))
+        #expect(square.green > 100, "square \(square)")
+        func between(_ image: CGImage) -> Bool { color(image).green > 40 && color(image).green < square.green - 20 }
+        var reads: [BrightnessFadeTests.Sample] = []
+        for _ in 0..<3 where !reads.contains(where: { between($0.image) }) {  // a slow runner can miss 0.6 s
+            row.tracks = Self.album(nil)
+            try await BrightnessFadeTests.wait(1.5)
+            #expect(abs(color(try #require(CoverEdgeTests.windowImage(window))).green - square.green) <= 3, "the square before the cover")
+            reads = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album("red") }
+            #expect(reads.allSatisfy { color($0.image).red >= square.red - 3 && color($0.image).green <= square.green + 3 }, "square \(square)")
+            #expect(color(try #require(reads.last).image).green < 30, "the cover")
+        }
+        let mid = BrightnessFadeTests.judge(reads, "#1425 half screen, cover over the square", byOpacity: false, unproven: true,
+                                            mid: { between($0.image) }, describe: { "\(color($0.image))" })
+        if let mid { try ListFirstSnapshotTests.save(mid.image, "list-first-half-fade-part-way") }
+        let away = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album(nil) }
+        let end = color(try #require(away.last).image)
+        #expect(abs(end.red - square.red) <= 3 && abs(end.green - square.green) <= 3, "the last cover stayed: \(end)")
+        let back = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album("red") }
+        #expect(color(try #require(back.last).image).green < 30, "back to the cover")
     }
 }
