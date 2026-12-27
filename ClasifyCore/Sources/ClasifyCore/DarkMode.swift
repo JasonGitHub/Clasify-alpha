@@ -16,9 +16,9 @@ public enum DarkMode: String, CaseIterable, Sendable {
 extension AppState {
     /// The look the screens draw, for an iPhone in Dark Mode (`systemDark`) or in Light Mode. The
     /// skin asks with what it reads at that moment, so a change shows in the same frame.
-    /// With `Features.darkMode` off, and on the Mac: the Color setting, as before.
+    /// The Mac has no such setting and is always Blue.
     public func screenLook(systemDark: Bool) -> ScreenGlass {
-        guard features.darkMode else { return screenGlass }
+        guard features.darkMode else { return .blue }
         if firstRunStaysWhite { return .white }
         switch darkMode {
         case .auto: return systemDark ? .dark : .white
@@ -43,7 +43,7 @@ extension AppState {
 }
 
 extension Settings {
-    /// The Color setting (White or Blue) has no row with Dark Mode: its saved value is removed at launch.
+    /// The old Color setting (White or Blue), which Dark Mode replaced: its saved value is removed at launch.
     static func dropOldLook(in store: any SettingsStore, _ features: Features) {
         guard features.darkMode, store.string(forKey: Key.screenGlass) != nil else { return }
         store.set(nil, forKey: Key.screenGlass)

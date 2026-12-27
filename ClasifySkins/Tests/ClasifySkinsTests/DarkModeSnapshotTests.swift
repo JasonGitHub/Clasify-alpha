@@ -120,15 +120,14 @@ extension PocketSnapshotTests {
     }
 
     /// On is the same picture in both modes of the iPhone, also the toast's blur. Auto in Light Mode
-    /// is Off, pixel for pixel. An old Color value (Blue) changes no pixel in any look.
-    @Test func onIsAlwaysDarkAndAnOldBlueShowsNowhere() throws {
+    /// is Off, pixel for pixel.
+    @Test func onIsAlwaysDarkAndAutoInLightIsOff() throws {
         let phone = try #require(Self.phones.first { $0.name == "se" })
         for screens in [[], [.playlists, .tracks(playlist: "spotify:playlist:a")], [.now], [.coverFlow],
                         [.coverFlow, .albumPanel(album: "applemusic:album:2")], [.settings, .about]] as [[Screen]] {
-            func shot(_ mode: DarkMode, _ system: ColorScheme, oldColor: ScreenGlass = .white) throws -> [UInt8] {
+            func shot(_ mode: DarkMode, _ system: ColorScheme) throws -> [UInt8] {
                 try bytes(darkModeShot(darkModePhone(screens) {
                     $0.darkMode = mode
-                    $0.screenGlass = oldColor
                     $0.toast = "Offline Mode On"; $0.toastUntil = .infinity
                 }, phone, system: system))
             }
@@ -138,10 +137,6 @@ extension PocketSnapshotTests {
             let autoInLight = try shot(.auto, .light), offInLight = try shot(.off, .light), offInDark = try shot(.off, .dark)
             #expect(PixelDiff.worst(autoInLight, offInLight) == 0, "Auto, iPhone in Light Mode")
             #expect(PixelDiff.worst(dark, offInDark) > 100, "Dark is not White")
-            for (mode, system, want) in [(DarkMode.auto, ColorScheme.light, autoInLight), (.auto, .dark, dark), (.off, .dark, offInDark)] {
-                let old = try shot(mode, system, oldColor: .blue)
-                #expect(PixelDiff.worst(old, want) == 0, "an old Blue shows: \(screens.last.map { "\($0)" } ?? "main"), \(mode), \(system)")
-            }
         }
     }
 
