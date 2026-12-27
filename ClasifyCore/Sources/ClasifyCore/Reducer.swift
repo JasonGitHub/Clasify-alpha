@@ -751,7 +751,7 @@ extension ReducerRun {
             let all = Playlist.allSongsID
             let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
                 && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
-            let forAll = s.coverFlowHoldForAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil
+            let forAll = s.coverFlowHoldForAll && ((!s.loadedTracks.contains(all) && s.artReads[all] != nil) || s.coverReads.held.contains(all))
             if forList || forAll { return }
         }
         s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
