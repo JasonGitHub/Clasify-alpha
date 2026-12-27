@@ -1,3 +1,5 @@
+import ClasifyCore
+
 /// Covers of Apple Music library songs that MusicKit gives no usable cover (macOS 27, build 191).
 /// The Mac app reads them from Apple's iTunesLibrary framework (`AppleMusicArt`). A platform
 /// with no such source uses `NoLibraryCovers`.
