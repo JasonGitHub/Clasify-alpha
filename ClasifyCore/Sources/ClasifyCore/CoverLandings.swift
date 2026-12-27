@@ -22,8 +22,9 @@ struct CoverReads: Equatable, Sendable {
     var startedAt: [String: Double] = [:], running: Set<String> = []
     /// How many of them ended: the cover ID file is looked at again then (`CoverIDWrites`).
     var ended = 0
-    /// The covers that landed: a part can come just before the names are in the store.
-    var landed: [String: CatalogCover] = [:]
+    /// The covers that landed, and the songs with none: a part can come just before the names are
+    /// in the store.
+    var landed: [String: CatalogCover] = [:], none: Set<String> = []
 }
 
 extension AppState {
@@ -36,12 +37,13 @@ extension AppState {
         var reads = coverReads
         switch landing.step {
         case .started:
-            if reads.running.isEmpty { reads.landed = [:] }
+            if reads.running.isEmpty { (reads.landed, reads.none) = ([:], []) }
             reads.startedAt[landing.list] = now
             reads.running.insert(landing.list)
         case .found, .ended:
             guard reads.running.contains(landing.list) else { return false }
             reads.landed.merge(landing.covers) { _, new in new }
+            reads.none.formUnion(landing.none)
             fillUnknownCovers(none: landing.none) { id in landing.covers[id].map { ($0.small, $0.large) } }
             if landing.step == .ended { reads.running.remove(landing.list); reads.ended += 1 }
         }

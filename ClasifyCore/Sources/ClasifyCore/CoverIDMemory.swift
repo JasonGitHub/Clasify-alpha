@@ -193,9 +193,10 @@ public struct CoverIDWrites: Sendable {
         }
         wasSignedIn = true
         guard launchDone else { return .none }  // the reads that came first are looked at after it
-        // #1425: while the covers of a first read still come, no look, but when the app leaves the
-        // front. The last of them gives one look; a part gives none.
-        if leaving || s.coverReads.running.isEmpty, s.readAt != readsSeen || s.coverReads.ended != endedSeen {
+        // #1425: while the covers of a first read still come, a look only each time the app leaves
+        // the front. The last of them gives one look; a part gives none.
+        let changed = s.readAt != readsSeen || s.coverReads.ended != endedSeen
+        if s.coverReads.running.isEmpty ? changed : leaving {
             readsSeen = s.readAt
             endedSeen = s.coverReads.ended
             let table = s.coverIDsToRemember()

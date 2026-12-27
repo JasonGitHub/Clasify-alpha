@@ -32,15 +32,22 @@ extension AppState {
         if let own { look(library[own].tracks) }
         for (i, list) in library.enumerated() where i != own && !missing.isEmpty { look(list.tracks) }
         if !missing.isEmpty { look(extraTracks) }
-        for song in missing { if let c = coverReads.landed[song] { known[song] = (c.small, c.large); missing.remove(song) } }  // #1425
+        // #1425: a part of the first read's covers that came before its names.
+        for song in missing { if let c = coverReads.landed[song] { known[song] = (c.small, c.large); missing.remove(song) } }
+        let none = missing.intersection(coverReads.none)
+        missing.subtract(none)
         if !missing.isEmpty {
             let remembered = rememberedCoverIDs
             for song in missing { if let c = remembered.covers(of: song) { known[song] = (c.small, c.large) } }
         }
-        guard !known.isEmpty else { return tracks }
+        guard !known.isEmpty || !none.isEmpty else { return tracks }
         return tracks.map { t in
-            guard t.coverID == nil, let k = known[t.id] else { return t }
+            guard t.coverID == nil else { return t }
             var kept = t
+            guard let k = known[t.id] else {
+                if none.contains(t.id) { kept.coverUnknown = false }
+                return kept
+            }
             kept.coverID = k.cover
             kept.largeCoverID = k.large
             kept.coverUnknown = false
