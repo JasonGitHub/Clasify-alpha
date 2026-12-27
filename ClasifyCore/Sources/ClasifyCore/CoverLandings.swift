@@ -10,6 +10,10 @@ public struct CoverLanding: Equatable, Sendable {
     public var list: String, step: Step
     /// The covers by song ID (`Track.id`), and the songs that Apple answered with no cover.
     public var covers: [String: CatalogCover], none: Set<String>
+    /// The whole list again with every cover, at the end of a list with playlist songs: the album of
+    /// such a song takes its ID from its cover (`OutsideAlbumKeys`). It goes in as a reread's answer
+    /// (`takeReread`), so each screen keeps its selection.
+    public var tracks: [Track]?
 
     public init(list: String, step: Step, covers: [String: CatalogCover] = [:], none: Set<String> = []) {
         self.list = list; self.step = step; self.covers = covers; self.none = none
@@ -27,7 +31,12 @@ struct CoverReads: Equatable, Sendable {
     var answers: [String: Answers] = [:]
     struct Answers: Equatable, Sendable {
         var landed: [String: CatalogCover] = [:], none: Set<String> = []
+        /// The whole list (`CoverLanding.tracks`), when it came before the names.
+        var full: [Track]?
     }
+    /// The lists that give the albums and artists from outside the library (All, Favorite Songs),
+    /// from their read's start until their whole list is in (`AppState.outsideWaits`).
+    var held: Set<String> = []
 
     func landed(_ song: String) -> CatalogCover? {
         for list in answers.values { if let cover = list.landed[song] { return cover } }
@@ -49,15 +58,34 @@ extension AppState {
             reads.answers = reads.answers.filter { $0.key != landing.list && (reads.running.contains($0.key) || !loadedTracks.contains($0.key)) }
             reads.startedAt[landing.list] = now
             reads.running.insert(landing.list)
+            if landing.list == Playlist.allSongsID || landing.list == Playlist.likedSongsID { reads.held.insert(landing.list) }
         case .found, .ended:
             guard reads.running.contains(landing.list) else { return false }
             reads.answers[landing.list, default: .init()].landed.merge(landing.covers) { _, new in new }
             reads.answers[landing.list, default: .init()].none.formUnion(landing.none)
             fillUnknownCovers(none: landing.none) { id in landing.covers[id].map { ($0.small, $0.large) } }
-            if landing.step == .ended { reads.running.remove(landing.list); reads.ended += 1 }
+            if landing.step == .ended {
+                reads.running.remove(landing.list); reads.ended += 1
+                if !loadedTracks.contains(landing.list) {  // before the names: they take it in
+                    reads.held.remove(landing.list)
+                    if let tracks = landing.tracks { reads.answers[landing.list, default: .init()].full = tracks }
+                }
+            }
         }
         coverReadsBox.value = reads
         return !landing.covers.isEmpty
+    }
+
+    /// #1425: the albums and artists from outside the library stay out while the covers of All are on
+    /// their way: their album IDs come from the covers. Then they join once.
+    var outsideWaits: Bool { coverReads.held.contains(Playlist.allSongsID) }
+
+    /// The list that goes in at the end of `landing`'s read, over its names: the whole list, or for
+    /// one that held its albums out (`CoverReads.held`), the songs it has, so they join also after a
+    /// failed read. Nil when there is none, or the names are not in yet.
+    func wholeList(_ landing: CoverLanding) -> [Track]? {
+        guard landing.step == .ended, coverReads.running.contains(landing.list), loadedTracks.contains(landing.list) else { return nil }
+        return landing.tracks ?? (coverReads.held.contains(landing.list) ? allTracks(in: landing.list) : nil)
     }
 
     /// Log only: when a list of these reads first shows its names, and when its last cover came, in

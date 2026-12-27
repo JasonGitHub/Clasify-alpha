@@ -13,7 +13,9 @@ extension AppState {
     /// read could not find. Looks only for those songs: first in the list's own last read, then
     /// in the other lists, then the songs from outside the library, then the remembered IDs, and
     /// stops once each one is found. A kept song no longer counts as unknown.
-    func keepingKnownCovers(_ tracks: [Track], in id: String) -> [Track] {
+    func keepingKnownCovers(_ read: [Track], in id: String) -> [Track] {
+        // #1425: the whole list came before its names (`CoverReads.Answers.full`).
+        let tracks = loadedTracks.contains(id) ? read : coverReads.answers[id]?.full ?? read
         var missing = Set(tracks.lazy.filter { $0.coverID == nil && $0.coverUnknown }.map(\.id))
         guard !missing.isEmpty else { return tracks }
         var known: [String: (cover: String, large: String?)] = [:]
