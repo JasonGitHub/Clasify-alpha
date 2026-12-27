@@ -154,7 +154,9 @@ import ClasifyShell
         state.library = [Playlist(id: Playlist.libraryID, name: "Library", tracks: [song])]
         state.loadedTracks = [Playlist.libraryID]
         state.stack = [Frame(screen: screen)]
-        state.mainArt = [song]
+        var small = song
+        small.largeCoverID = nil  // the panel asks for one cover here
+        state.mainArt = [small]
         return state
     }
 
