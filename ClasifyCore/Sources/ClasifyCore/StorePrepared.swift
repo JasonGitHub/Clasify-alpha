@@ -80,6 +80,16 @@ extension Store {
         }
     }
 
+    /// #1425: the covers of a first read (`ListFirst.land`), prepared as the reads are, in their
+    /// order. The start is only a time.
+    public func land(_ landing: CoverLanding) {
+        guard landing.step != .started else { return send(.coversFound(landing)) }
+        let gen = serviceGen
+        Task { [weak self] in
+            await self?.sendPrepared(.coversFound(landing)) { [weak self] in self?.serviceGen == gen }
+        }
+    }
+
     /// PR 5: new copies after the first one, when a write came meanwhile.
     static let retries = 2
 

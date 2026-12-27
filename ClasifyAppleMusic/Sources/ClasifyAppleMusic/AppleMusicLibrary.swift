@@ -45,6 +45,8 @@ public final class AppleMusicLibrary: Library {
     public var rememberedCover: (@MainActor (String) -> (small: String, large: String?)?)? {
         didSet { AppleMusicReads.savedCover = rememberedCover }
     }
+    /// #1425 (`Features.listFirst`): the first library read gives its names before all its covers.
+    public let listFirst = ListFirst()
     /// #1425: the quiet check of the known covers, one at a time.
     private var coverCheck: Task<Void, Never>?
     private var coverReread: Task<Void, Never>?
@@ -252,6 +254,10 @@ public final class AppleMusicLibrary: Library {
     /// playlist that can't be read is left out, so the rest still shows.
     private func readAllSongs() async throws -> [ClasifyCore.Track] {
         let started = ContinuousClock.now  // song-start stall (log only): where the time goes
+        if listFirst.isOn {  // #1425: the outside albums and the joins need every cover
+            _ = try await readShared(ClasifyCore.Playlist.libraryID)
+            await listFirst.settled()
+        }
         let all = try await readShared(ClasifyCore.Playlist.songsID)
         guard let lists = await playlists() else { throw AppleMusicReadError.noList }
         let songsMs = PlayLog.ms(since: started)
@@ -288,7 +294,7 @@ public final class AppleMusicLibrary: Library {
             if isLibrary { libraryReads += 1 }
             defer { if isLibrary { libraryReads -= 1 } }
             let started = backs
-            let tracks = try await Self.readTracks(id)
+            let tracks = isLibrary && listFirst.isFirst(id) ? try await readNamesFirst(id) : try await Self.readTracks(id)
             askRereadForCovers()
             // A library read that ended well, and the network did not come back during it (CLA-367).
             if id == ClasifyCore.Playlist.libraryID && backs == started { libraryReadAt = .now }
@@ -304,6 +310,25 @@ public final class AppleMusicLibrary: Library {
             HalfCoverClock.shared.library(id, .init(orderMs: PlayLog.ms(since: ordering), running: running, songs: all.count))
         }
         return order.map { all[$0] }
+    }
+
+    /// #1425: the first library read, names first. After its last cover the kept read is the full
+    /// one, and Songs and the artists, sorted from the names, sort again at their next read.
+    private func readNamesFirst(_ id: String) async throws -> [ClasifyCore.Track] {
+        try await listFirst.read(id, prefix: AppleMusicID.songPrefix, names: { early in
+            let albums = try await AppleMusicReads.libraryAlbums()
+            return await AppleMusicReads.tracks(of: albums, early: early)
+        }, full: {
+            let albums = (try? await AppleMusicReads.libraryAlbums()) ?? []  // kept: no new library read
+            return await AppleMusicReads.tracks(of: albums)
+        }, settled: { [weak self] tracks in
+            guard let self else { return }
+            for id in self.trackReads.keys where id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) {
+                self.trackReads[id] = nil
+            }
+            self.trackReads[id] = Task { tracks }
+            self.askRereadForCovers()
+        })
     }
 
     /// CLA-399 (log only): library reads (`Playlist.libraryID`) that run now.
@@ -426,6 +451,7 @@ public final class AppleMusicLibrary: Library {
         libraryRereadID += 1
         let mine = libraryRereadID
         let reread = Task { () -> [ClasifyCore.Track]? in
+            await self.listFirst.settled()  // #1425: else it asks again for the covers on their way
             self.trackReads[library] = nil
             AppleMusicReads.forgetLibrary()
             for id in self.trackReads.keys where ClasifyCore.Album.isID(id) || (ClasifyCore.Playlist.isHidden(id) && id != ClasifyCore.Playlist.likedSongsID) {
@@ -549,6 +575,7 @@ public final class AppleMusicLibrary: Library {
         async let list = playlists()
         async let library = tracks(of: ClasifyCore.Playlist.libraryID)  // Albums and setup read it
         let (lists, songs) = await (list, library)
+        await listFirst.settled()  // #1425: most Favorite Songs are library songs
         _ = await tracks(of: ClasifyCore.Playlist.likedSongsID)
         return LibraryCount(playlists: lists, songs: songs)
     }
@@ -604,6 +631,7 @@ public final class AppleMusicLibrary: Library {
         coverCheck?.cancel()
         coverCheck = nil
         AppleMusicReads.catalogReader.forget()
+        listFirst.forget()
         songCoverReads.values.forEach { $0.cancel() }
         songCoverReads = [:]
         songCovers = [:]
