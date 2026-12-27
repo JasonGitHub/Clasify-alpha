@@ -249,8 +249,9 @@ import Testing
     struct Half: View {
         @ObservedObject var row: Row
         let art: Artwork
+        var listFirst = true
         var body: some View {
-            MainArtPanel(tracks: row.tracks, listFirst: true)
+            MainArtPanel(tracks: row.tracks, listFirst: listFirst)
                 .frame(width: 150, height: 225)
                 .environment(\.pocketMeasures, .phone).environment(\.artwork, art)
         }
@@ -271,12 +272,7 @@ import Testing
         let window = TestWindow.open(size: CGSize(width: 150, height: 225), Half(row: row, art: Artwork { _ in red }))
         defer { window.orderOut(nil); window.close() }
         try await BrightnessFadeTests.wait(1)
-        /// Red and green low at the left, under the gloss and beside the note.
-        func color(_ image: CGImage) -> (red: Int, green: Int) {
-            guard let p = K3DRimTests.rgba(image, image.width, image.height) else { return (-1, -1) }
-            let at = (image.height * 4 / 5 * image.width + image.width / 10) * 4
-            return (Int(p[at]), Int(p[at + 1]))
-        }
+        let color = Self.color
         let square = color(try #require(CoverEdgeTests.windowImage(window)))
         #expect(square.green > 100, "square \(square)")
         func between(_ image: CGImage) -> Bool { color(image).green > 40 && color(image).green < square.green - 20 }
@@ -294,8 +290,35 @@ import Testing
         if let mid { try ListFirstSnapshotTests.save(mid.image, "list-first-half-fade-part-way") }
         let away = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album(nil) }
         let end = color(try #require(away.last).image)
+        #expect(away.allSatisfy { color($0.image).red >= square.red - 3 }, "to the square: \(away.map { color($0.image) })")
         #expect(abs(end.red - square.red) <= 3 && abs(end.green - square.green) <= 3, "the last cover stayed: \(end)")
         let back = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album("red") }
         #expect(color(try #require(back.last).image).green < 30, "back to the cover")
+    }
+
+    /// Red and green low at the left of the panel, under the gloss and beside the note.
+    static func color(_ image: CGImage) -> (red: Int, green: Int) {
+        guard let p = K3DRimTests.rgba(image, image.width, image.height) else { return (-1, -1) }
+        let at = (image.height * 4 / 5 * image.width + image.width / 10) * 4
+        return (Int(p[at]), Int(p[at + 1]))
+    }
+
+    /// From a red cover to a green one, red and green together stay 255 through the fade: the ink
+    /// behind never shows. The Mac's panel (`listFirst` off) is only printed, not judged.
+    @Test(arguments: [true, false]) func theHalfScreenGoesFromCoverToCoverWithNoInk(listFirst: Bool) async throws {
+        let red = try #require(PocketSnapshotTests.solidImage(red: 1, green: 0, blue: 0))
+        let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 1, blue: 0)), row = Row()
+        row.tracks = Self.album("red")
+        let art = Artwork { $0.hasPrefix("red") ? red : green }
+        let window = TestWindow.open(size: CGSize(width: 150, height: 225), Half(row: row, art: art, listFirst: listFirst))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(1)
+        let reads = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album("green") }
+        print("#1425 half screen, cover to cover, listFirst \(listFirst): "
+            + reads.map { String(format: "%.2f s ", $0.elapsed) + "\(Self.color($0.image))" }.joined(separator: "; "))
+        let end = Self.color(try #require(reads.last).image)
+        #expect(end.green > 240 && end.red < 15, "\(end)")
+        guard listFirst else { return }
+        #expect(reads.allSatisfy { Self.color($0.image).red + Self.color($0.image).green >= 235 })
     }
 }
