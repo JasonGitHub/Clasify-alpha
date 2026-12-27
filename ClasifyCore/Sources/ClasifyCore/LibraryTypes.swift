@@ -159,7 +159,7 @@ public struct Playlist: Equatable, Sendable {
 
     /// CLA-254: the cover of the first song that has one, small and large, for a playlist with
     /// no own picture. Nil for no songs or no song with a cover.
-    public static func songCover(_ tracks: [Track]) -> (small: String, large: String?)? {
+    public static func songCover(_ tracks: [Track], serverFirst: Bool = false) -> (small: String, large: String?)? {
         guard let song = tracks.first(where: { $0.coverID != nil }), let small = song.coverID else { return nil }
         return (small, song.largeCoverID)
     }

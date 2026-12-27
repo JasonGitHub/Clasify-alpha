@@ -8,6 +8,14 @@ public enum LibraryCover {
         prefix + String(persistentID, radix: 16) + ":" + String(side)
     }
 
+    /// Whether a cover ID names a picture stored with a library song, not a server cover.
+    public static func isOne(_ coverID: String) -> Bool { coverID.hasPrefix(prefix) }
+
+    /// The small and large cover of the library song with this persistent ID.
+    public static func covers(persistentID: UInt64) -> CatalogCover {
+        CatalogCover(small: coverID(persistentID: persistentID, side: 300), large: coverID(persistentID: persistentID, side: 640))
+    }
+
     /// The persistent ID and side in a library cover ID. nil for any other cover ID.
     public static func parse(_ coverID: String) -> (persistentID: UInt64, side: Int)? {
         guard coverID.hasPrefix(prefix) else { return nil }

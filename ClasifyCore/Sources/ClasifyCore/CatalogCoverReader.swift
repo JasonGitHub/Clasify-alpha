@@ -85,7 +85,8 @@ public final class CatalogCoverReader {
     /// song's cover saved from the last launches. It counts only for a song with a catalog ID: for
     /// the others the album key must know which release the cover came from (`OutsideAlbumKeys`),
     /// and the saved covers do not say it.
-    public func covers(for songs: [Song], saved: (String) -> CatalogCover?, now: Double, ask: Ask) async -> Covers {
+    public func covers(for songs: [Song], saved: (String) -> CatalogCover?, now: Double, own: OwnCovers? = nil,
+                       ask: Ask) async -> Covers {
         let read = begin(songs, saved: saved, now: now)
         await askPart(read.open, of: read, now: now, ask: ask)
         return Self.match(songs, read.answers, missed: read.missed)
@@ -102,7 +103,7 @@ public final class CatalogCoverReader {
     public func coversEarly(
         for songs: [Song], wait: Duration = coverWait, saved: (String) -> CatalogCover?, now: Double,
         sleep: @escaping @Sendable (Duration) async -> Void = TimeLimit.sleep,
-        wanted: @escaping @MainActor () -> [String] = { [] },
+        wanted: @escaping @MainActor () -> [String] = { [] }, own: OwnCovers? = nil,
         ask: @escaping Ask, land: @escaping @MainActor (_ part: Covers) -> Void
     ) async -> (covers: Covers, rest: Task<Covers?, Never>?) {
         let read = begin(songs, saved: saved, now: now)
