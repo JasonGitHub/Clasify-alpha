@@ -195,6 +195,29 @@ import Testing
         #expect(s.coverReads.answers.isEmpty)  // the names took them in
     }
 
+    /// The half screen: a row whose cover is on its way shows the empty square, then its cover.
+    @Test func theHalfScreenShowsTheSquareUntilTheCoverLands() {
+        func turn(_ s: inout AppState, to album: Album) { s.artRow = .album(album.id); s.refreshArt() }
+        var s = Self.names()
+        let last = Track(id: "z", title: "z", artist: "z", duration: 1, coverID: "last")
+        s.mainArt = [last]
+        turn(&s, to: Old.other)
+        #expect(s.mainArt.map(\.id) == ["b1"] && s.mainArt.map(\.coverID) == [nil])
+        send(&s, .coversFound(Self.landing(.found, [Old.songs[2]])))
+        #expect(s.mainArt.map(\.coverID) == [Old.small("b")])
+        turn(&s, to: Old.album)
+        #expect(s.mainArt.map(\.coverID) == [nil])
+        // As built: no covers on their way (offline), the switch off, or Apple has none for it.
+        var ended = Self.names(), off = Self.names(on: false), none = Self.names()
+        send(&ended, .coversFound(Self.landing(.ended)))
+        send(&none, .coversFound(Self.landing(.found, none: ["b1"])))
+        for var state in [ended, off, none] {
+            state.mainArt = [last]
+            turn(&state, to: Old.other)
+            #expect(state.mainArt == [last])
+        }
+    }
+
     @Test func withTheSwitchOffOrAfterASignOutNothingLands() {
         var off = Self.names(on: false)
         let before = off

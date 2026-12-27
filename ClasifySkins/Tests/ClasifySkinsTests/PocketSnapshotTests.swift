@@ -342,6 +342,12 @@ import Testing
         #expect(MainArtPanel.switches(to: ["b", "x"], from: ["a"], loaded: loaded))  // a new cover is loaded
         #expect(!MainArtPanel.switches(to: ["x"], from: ["a"], loaded: loaded))  // keep the shown cover
         #expect(MainArtPanel.switches(to: ["x"], from: ["y"], loaded: loaded))  // nothing shows anyway
+        // #1425: the row's cover is on its way (no cover ID): the empty square, until a cover is loaded.
+        #expect(MainArtPanel.switches(to: [nil], from: ["a"], loaded: loaded))
+        #expect(!MainArtPanel.switches(to: [nil], from: [nil], loaded: loaded))
+        #expect(!MainArtPanel.switches(to: ["x"], from: [nil], loaded: loaded))
+        #expect(MainArtPanel.switches(to: ["b"], from: [nil], loaded: loaded))
+        #expect(MainArtPanel.switches(to: [], from: [nil], loaded: loaded))
     }
 
     @Test func aScreenChangePushesTheOldScreenOutTheOtherSide() {

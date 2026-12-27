@@ -607,6 +607,7 @@ public final class ArtworkLoader {
     public func mainArtEmptyLine(in state: AppState, network: Bool?) -> String? {
         guard state.isHalf(state.top.screen), !state.mainArt.isEmpty else { emptySet = nil; return nil }
         let asked = state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: !largeCovers) }
+        guard !asked.isEmpty else { emptySet = nil; return nil }  // #1425: its cover ID is still on its way
         let key = asked.joined(separator: "\n")
         if emptySet?.key != key { emptySet = (key, .now, false) }
         guard let set = emptySet, !set.logged, ContinuousClock.now - set.since >= .seconds(2) else { return nil }

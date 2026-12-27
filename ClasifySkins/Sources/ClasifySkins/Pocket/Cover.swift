@@ -100,12 +100,17 @@ struct CoverArt: View {
     /// keeps one structure whether its small copy is under it or not, so the copy can go once
     /// the real cover has faded in, with no change on screen. False: as before.
     var softLayer = false
+    /// #1425 (`Features.listFirst`, Cover Flow on the phone): a cover that comes to the empty square
+    /// fades in over it (`softFade`), and so does its reflection. False: it cuts in, as before.
+    var fadesIn = false
     /// CLA-371: one pixel, for the copy's inset under a real cover.
     @Environment(\.displayScale) var displayScale
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
     /// (`PocketNowPlaying.coverFade`, 0.2 s).
-    static let softFade = Animation.easeInOut(duration: 0.2)
+    static var softFade: Animation { .easeInOut(duration: softFadeTime) }
+    /// Only a test changes it, to read the fade part way.
+    static var softFadeTime = 0.2
 
     /// A cover that showed, with the cover ID it belongs to.
     struct Shown {
@@ -132,8 +137,14 @@ struct CoverArt: View {
     }
 
     var body: some View {
-        if softLayer, under != nil || image != nil {
+        if softLayer, fadesIn || under != nil || image != nil {
             ZStack {
+                if under == nil, image == nil {
+                    // It stays whole under the cover until the fade ends.
+                    EmptyCover(notesSize: notesSize, dim: dim)
+                        .zIndex(-1)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0).delay(Self.softFadeTime))))
+                }
                 if let under {
                     // CLA-371: under a real cover the copy is inset 1 pixel, so it never adds its
                     // coverage to the cover's soft edge pixel (that edge drew up to 55 levels
@@ -156,6 +167,7 @@ struct CoverArt: View {
             // Only over a small copy: with none under it, a change of picture keeps the
             // transaction it came in (as the plain branch below), so it draws as before.
             .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
+            .transaction(value: image == nil) { if fadesIn { $0.animation = Self.softFade } }
         } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()
@@ -173,7 +185,19 @@ struct CoverArt: View {
 
     /// The same with a fade of several stops (CLA-228, Now Playing on the Mac). The placeholder
     /// keeps its own 0.45 fade.
-    func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
+    @ViewBuilder func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
+        if fadesIn {
+            let empty = image == nil && under == nil
+            ZStack {
+                reflectionLayer(side: side, height: height, fade: fade).id(empty).transition(.opacity)
+            }
+            .animation(Self.softFade, value: empty)
+        } else {
+            reflectionLayer(side: side, height: height, fade: fade)
+        }
+    }
+
+    private func reflectionLayer(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
         Group {
             if image != nil || under != nil {
                 self.frame(width: side, height: side)

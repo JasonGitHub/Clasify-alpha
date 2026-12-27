@@ -227,8 +227,8 @@ struct MainArt: View {
 
 /// The main menu's cover panel. When the selected row brings new covers, the new set fades
 /// in on top over `MainArt.fade` and starts at its own time 0, while the old set stays fully
-/// shown under it. It switches once one of the new covers is loaded, so the square never
-/// replaces covers that show.
+/// shown under it. It switches once one of the new covers is loaded, so the square replaces
+/// covers that show only while the row's cover is still on its way (#1425, `switches`).
 struct MainArtPanel: View {
     let tracks: [ClasifyCore.Track]
     @Environment(\.artwork) private var artwork
@@ -250,8 +250,12 @@ struct MainArtPanel: View {
 
     /// True when the panel moves from the `old` covers to the `new` ones: they differ, and one
     /// of the new covers is loaded, or none of the old ones is.
+    /// #1425: a set with no cover ID at all is the empty square (`songWaitingForCover`). It shows at
+    /// once, and stays until a new cover is loaded, so it fades to that cover and not to itself.
     static func switches(to new: [String?], from old: [String?], loaded: (String?) -> Bool) -> Bool {
-        new != old && (new.contains(where: loaded) || !old.contains(where: loaded))
+        func square(_ set: [String?]) -> Bool { !set.isEmpty && set.allSatisfy { $0 == nil } }
+        return new != old && (square(new) || new.contains(where: loaded)
+            || (!old.contains(where: loaded) && (!square(old) || new.isEmpty)))
     }
 
     var body: some View {
