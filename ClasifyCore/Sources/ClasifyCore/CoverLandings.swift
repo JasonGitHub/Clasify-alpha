@@ -29,9 +29,10 @@ struct CoverReads: Equatable, Sendable {
 extension AppState {
     var coverReads: CoverReads { coverReadsBox.value }
 
-    /// `.coversFound`. A sign-out forgets the reads (`signOut`), so a late part finds no list.
-    mutating func land(_ landing: CoverLanding, at now: Double) {
-        guard features.listFirst else { return }
+    /// `.coversFound`. A sign-out forgets the reads (`signOut`), so a late part finds no list. True
+    /// when covers came.
+    mutating func land(_ landing: CoverLanding, at now: Double) -> Bool {
+        guard features.listFirst else { return false }
         var reads = coverReads
         switch landing.step {
         case .started:
@@ -39,12 +40,13 @@ extension AppState {
             reads.startedAt[landing.list] = now
             reads.running.insert(landing.list)
         case .found, .ended:
-            guard reads.running.contains(landing.list) else { return }
+            guard reads.running.contains(landing.list) else { return false }
             reads.landed.merge(landing.covers) { _, new in new }
             fillUnknownCovers(none: landing.none) { id in landing.covers[id].map { ($0.small, $0.large) } }
             if landing.step == .ended { reads.running.remove(landing.list); reads.ended += 1 }
         }
         coverReadsBox.value = reads
+        return !landing.covers.isEmpty
     }
 
     /// Log only: when a list of these reads first shows its names, and when its last cover came, in

@@ -153,6 +153,10 @@ final class PhoneModel {
         }
         // Build 131: after a start with no network, a playlist's song cover from the remembered IDs.
         library.rememberedCover = { [weak store] song in store?.state.rememberedCover(of: song) }
+        // #1425: the first library read gives its names first, and its covers land after them.
+        library.listFirst.isOn = store.state.features.listFirst
+        library.listFirst.wanted = { [weak store] in store?.state.coversWantedFirst ?? [] }
+        library.listFirst.land = { [weak store] in store?.land($0) }
         // CLA-367: the network came back after skipped catalog asks: the lists read again.
         NetworkPathLog.shared.onBack = { [weak library] in library?.networkBack() }
         player.setActive(true)  // the one service, so it is always the active one

@@ -785,8 +785,8 @@ public enum AppleMusicReads {
     }
 
     /// Store `Track`s for library albums, in order, each carrying its album.
-    static func tracks(of albums: [LibraryAlbum]) async -> [ClasifyCore.Track] {
-        var tracks = await self.tracks(named("album songs") { albums.flatMap { $0.songs } })
+    static func tracks(of albums: [LibraryAlbum], early: ListFirst.Early? = nil) async -> [ClasifyCore.Track] {
+        var tracks = await self.tracks(named("album songs") { albums.flatMap { $0.songs } }, early: early)
         named("album songs") {
             var i = 0
             for entry in albums {
@@ -904,11 +904,12 @@ public enum AppleMusicReads {
         return songs.enumerated().sorted { order($0) < order($1) }.map(\.element)
     }
 
-    /// Store `Track`s from MusicKit songs, with covers that `ArtworkLoader` can load.
-    static func tracks(_ songs: [Song]) async -> [ClasifyCore.Track] {
+    /// Store `Track`s from MusicKit songs, with covers that `ArtworkLoader` can load. `early`:
+    /// they do not wait for all the catalog covers (#1425).
+    static func tracks(_ songs: [Song], early: ListFirst.Early? = nil) async -> [ClasifyCore.Track] {
         // Own cover first, then the catalog reads, then the iTunesLibrary item (macOS 27).
         let started = ContinuousClock.now  // song-start stall (log only): where the time goes
-        let catalog = await catalogCovers(songs)
+        let catalog = await catalogCovers(songs, early: early)
         let catalogMs = PlayLog.ms(since: started)
         var covers = catalog.covers
         let checking = ContinuousClock.now
@@ -1045,7 +1046,8 @@ public enum AppleMusicReads {
     /// whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
     /// so they keep a cover ID known before. A read that answered says "no cover".
     /// #1425: `CatalogCoverReader` says what to ask and matches the answers.
-    private static func catalogCovers(_ songs: [Song]) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
+    /// `early` (`ListFirst`): the answer after 1 s at the latest, the other covers after it.
+    private static func catalogCovers(_ songs: [Song], early: ListFirst.Early? = nil) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
         let wanted = named("catalog keys") {
             songs.compactMap { song -> CatalogCoverReader.Song? in
                 guard cover(song.artwork) == nil else { return nil }
@@ -1057,11 +1059,21 @@ public enum AppleMusicReads {
             }
         }
         var asked = 0
-        let found = await catalogReader.covers(for: wanted, saved: { id in
+        let saved: (String) -> Cover? = { id in
             savedCover?(AppleMusicID.songPrefix + id).map { Cover(small: $0.small, large: $0.large ?? $0.small) }
-        }, now: Dependencies.live.now()) {
-            asked += $0.count
-            return await askCatalog($0)
+        }
+        let found: CatalogCoverReader.Covers
+        if let early {
+            let read = await catalogReader.coversEarly(
+                for: wanted, saved: saved, now: Dependencies.live.now(), wanted: early.wanted, ask: { await askCatalog($0) }, land: early.found)
+            found = read.covers
+            early.rest = read.rest
+            asked = found.unknown.count
+        } else {
+            found = await catalogReader.covers(for: wanted, saved: saved, now: Dependencies.live.now()) {
+                asked += $0.count
+                return await askCatalog($0)
+            }
         }
         if wanted.count >= timedTracks {
             PlayLog.shared.add("catalog covers: \(wanted.count) songs, \(asked) keys asked, the others known")

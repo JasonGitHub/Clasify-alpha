@@ -226,4 +226,101 @@ import Testing
             #expect(s.libraryJoins.isEmpty == outside.isEmpty)
         }
     }
+
+    // MARK: - The library's read (`ListFirst`)
+
+    @MainActor final class FakeRead {
+        let first = ListFirst(), reader = Reader(), late: LateCatalog, songs: [Reader.Song]
+        var landings: [CoverLanding] = [], settled: [Track]?, names: [Track]?
+        init(_ count: Int) {
+            let (songs, catalog) = CatalogCoverReaderTests.library(count)
+            self.songs = songs; late = LateCatalog(catalog)
+            first.isOn = true
+            first.land = { [unowned self] in landings.append($0) }
+        }
+        func tracks(_ covers: Reader.Covers) -> [Track] {
+            songs.map { Track(id: "p:" + $0.id, title: $0.id, artist: "x", duration: 1, coverID: covers.covers[$0.id]?.small,
+                              largeCoverID: covers.covers[$0.id]?.large, coverUnknown: covers.unknown.contains($0.id)) }
+        }
+        func read() async throws {
+            names = try await first.read(ListFirstTests.list, prefix: "p:", names: { early in
+                let got = await self.reader.coversEarly(for: self.songs, saved: { _ in nil }, now: 0, sleep: { _ in }, wanted: early.wanted,
+                                                        ask: { await self.late.ask($0) }, land: early.found)
+                early.rest = got.rest
+                return self.tracks(got.covers)
+            }, full: {
+                self.tracks(await self.reader.covers(for: self.songs, saved: { _ in nil }, now: 0) { self.late.catalog.ask($0) })
+            }, settled: { self.settled = $0 })
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theLibraryGivesItsNamesThenItsCoversAndThenTheFullList() async throws {
+        let read = FakeRead(200)
+        read.first.wanted = { ["p:i.105", "other:1"] }
+        #expect(read.first.isFirst(Self.list))
+        try await read.read()
+        #expect(!read.first.isFirst(Self.list))  // a reread waits for its covers
+        #expect(read.names?.count == 200 && read.landings.map(\.step) == [.started] && read.settled == nil)
+        var waited = false
+        let needsAll = Task { await read.first.settled(); waited = true }
+        await read.late.answer()
+        #expect(read.late.catalog.asked[0].first == .id("105"))
+        #expect(!waited && read.landings.last?.step == .found && read.landings.last?.covers["p:i.105"] == CatalogCoverReaderTests.cover("p10"))
+        await read.late.answer()
+        await needsAll.value
+        #expect(read.landings.map(\.step) == [.started, .found, .ended] && read.landings.last?.covers.count == 200)
+        #expect(read.settled?.allSatisfy { $0.coverID != nil } == true)
+        #expect(Set(read.late.catalog.asked.joined()).count == 200 && read.late.catalog.asked.joined().count == 200)  // the full list asks nothing
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aLogOutEndsTheReadAndTheNextOneIsAFirstRead() async throws {
+        let read = FakeRead(200)
+        try await read.read()
+        await read.late.until { read.late.isAsked }
+        read.reader.forget(); read.first.forget()
+        await read.late.answer()
+        await read.first.settled()
+        #expect(read.landings.map(\.step) == [.started] && read.settled == nil && read.first.isFirst(Self.list))
+    }
+
+    @Test func aFailedReadEndsAndTheNextOneIsAFirstRead() async {
+        struct Failed: Error {}
+        let read = FakeRead(1)
+        await #expect(throws: Failed.self) {
+            _ = try await read.first.read(Self.list, prefix: "p:", names: { _ in throw Failed() }, full: { [] }, settled: { _ in })
+        }
+        #expect(read.landings.map(\.step) == [.started, .ended] && read.first.isFirst(Self.list))
+        read.first.isOn = false
+        #expect(!read.first.isFirst(Self.list))
+    }
+
+    @Test func theWantedSongsAreThePlayingOneAndTheAlbumsAroundTheSelection() {
+        var s = Self.names()
+        s.current = TrackRef(playlist: Self.list, track: "a2")
+        s.top.sel = 1
+        #expect(s.coversWantedFirst == ["a2", "b1", "a1"])
+        s.stack = [Frame(screen: .main)]
+        #expect(s.coversWantedFirst == ["a2"])
+    }
+
+    @Test func theStoreLandsThePartsInOrder() async {
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: Self.names(), platform: .phone)
+        store.land(Self.landing(.found, [Old.songs[2]]))
+        store.land(Self.landing(.ended, Old.songs))
+        for _ in 0..<2_000 where !store.state.coverReads.running.isEmpty { try? await Task.sleep(for: .milliseconds(2)) }
+        #expect(store.state.coverReads.ended == 1)
+        #expect(store.state.tracks(in: Self.list).map(\.coverID) == Old.songs.map(\.coverID))
+    }
+
+    /// The first run's tiles take their covers from the first library read, so from its landings too.
+    @Test func theFirstRunsTilesTakeTheCoversThatLand() {
+        var s = Self.names()
+        s.firstRunBox.value.startAt = 95
+        s.stack = [Frame(screen: .yourMusic)]
+        AppState.$firstRunFadeOn.withValue(true) {
+            #expect(s.firstRunRuns && s.firstRunBox.value.albums.isEmpty)
+            send(&s, .coversFound(Self.landing(.found, [Old.songs[2]])), now: 101)
+            #expect(s.firstRunBox.value.albums.map(\.cover) == [Old.small("b")])
+        }
+    }
 }

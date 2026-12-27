@@ -336,7 +336,7 @@ extension ReducerRun {
             s.fillRememberedCovers()
 
         case .coversFound(let landing):
-            s.land(landing, at: now)
+            if s.land(landing, at: now) { firstRunSongCovers(s.allTracks(in: landing.list)) }
 
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 
