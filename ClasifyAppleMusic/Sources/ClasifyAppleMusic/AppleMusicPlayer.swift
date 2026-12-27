@@ -1,9 +1,5 @@
 import ClasifyCore
 import Foundation
-#if os(iOS)
-import AVFoundation  // CLA-255: the audio route for the play log's quality line. Its AudioToolbox has a C type
-// `MusicPlayer` too, so this file names MusicKit's as `MusicKit.MusicPlayer`.
-#endif
 // MusicKit's request and item types are not Sendable in the macOS 15 SDK. This file uses them
 // only on the main actor.
 @preconcurrency import MusicKit
@@ -17,6 +13,9 @@ import AVFoundation  // CLA-255: the audio route for the play log's quality line
 ///
 /// Every MusicKit call goes through `engine` (`MusicEngine`), so tests can run this class with a
 /// fake player. The apps use `AppleMusicPlayer`: this class on MusicKit itself (`MusicKitEngine`).
+///
+/// The queue, the seek and the play log's lines are in `AppleMusicPlayer+Queue.swift`,
+/// `+Seek.swift` and `+Log.swift`. The members that those files use are not `private`.
 public final class EnginePlayer<Engine: MusicEngine>: Player {
     typealias Song = Engine.Song
     typealias Entry = Engine.Entry
@@ -25,27 +24,27 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
         didSet { if active, let percent = volume?.read() { send(.volumeReported(percent)) } }  // CLA-168
     }
 
-    private let engine: Engine
+    let engine: Engine
     /// CLA-365 PR B: offline with a known downloaded set (`AppState.downloadedOnly`), the set a
     /// load's queue keeps to, read from the store when the list is read; nil online. The phone
     /// sets it; on the Mac it stays nil.
     public var downloadedNow: () -> DownloadedSet? = { nil }
     /// The generation of the newest load, seek, next or prev. Every report carries it.
-    private var generation = 0
+    var generation = 0
     /// Bumped by each load and stop. A load that is not the newest stops at its next step.
-    private var loadID = 0
+    var loadID = 0
     /// Set by `stop()` and cleared by the next load: nothing may play until then.
-    private var stopped = true
+    var stopped = true
     /// A load has not reported yet. The poller then reports nothing, because the old queue's
     /// state with the new generation would end the reducer's pending load too early.
-    private var loading = false
+    var loading = false
     /// The newest play or pause the user asked for. A load applies it when it is ready, so a
     /// pause pressed during a load is kept.
-    private var wantsPlay = false
+    var wantsPlay = false
     /// Next (true) and Prev (false) pressed during a load, in order, run once the queue is ready.
-    private var pendingSkips: [Bool] = []
+    var pendingSkips: [Bool] = []
     /// The newest seek pressed during a load, run after the skips.
-    private var pendingSeek: Double?
+    var pendingSeek: Double?
     private var poller: Timer?
     /// Starts the poll timer. A test gives its own, to poll by hand.
     var startTimer: (@escaping @MainActor () -> Void) -> Timer = { poll in
@@ -56,19 +55,19 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     /// CLA-97: a playback error happened, and no song has played since.
     private var lostControl = false
     /// What the last poll saw, so that only changes are reported.
-    private var lastTrack: String?
-    private var lastPlaying = false
+    var lastTrack: String?
+    var lastPlaying = false
     /// CLA-323: the load whose queue is in the player now (`setQueue`), nil before the first.
-    private var queueSetBy: Int?
-    private var shuffle = false
-    private var repeatMode = RepeatMode.off
+    var queueSetBy: Int?
+    var shuffle = false
+    var repeatMode = RepeatMode.off
     /// A load set a queue. Before that, nothing here touches MusicKit, so a Spotify user never
     /// starts it.
-    private var hasQueue = false
+    var hasQueue = false
     /// The queued songs by their keys, to the store IDs that the library gave them. The queue's
     /// entries can carry other IDs than the library songs that we queued (build 177: a catalog
     /// ID, not checked on a Mac), so a poll finds the song by any of its keys.
-    private var queued = QueueMatch()
+    var queued = QueueMatch()
     /// CLA-168: the device's output volume (the Mac's, from the app; nil where there is none),
     /// and whether Apple Music is the active service.
     private let volume: (any OutputVolume)?
@@ -79,7 +78,7 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     /// each wheel step, so a fast turn hung the iPhone (Jason 19:40 JST 12-12). The player jumps
     /// once, to the newest place, when the wheel rests `PlayerTimes.seekRest` seconds. The bar
     /// follows the wheel at once in the reducer. Polls report no position while a jump waits.
-    private lazy var seeks = NewestWins<Double>(wait: PlayerTimes.seekRest) { [weak self] seconds in
+    lazy var seeks = NewestWins<Double>(wait: PlayerTimes.seekRest) { [weak self] seconds in
         // The jump is for the song that was playing at the turn: a song that ended in the wait
         // must not jump (Codex on #714).
         guard let self else { return }
@@ -94,41 +93,29 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     }
     /// CLA-236: when the scrub's first and last wheel steps came, and the jump that waits for
     /// `playbackTime` to reach its target, for the play log only.
-    private var scrub: (first: ContinuousClock.Instant, last: ContinuousClock.Instant)?
-    private var jumped: (target: Double, at: ContinuousClock.Instant, entry: String?)?
+    var scrub: (first: ContinuousClock.Instant, last: ContinuousClock.Instant)?
+    var jumped: (target: Double, at: ContinuousClock.Instant, entry: String?)?
     /// CLA-238: setting `playbackTime` held the main actor 1-6 s on far jumps (build 26), so the
     /// owner sets it off the main actor, one set at a time.
-    private lazy var seekOwner = SeekOwner(
+    lazy var seekOwner = SeekOwner(
         set: engine.setTimeOffMain,
         allow: { [weak self] seconds in self?.allowSeek(seconds) ?? false },
         done: { [weak self] target, ms, dropped in self?.seekDone(target, ms: ms, dropped: dropped) })
     /// CLA-238: the poll's check after a jump, for a song that the jump lost.
-    private var jumpWatch: JumpWatch?
+    var jumpWatch: JumpWatch?
     /// The next set is the one more try after a lost song.
-    private var recovering = false
+    var recovering = false
     /// The rebuilt queue plays when the next set lands, if the user wants play. Kept apart from
     /// `recovering`, which a new scrub clears (Codex on #737).
-    private var playAfterSet = false
+    var playAfterSet = false
     /// The length of the song that the running set is for, read before the set: a jump that
     /// ends the queue leaves no entry to read it from after (Codex on #737).
-    private var seekLength: Double?
-    /// Drops a waiting jump (`seeks.cancel()`). CLA-236: the play log says which scrub ended so,
-    /// and the check of a jump already sent stops: a new song's time is not its target.
-    private func dropSeek(_ why: String) {
-        if let target = seeks.value { log.add("scrub end: jump to \(Int(target)) s dropped by \(why)") }
-        seeks.cancel()
-        seekOwner.drop()  // CLA-238: a set that runs ends as dropped
-        scrub = nil
-        jumped = nil
-        jumpWatch = nil
-        recovering = false
-        playAfterSet = false
-    }
+    var seekLength: Double?
     /// The song that the waiting jump is for: the last song that a poll reported. A song that
     /// ended before the poll saw it has a new entry, so the jump does not match it.
-    private var seekTrack: String?
+    var seekTrack: String?
     /// The song in the player now, by our store ID.
-    private var nowPlaying: String? {
+    var nowPlaying: String? {
         guard let entry = engine.currentEntry else {
             engine.see(nil, song: nil, track: nil)  // CLA-302: no entry, no song
             return lastTrack
@@ -142,10 +129,10 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     }
 
     /// CLA-230: the iPhone's play log (off on the Mac), and the last entry and status it got.
-    private let log = PlayLog.shared
-    private var lastLogged = ""
+    let log = PlayLog.shared
+    var lastLogged = ""
     /// CLA-238: when the poll first saw the queue's current entry.
-    private var entryStarted: ContinuousClock.Instant?
+    var entryStarted: ContinuousClock.Instant?
 
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
         load(trackID: trackID, context: context, autoplay: autoplay, at: nil, generation: generation)
@@ -235,7 +222,7 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     /// Prepares and plays the queue that `setQueue` set, for load `id`, then runs what came
     /// during it: a stop, a pause, Next and Prev, a seek. CLA-233: a requeue starts its new
     /// queue here too, at `time`.
-    private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
+    func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
         hasQueue = true  // `setQueue` set Repeat before the queue
         let preparing = ContinuousClock.now
         let song = queueSongs.indices.contains(queueFirst) ? queueSongs[queueFirst] : nil  // CLA-321 (log only)
@@ -476,336 +463,45 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
 
     /// CLA-233: the list that the queue plays, in list order, with the store IDs of its songs;
     /// the row that the queue starts with; and the shape of its order.
-    private var queueSongs: [Song] = []
-    private var queueIDs: [String] = []
-    private var queueFirst = 0
-    private var queueShape = QueueOrder.Shape(shuffle: false, repeatMode: .off)
-    private var queueSetAt = ContinuousClock.now
+    var queueSongs: [Song] = []
+    var queueIDs: [String] = []
+    var queueFirst = 0
+    var queueShape = QueueOrder.Shape(shuffle: false, repeatMode: .off)
+    var queueSetAt = ContinuousClock.now
     /// CLA-242: the queue's whole order, as rows of `queueSongs`, and how many of its rows are in
     /// the player's queue. The first queue is the picked song alone (`QueueOrder.startWindow`);
     /// CLA-245: `topUp` adds `QueueOrder.topUpStep` more right after it plays, and again each
     /// time the song nears the queue's end.
-    private var queueOrder: [Int] = []
-    private var queueQueued = 0
+    var queueOrder: [Int] = []
+    var queueQueued = 0
     /// CLA-396: the list and order of the last load's queue, which the offline filter starts
     /// from each time; the downloaded set the queue holds now (nil: not filtered); and since
     /// when the filter waits for MusicKit's entries (`QueueOrder.settle`).
-    private var whole: (songs: [Song], ids: [String], order: [Int])?
+    var whole: (songs: [Song], ids: [String], order: [Int])?
     /// CLA-396: the whole-list row of each row of the queue's list (all rows at a load; the kept
     /// ones after the filter). By row, as a list can hold a song twice (Codex on #1152).
-    private var queueWhole: [Int] = []
-    private var offlineSet: DownloadedSet?
-    private var offlineWait: ContinuousClock.Instant?
+    var queueWhole: [Int] = []
+    var offlineSet: DownloadedSet?
+    var offlineWait: ContinuousClock.Instant?
     /// CLA-243: an add or a reorder waits for MusicKit to show the entries that we queued
     /// (`QueueOrder.settle`): the load it is for, when the wait started, and the count last
     /// logged. The poll tries again. A newer load or a stop ends it.
-    private var addWait: (id: Int, since: ContinuousClock.Instant, seen: Int)?
-    private var reorderWait: (id: Int, since: ContinuousClock.Instant, seen: Int)?
+    var addWait: (id: Int, since: ContinuousClock.Instant, seen: Int)?
+    var reorderWait: (id: Int, since: ContinuousClock.Instant, seen: Int)?
     /// CLA-243: when the last add wrote the entries, until the next poll logs how long after it
     /// came: a poll late by seconds means the write held the main thread (build 31: 4 s).
-    private var addedAt: ContinuousClock.Instant?
+    var addedAt: ContinuousClock.Instant?
     /// CLA-245: the last top-up and the last skip of the user's own, for the play log.
-    private var lastAddAt: ContinuousClock.Instant?
+    var lastAddAt: ContinuousClock.Instant?
     private var lastSkipAt: ContinuousClock.Instant?
 
-    /// CLA-242: after a failed start, the facts for the play log: the list's size, how many
-    /// songs are queued, the time since the queue was set, whether the first song has play
-    /// parameters and a catalog ID, and the player's state.
-    private func queueFacts() -> String {
-        let song = queueSongs.indices.contains(queueFirst) ? queueSongs[queueFirst] : nil
-        return "player queue facts: \(queueSongs.count) songs, \(queueQueued) queued, row \(queueFirst), "
-            + "\(PlayLog.ms(since: queueSetAt)) ms after the queue, "
-            + "play parameters \(song.map(engine.hasPlayParameters) == true ? "yes" : "no"), "
-            + "catalog ID \(song.flatMap(engine.catalogID) == nil ? "no" : "yes"), \(playerNow())"
-    }
-
-    /// CLA-321 (log only): a failed start's time and the error's kind: domain, code, the
-    /// `userInfo` keys and the underlying error's domain and code. No text: study 2 adds the
-    /// kind (`StartFailKind`) from the debug texts, which stay out of the log.
-    private static func startFailed(_ id: Int, ms: Int, _ error: any Error) -> String {
-        let ns = error as NSError
-        let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
-        let kind = StartFailKind.of([under?.userInfo[NSDebugDescriptionErrorKey] as? String,
-                                     ns.userInfo[NSDebugDescriptionErrorKey] as? String])
-        return AudioLogLines.startFailed(load: id, ms: ms, domain: ns.domain, code: ns.code, keys: ns.userInfo.keys.map { $0 },
-                                         underlying: under.map { (domain: $0.domain, code: $0.code) }, kind: kind)
-    }
-
-    /// CLA-243: the player's status, its entry count and its current entry, for the play log.
-    /// CLA-245: and the current entry's index.
-    private func playerNow() -> String {
-        return "status \(engine.status), entries \(engine.entries.count), current \(engine.currentEntry.map(engine.entryID) ?? "none"), "
-            + "index \(currentIndex().map(String.init) ?? "-")"
-    }
-
-    /// CLA-245: where the current entry is in the queue's entries.
-    private func currentIndex() -> Int? {
-        guard let current = engine.currentEntry else { return nil }
-        return engine.entries.firstIndex { engine.entryID($0) == engine.entryID(current) }
-            .map { engine.entries.distance(from: engine.entries.startIndex, to: $0) }
-    }
-
-    private var shape: QueueOrder.Shape { QueueOrder.Shape(shuffle: shuffle, repeatMode: repeatMode) }
-
-    /// CLA-233: queues `songs` (a list, in list order) in our own order (`QueueOrder`), with
-    /// row `row` always the first entry: with a big queue, MusicKit played entry 0 (or its own
-    /// shuffle) first and applied the start entry seconds later. MusicKit's shuffle stays off.
-    /// Repeat is set before the queue. CLA-242: the queue holds only the picked song
-    /// (`QueueOrder.split`); `topUp` adds the others in steps of 25 while it plays.
-    private func setQueue(_ songs: [Song], ids: [String], from row: Int, load id: Int) {
-        var random = SystemRandomNumberGenerator()
-        let order = QueueOrder.order(count: songs.count, start: row, shape: shape, using: &random)
-        let ordered = QueueOrder.split(order).start.map { songs[$0] }
-        guard let first = ordered.first else { return }
-        (queueSongs, queueIDs, queueFirst, queueShape) = (songs, ids, row, shape)
-        (queueOrder, queueQueued) = (order, ordered.count)
-        (addWait, reorderWait, addedAt, lastAddAt) = (nil, nil, nil, nil)
-        queueSetAt = .now
-        (seenEntries, playingPoll) = (nil, nil)  // CLA-352 (log only)
-        addedIDs = [engine.songID(first)]  // CLA-352 (log only)
-        queueSetBy = id  // CLA-323: from here on, a failure of this load leaves the old song stopped
-        engine.setModes(repeatMode)
-        log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), "
-            + "queue \(order.count) from row \(row), start with \(ordered.count)")
-        engine.setQueue(ordered, startingAt: first)
-        log.add("player load \(id) queue set: \(playerNow())")  // CLA-243
-    }
-
-    /// CLA-245: adds the next `QueueOrder.topUpStep` rows of the order after the queue's last
-    /// entry, in place while the song plays (no new queue, no prepareToPlay), when the song is
-    /// within `QueueOrder.topUpNear` entries of the end. The poll checks it, and Next checks it
-    /// before its skip. Build 32: Next soon after one 740-song add stopped the song.
-    /// CLA-243: it writes only when MusicKit shows the entries that we queued
-    /// (`QueueOrder.settle`); else the poll tries again, up to `QueueOrder.settleLimitMs`, and
-    /// then the queue stays as it is. While one top-up waits, no second one starts: the wait
-    /// goes on. Nothing after a newer load or a stop, or when the whole order is in.
     /// CLA-326 (log only): the load whose "no current entry" top-up line is written.
-    private var noEntryLogged: Int?
-    private func topUp(_ id: Int, why: String) {
-        guard id == loadID, !stopped, queueQueued < queueOrder.count else { addWait = nil; return }
-        let before = engine.entries.count
-        let waiting = addWait?.id == id
-        // The entries that we queued, not the count MusicKit shows: that can lag (CLA-243).
-        let index = currentIndex()
-        if index == nil, noEntryLogged != id {  // CLA-326 (log only): once per load
-            noEntryLogged = id
-            log.add("player load \(id) top up (\(why)) with no current entry: entries \(before), "
-                + "\(queueQueued) of \(queueOrder.count) queued, " + (queueQueued == 1 ? "the one picked song counts as playing" : "skipped"))
-        }
-        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: index, entries: queueQueued) else {
-            return
-        }
-        let since = waiting ? addWait?.since ?? .now : .now
-        switch QueueOrder.settle(queued: queueQueued, seen: before, waitedMs: PlayLog.ms(since: since)) {
-        case .wait:
-            // One line when the wait starts and one at each new count, not one at each poll.
-            if !waiting || addWait?.seen != before {
-                log.add("player load \(id) top up (\(why)) waits: \(queueQueued) queued, MusicKit shows \(before), \(playerNow())")
-            }
-            addWait = (id, since, before)
-            return
-        case .giveUp:
-            addWait = nil
-            queueOrder = Array(queueOrder.prefix(queueQueued))  // no more top-ups for this queue
-            return log.add("player load \(id) top up gave up after \(PlayLog.ms(since: since)) ms: "
-                + "\(queueQueued) queued, MusicKit shows \(before); the queue ends after \(queueQueued) songs")
-        case .write:
-            addWait = nil
-        }
-        let rows = QueueOrder.topUpRows(count: queueOrder.count, queued: queueQueued)
-        let playing = engine.currentEntry.map(engine.entryID)
-        let added = queueOrder[rows].map { queueSongs[$0] }
-        let started = ContinuousClock.now
-        engine.append(added)
-        let after = engine.entries.count
-        seenEntries = (id, after)  // CLA-352 (log only): our own add is no change to report
-        addedIDs.formUnion(added.map(engine.songID))  // CLA-352 (log only)
-        (addedAt, lastAddAt) = (.now, .now)
-        queueQueued = rows.upperBound
-        log.add("player load \(id) top up (\(why)): \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
-            + "index \(index.map(String.init) ?? "-"), "
-            + "current entry \(engine.currentEntry.map(engine.entryID) == playing ? "kept" : "changed to \(engine.currentEntry.map(engine.entryID) ?? "none")"), "
-            + "waited \(PlayLog.ms(since: since)) ms, \(queueQueued) of \(queueOrder.count) queued")
-        if log.isOn {  // CLA-352 (log only): the kinds of song that we added, in queue order
-            let known = added.filter { engine.catalogID($0) != nil }.count
-            log.add("player load \(id) top up kinds: added \(kinds(added)), "
-                + "catalog ID known \(known) of \(added.count)")
-        }
-    }
-
-    /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed. The
-    /// song that plays now keeps playing: the queue's entries change in place, with no new queue
-    /// and no prepareToPlay, so there is no silence. The song becomes the first entry, and the
-    /// rest of the list follows in the new order. Nothing when the shape is the same, during a
-    /// load (the load checks at its end), after a stop, or after a newer load or stop.
-    private func reorder(_ id: Int) async {
-        guard id == loadID, hasQueue, !loading, !stopped, shape != queueShape, queueSongs.count > 1,
-              let current = nowPlaying, let row = queueIDs.firstIndex(of: current) else {
-            reorderWait = nil  // CLA-243: nothing to wait for (a newer load, a stop, or the shape is back)
-            return
-        }
-        // CLA-243: write only when MusicKit shows the entries that we queued; else the poll tries again.
-        let seen = engine.entries.count
-        let since = reorderWait?.id == id ? reorderWait?.since ?? .now : .now
-        switch QueueOrder.settle(queued: queueQueued, seen: seen, waitedMs: PlayLog.ms(since: since)) {
-        case .wait:
-            if reorderWait?.id != id || reorderWait?.seen != seen {
-                log.add("player reorder waits: \(queueQueued) queued, MusicKit shows \(seen), \(playerNow())")
-            }
-            reorderWait = (id, since, seen)
-            return
-        case .giveUp:
-            reorderWait = nil  // no more tries; the next pick uses the new shape
-            return log.add("player reorder gave up after \(PlayLog.ms(since: since)) ms: \(queueQueued) queued, MusicKit shows \(seen)")
-        case .write:
-            reorderWait = nil
-        }
-        guard let playing = engine.currentEntry, let index = engine.entries.firstIndex(where: { engine.entryID($0) == engine.entryID(playing) }) else {
-            return log.add("player reorder skipped: no current entry")  // the next pick uses the new shape
-        }
-        var random = SystemRandomNumberGenerator()
-        let order = QueueOrder.order(count: queueSongs.count, start: row, shape: shape, using: &random)
-        // CLA-245: the song, then the next step of the new order; `topUp` adds the rest near the end.
-        let next = QueueOrder.topUpRows(count: order.count, queued: 1)
-        let after = order[next].map { queueSongs[$0] }
-        addedIDs.formUnion(order[next].map { engine.songID(queueSongs[$0]) })  // CLA-352 (log only)
-        engine.replace(after: index, with: after)
-        engine.remove(before: index)
-        (queueFirst, queueShape) = (row, shape)
-        (queueOrder, queueQueued, addWait) = (order, next.upperBound, nil)  // a top-up that waited is for the old order
-        syncWhole()  // CLA-396 (Codex on #1152)
-        seenEntries = (id, engine.entries.count)  // CLA-352 (log only): our own change
-        log.add("player reorder in place: shuffle \(shuffle) repeat \(repeatMode.rawValue), \(engine.entries.count) entries, "
-            + "\(queueQueued) of \(queueOrder.count) queued, "
-            + "current entry \(engine.currentEntry.map(engine.entryID) == engine.entryID(playing) ? "kept" : "changed to \(engine.currentEntry.map(engine.entryID) ?? "none")")")
-    }
-
-    /// CLA-396: offline with a known downloaded set (Offline Mode, or no network), a queue that
-    /// started online, or before the set came or changed, keeps only the downloaded songs of the
-    /// same list. In place, as `reorder`: the playing entry stays (never removed or started
-    /// again), the entries after it become the downloaded songs in the same order
-    /// (`DownloadedSet.offlineQueue`, from the load's whole list), and the earlier ones go. Top-ups
-    /// and the own Prev then use the kept songs. Back online nothing changes until the next pick.
-    private func offlineFilter(_ id: Int) {
-        guard id == loadID, hasQueue, !loading, !stopped, let set = downloadedNow(), set != offlineSet, let whole,
-              nowPlaying != nil else { return }
-        let since = offlineWait ?? .now
-        switch QueueOrder.settle(queued: queueQueued, seen: engine.entries.count, waitedMs: PlayLog.ms(since: since)) {
-        case .wait:
-            if offlineWait == nil { log.add("player offline queue waits: \(queueQueued) queued, MusicKit shows \(engine.entries.count)") }
-            offlineWait = since
-            return
-        case .giveUp:
-            (offlineSet, offlineWait) = (set, nil)  // no more tries for this set; a failure still skips
-            return log.add("player offline queue gave up after \(PlayLog.ms(since: since)) ms")
-        case .write:
-            offlineWait = nil
-        }
-        guard let entry = engine.currentEntry, let index = engine.entries.firstIndex(where: { engine.entryID($0) == engine.entryID(entry) }) else {
-            return log.add("player offline queue skipped: no current entry")  // the next poll tries again
-        }
-        // The entries are the order's first `queueQueued` rows (settled above), so the playing
-        // occurrence is the order's row at the entry's place (Codex on #1152: a song twice).
-        guard queueOrder.indices.contains(index), queueWhole.indices.contains(queueOrder[index]) else {
-            return log.add("player offline queue skipped: entry \(index + 1) not in the order")
-        }
-        let playing = queueWhole[queueOrder[index]]
-        let rows = whole.songs.map { (id: engine.storeID($0), catalog: engine.catalogID($0)) }
-        let kept = set.offlineQueue(rows, order: whole.order, playing: playing, repeatAll: repeatMode == .all)
-        let songs = kept.rows.map { whole.songs[$0] }, ids = kept.rows.map { whole.ids[$0] }
-        let next = QueueOrder.topUpRows(count: kept.order.count, queued: 1)
-        let after = kept.order[next].map { songs[$0] }
-        addedIDs.formUnion(kept.order[next].map { engine.songID(songs[$0]) })  // CLA-352 (log only)
-        engine.replace(after: index, with: after)
-        engine.remove(before: index)
-        (queueSongs, queueIDs, queueFirst) = (songs, ids, kept.first)
-        (queueOrder, queueQueued, addWait) = (kept.order, next.upperBound, nil)
-        (queueWhole, offlineSet) = (kept.rows, set)
-        seenEntries = (id, engine.entries.count)  // CLA-352 (log only): our own change
-        log.add("player offline queue in place: \(kept.rows.count) of \(whole.songs.count) rows kept, "
-            + "\(engine.entries.count) entries, \(queueQueued) of \(queueOrder.count) queued, "
-            + "current entry \(engine.currentEntry.map(engine.entryID) == engine.entryID(entry) ? "kept" : "changed")")
-    }
-
-    /// CLA-396 (Codex on #1152): a reorder (Shuffle or Repeat changed) or a requeue gave the queue a
-    /// new order: the whole list's order follows, so the offline filter keeps it. While the queue
-    /// is filtered, its order is over the kept songs: the whole list's order is that, by their rows
-    /// in the whole list (the songs left out stay out, as they were not downloaded).
-    private func syncWhole() {
-        guard let whole else { return }
-        self.whole?.order = DownloadedSet.wholeOrder(queueOrder, rows: queueWhole, previous: whole.order)
-    }
-
-    /// CLA-396: while the offline filter is on, a song that cannot play goes on to the next
-    /// entry (a downloaded song) when there is one. False when there is none, or online: the
-    /// caller then fails or ends as before.
-    private func offlineSkip() -> Bool {
-        guard downloadedNow() != nil, offlineSet != nil, hasQueue, !stopped, let index = currentIndex() else { return false }
-        func step() -> QueueOrder.OfflineSkip {
-            QueueOrder.offlineSkip(index: index, entries: engine.entries.count, queued: queueQueued, count: queueOrder.count)
-        }
-        if step() == .topUpFirst { topUp(loadID, why: "offline skip") }  // #1286: the rows not queued yet
-        guard step() == .next else { return false }
-        log.add("player offline skip: entry \(index + 1) of \(engine.entries.count) could not play, next entry")
-        lastPlaying = false
-        let id = loadID
-        Task {
-            var skipped = false
-            do {
-                try await engine.skipToNextEntry()
-                skipped = true
-                guard id == loadID, !stopped, wantsPlay else { return }
-                try await engine.play()
-                // As in `playAfterRecovery`: a stop or a pause that came during `play()` wins (Codex on #1152).
-                if id != loadID && stopped { engine.stop() } else if !wantsPlay { engine.pause() }
-            } catch {
-                // CTO + Codex on #1152: never stranded. A song that would not play goes on to the
-                // next entry; with none left (or a skip that failed) it ends as built: `.trackEnded`,
-                // so the store pauses and says "You’re offline right now".
-                log.add("player offline skip failed: \(Self.describe(error))")
-                guard id == loadID, !stopped else { return }
-                if skipped && offlineSkip() { return }
-                send(.trackEnded(generation: generation))
-            }
-        }
-        return true
-    }
-
-    /// The row to queue again from for a Prev that MusicKit's own Prev gets wrong: CLA-233, Prev
-    /// on the queue's first song goes up the list (`QueueOrder.prevRow`); CLA-245, Repeat All on
-    /// the queue's first entry while only part of the order is queued wraps to the order's end,
-    /// not to the last queued entry (`QueueOrder.wrapRow`, Codex on #745). Nil: MusicKit's Prev.
-    private func ownPrevRow() -> Int? {
-        if let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-           let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
-            return row
-        }
-        return QueueOrder.wrapRow(order: queueOrder, queued: queueQueued, index: currentIndex(),
-                                  repeatAll: repeatMode == .all)
-    }
-
-    /// CLA-233: a new queue of the same list from row `row`, at `time` (nil: the song's start),
-    /// for the own Prev on the queue's first song (`QueueOrder.prevRow`), run as a load of that song, so Pause, Stop, Next, Prev and a seek during it wait for it
-    /// (Codex on #736). Its play log line says how long the music was silent.
-    private func requeue(_ id: Int, from row: Int, at time: Double?, why: String, then skips: [Bool] = [], seek: Double? = nil) async {
-        guard id == loadID, hasQueue, !stopped, queueIDs.indices.contains(row) else { return }
-        let silent = ContinuousClock.now
-        loadID += 1
-        let mine = loadID
-        loading = true
-        dropSeek("a " + why)
-        pendingSkips = skips  // the skips and the seek that came after a pending Prev
-        pendingSeek = seek
-        log.add("player load \(mine) \(why): from row \(row) at \(Int(time ?? 0)) s")
-        setQueue(queueSongs, ids: queueIDs, from: row, load: mine)
-        syncWhole()  // CLA-396 (Codex on #1152)
-        await start(mine, trackID: queueIDs[row], at: time, silentSince: silent)
-    }
+    var noEntryLogged: Int?
 
     /// Reports with the newest generation: a Next or Prev during the load moved it on.
     /// CLA-203: `note` is MusicKit's error, for the problem timeline: only its number (and,
     /// for a failed song read, its domain); nil when the song was not found (no error).
-    private func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
+    func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
         log.add("player fail \(id)\(id == loadID ? "" : " (old load)"): \(message)")
         guard id == loadID else { return }
         if !load && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
@@ -947,144 +643,27 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
         return playing
     }
 
-    /// CLA-230: one play log line for each change of the queue's entry or of the status, not
-    /// one for each poll: the entry, its title, our store ID for it, the status and the time.
-    private func logChange(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
-        guard log.isOn else { return }
-        let entry = engine.currentEntry
-        let seen = "\(entry.map(engine.entryID) ?? "none") \(status)"
-        guard seen != lastLogged else { return }
-        if entry.map(engine.entryID) != lastLogged.split(separator: " ").first.map(String.init) { entryStarted = .now }  // CLA-238
-        lastLogged = seen
-        if status == .playing { AppleMusicReads.lastPlayingAt = .now }  // repeat work (log only)
-        log.add("poll entry \(entry.map(engine.entryID) ?? "none") \(entry.map(engine.entryTitle) ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
-            + "status \(status), \(Int(engine.playbackTime)) s")
-    }
-
     /// CLA-344 (log only): at a Play, the player's state and what ran beside it, then a watch for
     /// the first move of the song's time (`PlayMoveWatch`). Only reads; a pause, a new load or a
     /// stop ends the watch with no line.
-    private var moveWatch: PlayMoveWatch?
+    var moveWatch: PlayMoveWatch?
     private let clockStart = ContinuousClock.now
-    private var clockNow: Double { Double(PlayLog.ms(since: clockStart)) / 1000 }
-
-    private func logResume(_ id: Int) {
-        guard log.isOn else { return }
-        // A read waits for a running seek's setter (`SeekOwner`, 1-6 s): no line, no watch then.
-        guard !seekOwner.busy else { return log.add("player play: state not read, a seek runs") }
-        let ended = InterruptionLog.shared.lastEnded
-        log.add(AudioLogLines.resume(prepared: engine.isPreparedToPlay, status: "\(engine.status)",
-                                     interruptionEndedMs: ended.map { PlayLog.ms(since: $0.at) }, shouldResume: ended?.shouldResume,
-                                     readsInFlight: AppleMusicReads.catalogReadsInFlight, network: NetworkPathLog.shared.line))
-        moveWatch = PlayMoveWatch(load: id, time: engine.playbackTime, at: clockNow)
-    }
-
-    private func watchMove(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
-        guard let watch = moveWatch else { return }
-        guard watch.holds(load: loadID, wantsPlay: wantsPlay, stopped: stopped) else { moveWatch = nil; return }
-        guard let verdict = watch.check(time: engine.playbackTime, at: clockNow) else { return }
-        log.add(AudioLogLines.playMove(verdict, status: "\(status)"))
-        moveWatch = nil
-    }
+    var clockNow: Double { Double(PlayLog.ms(since: clockStart)) / 1000 }
 
     /// CLA-352 (log only): the entry count that the last poll saw, or our own last change to the
     /// queue, for this load; and the last poll that saw the player playing (its time in the song).
-    private var seenEntries: (id: Int, count: Int)?
-    private var playingPoll: (at: ContinuousClock.Instant, time: Double)?
+    var seenEntries: (id: Int, count: Int)?
+    var playingPoll: (at: ContinuousClock.Instant, time: Double)?
     /// CLA-352 (log only): the IDs of the songs that this queue got from us, in memory only and
     /// never logged, to count kept entries whose song came back under another ID.
-    private var addedIDs: Set<String> = []
-
-    /// The kinds of the entries MusicKit holds, and how many carry an ID that we added.
-    private func kept(_ entries: some Collection<Entry>) -> String {
-        let ids = entries.map { entry -> String? in
-            if let song = engine.songOf(entry) { return engine.songID(song) }
-            return nil
-        }
-        return kinds(entries) + ", " + QueueKinds.ours(ids, added: addedIDs) + ", " + matched(entries)
-    }
-
-    /// CLA-352 (log only): how many entries match a song of this load's list by its keys, the
-    /// same match as `storeID` but with no side effect (no `AppleMusicReads.playing` change).
-    private func matched(_ entries: some Collection<Entry>) -> String {
-        let count = entries.filter { entry in
-            if let song = engine.songOf(entry), queued.id(for: engine.keys(song)) != nil { return true }
-            return engine.subtitle(entry).flatMap { queued.id(title: engine.entryTitle(entry), artist: $0) } != nil
-        }.count
-        return QueueKinds.matched(count, of: entries.count)
-    }
-
-    /// CLA-352 (log only): a line when MusicKit's entry count changes with no add of ours, with
-    /// the kinds of song that it kept (`QueueKinds`). Only reads.
-    private func logEntries(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
-        guard log.isOn, hasQueue else { return }
-        if status == .playing { playingPoll = (.now, engine.playbackTime) }
-        let entries = engine.entries
-        guard let seen = seenEntries, seen.id == loadID else { seenEntries = (loadID, entries.count); return }
-        guard entries.count != seen.count else { return }
-        seenEntries = (loadID, entries.count)
-        log.add("poll entries \(seen.count) -> \(entries.count) with no change of ours: status \(status), "
-            + "\(Int(engine.playbackTime)) s, kinds \(kept(entries))")
-    }
-
-    private func kinds(_ entries: some Sequence<Entry>) -> String {
-        QueueKinds.line(entries.map { entry in
-            guard let song = engine.songOf(entry) else { return QueueKinds.kind(nil) }
-            return engine.kind(song)
-        })
-    }
-
-    private func kinds(_ songs: [Song]) -> String { QueueKinds.line(songs.map(engine.kind)) }
+    var addedIDs: Set<String> = []
 
     /// CLA-325 (log only): a call that returned with no error, for the next poll to check.
-    private var checkInterrupted: String?
-    private var wasInterrupted = false
+    var checkInterrupted: String?
+    var wasInterrupted = false
 
-    /// CLA-325 (log only): one line when the status goes to or leaves `.interrupted`, with the
-    /// audio session's facts, and one when a `play()` or skip returned ok but the status is
-    /// still `.interrupted` at the next poll. Never a line per poll.
-    private func logInterrupted(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
-        let call = checkInterrupted
-        checkInterrupted = nil
-        let now = status == .interrupted
-        let changed = now != wasInterrupted
-        wasInterrupted = now
-        guard log.isOn, changed || (now && call != nil) else { return }
-        #if os(iOS)
-        let facts = AudioSessionLog.facts()
-        #else
-        let facts = "no session facts"
-        #endif
-        if changed {
-            log.add(AudioLogLines.interrupted(now, status: "\(status)", session: facts))
-        } else if let call {
-            log.add(AudioLogLines.stillInterrupted(after: call, session: facts))
-        }
-    }
-
-    /// CLA-255: one play log line with the audio quality that MusicKit reports, at each new
-    /// entry and each change of the line, not at each poll.
-    private func logQuality() {
-        guard log.isOn else { return }
-        let entry = engine.currentEntry
-        var offers: [String]?
-        if let song = entry.flatMap(engine.songOf) { offers = engine.audioVariants(song) }
-        var line = QualityLine(now: engine.audioVariant.map { String(describing: $0) }, offers: offers)
-        #if os(iOS)
-        // The port's type only, never its name (a name can hold the owner's name).
-        if let output = AVAudioSession.sharedInstance().currentRoute.outputs.first {
-            line.port = output.portType.rawValue
-            line.spatial = output.isSpatialAudioEnabled
-            line.channels = output.channels?.count
-        }
-        #endif
-        guard entry.map(engine.entryID) != lastQualityEntry || line != lastQuality else { return }
-        lastQualityEntry = entry.map(engine.entryID)
-        lastQuality = line
-        log.add(line.text)
-    }
-    private var lastQualityEntry: String?
-    private var lastQuality: QualityLine?
+    var lastQualityEntry: String?
+    var lastQuality: QualityLine?
 
     #if os(iOS)
     /// CLA-272: reports the quality mark of the playing song (`.audioBadge`) when it or the song
@@ -1112,174 +691,10 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     }
     #endif
 
-    /// CLA-236: the jump at the scrub's end, with play log lines: the target and how long after
-    /// the scrub's last and first steps, and how long setting `playbackTime` held the main actor.
-    private func jump(to seconds: Double) {
-        if let scrub {
-            log.add("scrub end: jump to \(Int(seconds)) s, \(PlayLog.ms(since: scrub.last)) ms after the last step, "
-                + "\(PlayLog.ms(since: scrub.first)) ms after the first")
-        }
-        scrub = nil
-        if seekOwner.busy { log.add("seek to \(Int(seconds)) s waits for the set that runs") }
-        seekOwner.send(seconds)
-    }
-
-    /// CLA-238: no set while the player has no entry, or plays another song than the jump's.
-    /// It runs on the main actor with no set running, so its reads do not wait.
-    private func allowSeek(_ seconds: Double) -> Bool {
-        let entry = engine.currentEntry
-        guard entry != nil, entry.flatMap(storeID) ?? lastTrack == seekTrack else {
-            log.add("seek to \(Int(seconds)) s dropped: " + (entry == nil ? "the player has no song" : "another song"))
-            if entry == nil, !recovering, let watch = jumpWatch {  // the newest place is the one to rebuild at (Codex on #737)
-                jumpWatch = JumpWatch(target: seconds, track: watch.track, length: watch.length, retried: watch.retried, at: watch.at)
-                return false
-            }
-            if recovering {  // the new queue has no song either: playback failed
-                recovering = false
-                lastPlaying = false
-                fail("That song can’t play here", id: loadID, load: false)
-            }
-            return false
-        }
-        // CLA-238: a line before the set, so a hang inside it still shows its target.
-        log.add("seek setting playbackTime to \(Int(seconds)) s of \(length(entry)), off the main actor")
-        seekLength = songSeconds(entry)
-        return true
-    }
-
-    /// CLA-238: a set ended. A dropped one (a load, a stop or a skip came) is not checked.
-    private func seekDone(_ seconds: Double, ms: Int, dropped: Bool) {
-        guard !dropped else { return log.add("seek to \(Int(seconds)) s set in \(ms) ms, after a load, stop or skip: not checked") }
-        let entry = engine.currentEntry
-        log.add("seek sent: playbackTime set in \(ms) ms, reads \(Int(engine.playbackTime)) s")
-        jumped = log.isOn ? (seconds, ContinuousClock.now, entry.map(engine.entryID)) : nil
-        jumpWatch = JumpWatch(target: seconds, track: seekTrack, length: seekLength ?? songSeconds(entry), retried: recovering)
-        if playAfterSet {  // the new queue plays from the target, not from 0:00
-            playAfterSet = false
-            playAfterRecovery(loadID)
-        }
-        recovering = false
-    }
-
-    /// CLA-238: plays the rebuilt queue if the user wants play. A pause or stop that comes
-    /// during `play()` is applied after it, as in `resume()` (Codex on #737).
-    private func playAfterRecovery(_ id: Int) {
-        Task {
-            guard id == loadID, !stopped, wantsPlay else { return }
-            do { try await engine.play() } catch {
-                log.add("seek recovery play() failed: \(Self.describe(error))")
-                // As in `resume()`: the user sees the failure, not a song that seems to play (Codex on #737).
-                return fail("Apple Music can’t play now", id: id, load: false, note: .musicKitError((error as NSError).code))
-            }
-            if id != loadID && stopped { engine.stop() }  // stop() ran during play()
-            else if !wantsPlay { engine.pause() }  // a pause came during play()
-        }
-    }
-
-    /// CLA-238: a jump lost the song (no entry, paused or stopped). Builds the queue again at that
-    /// song, as a load does, and jumps once more. A second loss is a playback failure.
-    private func recover(_ watch: JumpWatch) {
-        jumpWatch = nil
-        guard let track = watch.track, let row = queueIDs.firstIndex(of: track) else {
-            log.add("seek lost the song at \(Int(watch.target)) s, and it is not in our queue: playback failed")
-            lastPlaying = false
-            return fail("That song can’t play here", id: loadID, load: false)
-        }
-        log.add("seek lost the song at \(Int(watch.target)) s: queue built again at \(track), jump again")
-        // A scrub that still waits for the wheel to rest goes to the rebuilt queue (Codex on #737).
-        if let waiting = seeks.value { pendingSeek = waiting }
-        seeks.cancel()
-        scrub = nil
-        loadID += 1
-        loading = true
-        lastPlaying = false
-        let id = loadID
-        Task {
-            setQueue(queueSongs, ids: queueIDs, from: row, load: id)  // CLA-233: the same list, from the song's row
-            syncWhole()  // CLA-396 (Codex on #1152)
-            do {
-                try await engine.prepareToPlay()
-            } catch {
-                guard id == loadID else { return }
-                log.add("seek recovery failed: \(Self.describe(error))")
-                loading = false
-                return fail("That song can’t play here", id: id, load: false, note: .musicKitError((error as NSError).code))
-            }
-            guard id == loadID else { return }
-            loading = false
-            topUp(id, why: "recover")  // CLA-245
-            // Next, Prev and a seek pressed while the queue was built run now, as after a load.
-            let skips = pendingSkips, seek = pendingSeek
-            pendingSkips = []
-            pendingSeek = nil
-            guard skips.isEmpty else {
-                lastTrack = nil  // the next poll reports the song that the skips reached
-                for (i, forward) in skips.enumerated() {
-                    // CLA-233: a Prev on the queue's first song goes up the list, as in `start`.
-                    if !forward, let prev = ownPrevRow() {
-                        return await requeue(id, from: prev, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
-                    }
-                    if forward { topUp(id, why: "next") }  // CLA-245 (Codex on #745)
-                    if forward { _ = try? await engine.skipToNextEntry() } else { _ = try? await engine.skipToPreviousEntry() }
-                }
-                guard id == loadID else { return }
-                guard let seek else { return playAfterRecovery(id) }
-                // A seek after the skips is for the song that they reached (Codex on #737).
-                seekTrack = engine.currentEntry.flatMap(storeID)
-                recovering = true
-                playAfterSet = true
-                return seekOwner.send(seek)  // `seekDone` plays when it lands
-            }
-            lastTrack = track
-            seekTrack = track
-            recovering = true
-            playAfterSet = true
-            seekOwner.send(seek ?? watch.target)  // `seekDone` plays when it lands
-        }
-    }
-
-    /// CLA-236: one line when a poll first finds the song within 1 s of the jump's target, or
-    /// that it was not there after 10 s.
-    private func logJump() {
-        guard let jumped else { return }
-        guard engine.currentEntry.map(engine.entryID) == jumped.entry else {
-            log.add("seek to \(Int(jumped.target)) s not checked: another song")
-            self.jumped = nil
-            return
-        }
-        let at = engine.playbackTime, ms = PlayLog.ms(since: jumped.at)
-        if abs(at - jumped.target) < 1 {
-            log.add("seek reached \(Int(jumped.target)) s, \(ms) ms after it was sent")
-        } else if ms > 10_000 {
-            log.add("seek not at \(Int(jumped.target)) s after 10 s: at \(Int(at)) s")
-        } else {
-            return
-        }
-        self.jumped = nil
-    }
-
-    /// CLA-238: a queue entry's length for the play log, "N s long" or "unknown length".
-    private func length(_ entry: Entry?) -> String {
-        songSeconds(entry).map { "\(Int($0)) s long" } ?? "unknown length"
-    }
-
-    /// CLA-238: a queue entry's length in seconds, when it has one.
-    private func songSeconds(_ entry: Entry?) -> Double? {
-        guard let song = entry.flatMap(engine.songOf) else { return nil }
-        return engine.duration(song)
-    }
-
-    /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
-    /// token or email.
-    private static func describe(_ error: any Error) -> String {
-        let e = error as NSError
-        return "\(e.domain) \(e.code) \(e.localizedDescription)"
-    }
-
     /// The store ID of the song that a queue entry plays, or nil if it is not one that we queued.
     /// CLA-302: it keeps the entry's song with that store ID for the library add
     /// (`AppleMusicReads.playing`); an entry with no song or no match clears it.
-    private func storeID(_ entry: Entry) -> String? {
+    func storeID(_ entry: Entry) -> String? {
         if let song = engine.songOf(entry), let id = queued.id(for: engine.keys(song)) {
             engine.see(entry, song: song, track: id)
             return id

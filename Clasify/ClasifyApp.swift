@@ -185,18 +185,7 @@ final class AppModel {
         let library = LibrespotLibrary(client: client, popularArtists: popularArtists)
         let player = SpotifyConnectPlayer(client: client, library: library)
         #endif
-        // #836 (Jason "ok" 13:03 JST 12-14): with the test flag `playlog.on` (read only, never
-        // written; `defaults write com.cappyai.mypod playlog.on -bool true`), the play log runs
-        // on the Mac too, and each line goes to the system log at the info level (memory only,
-        // not kept on disk), for `log stream --level info --predicate 'subsystem ==
-        // "com.cappyai.mypod" AND category == "playlog"'`. A line with a song or playlist name
-        // stays private there. Nothing is shown or sent. Off by default: the log lines cost
-        // enough to move a frame in the frame test. Remove the flag before 1.0.
-        if UserDefaults.standard.bool(forKey: "playlog.on") {
-            PlayLog.shared.start { line, names in
-                if names { playLogEcho.info("\(line, privacy: .private)") } else { playLogEcho.info("\(line, privacy: .public)") }
-            }
-        }
+        Self.echoPlayLog()
         // CLA-202: the shared Apple Music code gets the Mac's library covers and volume. Set
         // before the store exists, so before any Apple Music read.
         AppleMusicReads.covers = AppleMusicArt.shared
@@ -256,19 +245,7 @@ final class AppModel {
         #else
         let spotifyPause: @MainActor () -> Task<Void, Never>? = { [weak player] in player?.quitting }
         #endif
-        AppDelegate.quit = { [weak store, weak sender] done in
-            store?.send(.willQuit(openSeconds: BetaSender.msSinceProcessStart().map { Double($0) / 1000 }))
-            let flush = sender?.waiting == true ? sender : nil
-            let pause = spotifyPause()
-            guard flush != nil || pause != nil else { return false }
-            Task { @MainActor in
-                let flushing = Task { await flush?.flush(within: 2) }  // at the same time as the pause
-                await pause?.value
-                await flushing.value
-                done()
-            }
-            return true
-        }
+        Self.connectQuit(store: store, sender: sender, spotifyPause: spotifyPause)
         #if STORE
         // Leaving Settings with another service: Apple Music or On This Mac.
         store.onSetService = { [weak services, weak libraries] service in
@@ -311,24 +288,7 @@ final class AppModel {
         diagnostics = BetaDiagnostics { [weak store] in store?.send($0) }  // CLA-97 (A4): crash and hang reports
         let haptics = Haptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
-        #if !STORE
-        // Card BB: "Get Spotify App" opens Spotify's download page in the browser.
-        store.onGetSpotifyApp = {
-            if let url = URL(string: "https://www.spotify.com/download/mac/") { NSWorkspace.shared.open(url) }
-        }
-        #endif
-        // Card AX, screen 135: "Get Premium" opens Spotify's Premium page in the browser. On
-        // Apple Music, "Get Apple Music" opens Apple's page (card BM, change 259).
-        store.onGetPremium = { [weak store] in
-            let page = store?.state.service == .appleMusic ? "https://www.apple.com/apple-music/" : "https://www.spotify.com/premium/"
-            if let url = URL(string: page) { NSWorkspace.shared.open(url) }
-        }
-        // Card BM, change 258: "Open Settings" opens Privacy & Security > Media & Apple Music.
-        store.onOpenPrivacy = {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Media") {
-                NSWorkspace.shared.open(url)
-            }
-        }
+        Self.connectPages(store: store)
         // Card BI v2: "Get New Beta" opens the download page; "Quit" on the ended beta quits.
         // CLA-171: it downloads the newest DMG directly when the beta feed named a good one.
         #if !STORE
@@ -352,16 +312,7 @@ final class AppModel {
         ProblemReporter.shared.service = { [weak store] in store?.state.service.rawValue ?? "" }  // CLA-166
         ProblemReporter.shared.activated = { [weak store] in store?.state.activated ?? false }  // CG.3
         #endif
-        // A change made in the Spotify app shows when the user comes back to Clasify.
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak store] _ in
-            // The queue is .main, so this runs on the main actor.
-            MainActor.assumeIsolated {
-                store?.send(.activated)
-                store?.send(.checkActivation)  // CLA-146: back from the mail, the Activate screen asks at once
-            }
-        }
+        Self.checkWhenActive(store: store)
         // Setup shows the Spotify App screen (card BB) only when the app is missing and Spotify
         // is the service. Pick Your Music puts Spotify on top only when it is found (CLA-103).
         #if !STORE
@@ -387,7 +338,83 @@ final class AppModel {
         #else
         let spotifyWarm: @MainActor @Sendable (Bool) -> Void = { [weak player] on in if on { player?.prewarm() } else { player?.reset() } }
         #endif
-        ticker = Task { [weak store, artwork] in
+        ticker = Self.startBeat(store: store, artwork: artwork, spotifyWarm: spotifyWarm)
+    }
+
+    /// The play log in the system log, only with the test flag. Before the store exists.
+    private static func echoPlayLog() {
+        // #836 (Jason "ok" 13:03 JST 12-14): with the test flag `playlog.on` (read only, never
+        // written; `defaults write com.cappyai.mypod playlog.on -bool true`), the play log runs
+        // on the Mac too, and each line goes to the system log at the info level (memory only,
+        // not kept on disk), for `log stream --level info --predicate 'subsystem ==
+        // "com.cappyai.mypod" AND category == "playlog"'`. A line with a song or playlist name
+        // stays private there. Nothing is shown or sent. Off by default: the log lines cost
+        // enough to move a frame in the frame test. Remove the flag before 1.0.
+        if UserDefaults.standard.bool(forKey: "playlog.on") {
+            PlayLog.shared.start { line, names in
+                if names { playLogEcho.info("\(line, privacy: .private)") } else { playLogEcho.info("\(line, privacy: .public)") }
+            }
+        }
+    }
+
+    /// What a normal quit does before the app ends (`AppDelegate.quit`).
+    private static func connectQuit(store: Store, sender: BetaSender, spotifyPause: @escaping @MainActor () -> Task<Void, Never>?) {
+        AppDelegate.quit = { [weak store, weak sender] done in
+            store?.send(.willQuit(openSeconds: BetaSender.msSinceProcessStart().map { Double($0) / 1000 }))
+            let flush = sender?.waiting == true ? sender : nil
+            let pause = spotifyPause()
+            guard flush != nil || pause != nil else { return false }
+            Task { @MainActor in
+                let flushing = Task { await flush?.flush(within: 2) }  // at the same time as the pause
+                await pause?.value
+                await flushing.value
+                done()
+            }
+            return true
+        }
+    }
+
+    /// The buttons that open a web page or System Settings.
+    private static func connectPages(store: Store) {
+        #if !STORE
+        // Card BB: "Get Spotify App" opens Spotify's download page in the browser.
+        store.onGetSpotifyApp = {
+            if let url = URL(string: "https://www.spotify.com/download/mac/") { NSWorkspace.shared.open(url) }
+        }
+        #endif
+        // Card AX, screen 135: "Get Premium" opens Spotify's Premium page in the browser. On
+        // Apple Music, "Get Apple Music" opens Apple's page (card BM, change 259).
+        store.onGetPremium = { [weak store] in
+            let page = store?.state.service == .appleMusic ? "https://www.apple.com/apple-music/" : "https://www.spotify.com/premium/"
+            if let url = URL(string: page) { NSWorkspace.shared.open(url) }
+        }
+        // Card BM, change 258: "Open Settings" opens Privacy & Security > Media & Apple Music.
+        store.onOpenPrivacy = {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Media") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
+    /// What the app asks again each time it comes to the front.
+    private static func checkWhenActive(store: Store) {
+        // A change made in the Spotify app shows when the user comes back to Clasify.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak store] _ in
+            // The queue is .main, so this runs on the main actor.
+            MainActor.assumeIsolated {
+                store?.send(.activated)
+                store?.send(.checkActivation)  // CLA-146: back from the mail, the Activate screen asks at once
+            }
+        }
+    }
+
+    /// The app's beat: it runs until the store is gone.
+    private static func startBeat(
+        store: Store, artwork: ArtworkLoader, spotifyWarm: @escaping @MainActor @Sendable (Bool) -> Void
+    ) -> Task<Void, Never> {
+        Task { [weak store, artwork] in
             var beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             while !Task.isCancelled {
                 let asleep = FrameTest.on ? CACurrentMediaTime() : 0

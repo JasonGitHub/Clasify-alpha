@@ -348,94 +348,99 @@ extension ReducerRun {
 
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 
-        case .tracksLoaded(let token, let id, let tracks):
-            // CLA-173: read behind the covers, while they still show.
-            let onCovers = s.startOnCovers && s.startToken == token && top.screen == .coverFlow
-            // CLA-257: the panel that a cover tap opened, read while Now Playing is still over it.
-            let n = s.stack.count
-            let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
-            // Covers flow: the first read, after the flow faded to the main menu at its cap.
-            let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
-            // #1170: the read of the Duo inner display's albums, with no frame of its own.
-            let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
-            // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
-            let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
-            // #1259 way B: the early read of an album that rested in the middle, kept also when
-            // the strip moved on, so it is never read for nothing.
-            let innerEarly = s.inner.early?.token == token && !(top.loading && top.token == token)
-            // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
-            let onTop = top.loading && top.token == token
-            let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
-            // #1264 point 5: a retry read that MENU left: its songs are kept, no screen changes.
-            let left = s.firstRunBox.value.leftRetries.remove(token) != nil
-            guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop || left else { return }  // stale load
-            defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
-            if let read = tracks {
-                let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
-                if let i = s.library.firstIndex(where: { $0.id == id }) {
-                    s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
-                } else if id == Playlist.likedSongsID {
-                    s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
-                } else {
-                    s.library.append(Playlist(id: id, name: "", tracks: tracks))
-                }
-                s.loadedTracks.insert(id)
-                s.readAt[id] = now
-            }
-            if innerEarly {
-                s.inner.early = nil
-                // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
-                if !innerSongs { return }
-            }
-            if left { return }
-            if late { return firstRunLateRead(ok: tracks != nil) }
-            if s.firstRunBox.value.retryRead == token && top.token == token { return firstRunRetryAnswered(ok: tracks != nil) }
-            if inner { return innerReadAnswered(ok: tracks != nil) }
-            if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
-            if underNow {
-                s.stack[n - 2].loading = false
-                s.stack[n - 2].error = s.offline || tracks == nil
-                if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
-                    s.stack[n - 2].sel = row
-                    s.stack[n - 2].off = max(row - panelRows + 1, 0)
-                }
-                s.panelSong = nil
-                if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
-                return
-            }
-            if let i = flowUnder {
-                if tracks != nil, s.coverFlowHoldAt != nil { return }  // the hold's end opens it
-                s.stack[i].loading = false
-                s.stack[i].error = s.offline || tracks == nil
-                if !s.stack[i].error { placeCoverFlow(at: i) }
-                return
-            }
-            // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
-            if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, top.screen == .coverFlow, top.token == token { return }
-            if onCovers {
-                s.startOnCovers = false; s.startToken = nil
-                if tracks == nil || s.offline { return toast("Can’t reach \(s.words.service)") }
-                return startList(id)  // an empty album plays nothing: the covers stay
-            }
-            if top.screen == .yourMusic, let tracks, !s.offline {
-                // Card AY, change 191: "Getting your music" stays until every name has shown.
-                // CLA-74: when the read at login ended before the playlist list came, it also
-                // waits for the list. The bar and the counts end full, also if the last reports
-                // come late; the count also sets the pace (changes 266 and 267).
-                s.readDone = tracks.count; s.readTotal = tracks.count
-                s.readAlbums = Set(tracks.compactMap { $0.album?.id }).count
-                if s.firstReadSongs == nil { s.firstReadSongs = tracks.count; s.firstReadSongsAt = now }
-                firstRunSongCovers(tracks)
-                // The iPhone's first run shows no names list, so it does not wait for it (CTO, case 11).
-                let names = !firstRunRunsNow()
-                let listPending = names && s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists))
-                if listPending { s.namesHold = .infinity }
-                if listPending || (names && s.namesAt > 0 && holdForNames()) { return }
-            }
-            finishLoad(token, ok: tracks != nil)
-            if top.screen == .yourMusic && !top.error { endFirstRead() }
+        case .tracksLoaded(let token, let id, let tracks): tracksLoaded(token, id, tracks)
         default: break
         }
+    }
+
+    /// `.tracksLoaded`: a list's first read ended.
+    /// Out of `applyLibrary`, with its own debug stack frame.
+    @inline(never) private mutating func tracksLoaded(_ token: Int, _ id: String, _ tracks: [Track]?) {
+        // CLA-173: read behind the covers, while they still show.
+        let onCovers = s.startOnCovers && s.startToken == token && top.screen == .coverFlow
+        // CLA-257: the panel that a cover tap opened, read while Now Playing is still over it.
+        let n = s.stack.count
+        let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
+        // Covers flow: the first read, after the flow faded to the main menu at its cap.
+        let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
+        // #1170: the read of the Duo inner display's albums, with no frame of its own.
+        let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
+        // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
+        let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
+        // #1259 way B: the early read of an album that rested in the middle, kept also when
+        // the strip moved on, so it is never read for nothing.
+        let innerEarly = s.inner.early?.token == token && !(top.loading && top.token == token)
+        // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
+        let onTop = top.loading && top.token == token
+        let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
+        // #1264 point 5: a retry read that MENU left: its songs are kept, no screen changes.
+        let left = s.firstRunBox.value.leftRetries.remove(token) != nil
+        guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop || left else { return }  // stale load
+        defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
+        if let read = tracks {
+            let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
+            if let i = s.library.firstIndex(where: { $0.id == id }) {
+                s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
+            } else if id == Playlist.likedSongsID {
+                s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
+            } else {
+                s.library.append(Playlist(id: id, name: "", tracks: tracks))
+            }
+            s.loadedTracks.insert(id)
+            s.readAt[id] = now
+        }
+        if innerEarly {
+            s.inner.early = nil
+            // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
+            if !innerSongs { return }
+        }
+        if left { return }
+        if late { return firstRunLateRead(ok: tracks != nil) }
+        if s.firstRunBox.value.retryRead == token && top.token == token { return firstRunRetryAnswered(ok: tracks != nil) }
+        if inner { return innerReadAnswered(ok: tracks != nil) }
+        if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
+        if underNow {
+            s.stack[n - 2].loading = false
+            s.stack[n - 2].error = s.offline || tracks == nil
+            if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
+                s.stack[n - 2].sel = row
+                s.stack[n - 2].off = max(row - panelRows + 1, 0)
+            }
+            s.panelSong = nil
+            if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
+            return
+        }
+        if let i = flowUnder {
+            if tracks != nil, s.coverFlowHoldAt != nil { return }  // the hold's end opens it
+            s.stack[i].loading = false
+            s.stack[i].error = s.offline || tracks == nil
+            if !s.stack[i].error { placeCoverFlow(at: i) }
+            return
+        }
+        // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
+        if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, top.screen == .coverFlow, top.token == token { return }
+        if onCovers {
+            s.startOnCovers = false; s.startToken = nil
+            if tracks == nil || s.offline { return toast("Can’t reach \(s.words.service)") }
+            return startList(id)  // an empty album plays nothing: the covers stay
+        }
+        if top.screen == .yourMusic, let tracks, !s.offline {
+            // Card AY, change 191: "Getting your music" stays until every name has shown.
+            // CLA-74: when the read at login ended before the playlist list came, it also
+            // waits for the list. The bar and the counts end full, also if the last reports
+            // come late; the count also sets the pace (changes 266 and 267).
+            s.readDone = tracks.count; s.readTotal = tracks.count
+            s.readAlbums = Set(tracks.compactMap { $0.album?.id }).count
+            if s.firstReadSongs == nil { s.firstReadSongs = tracks.count; s.firstReadSongsAt = now }
+            firstRunSongCovers(tracks)
+            // The iPhone's first run shows no names list, so it does not wait for it (CTO, case 11).
+            let names = !firstRunRunsNow()
+            let listPending = names && s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists))
+            if listPending { s.namesHold = .infinity }
+            if listPending || (names && s.namesAt > 0 && holdForNames()) { return }
+        }
+        finishLoad(token, ok: tracks != nil)
+        if top.screen == .yourMusic && !top.error { endFirstRead() }
     }
     /// A list read again and a list read for the covers, out of `applyLibrary`: one function
     /// for all of them came near the 512 KB of a macOS test thread (CLA-187, CLA-306).
