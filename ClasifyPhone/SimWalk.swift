@@ -110,11 +110,13 @@ actor SimWalkCovers {
 
     /// #1425: the walk's large library in place of this one (`SimWalkRun.large`).
     static var large: SimWalkLarge?
+    /// #1453: the songs of the walk's own files in place of this one (`SimWalkRun.own`).
+    static var own: [Track]?
 
     let words = LibraryWords.appleMusic
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 
-    func playlists() async -> [Playlist]? { await read(); return Self.large?.playlists() ?? Self.lists }
+    func playlists() async -> [Playlist]? { await read(); return Self.large?.playlists() ?? (Self.own == nil ? Self.lists : []) }
     func rereadPlaylists() async -> [Playlist]? { await playlists() }
     func reread(_ playlist: String) async -> [Track]? { await tracks(of: playlist) }
     func track(_ id: String) async -> Track? { Self.songs.first { $0.id == id } }
@@ -128,7 +130,9 @@ actor SimWalkCovers {
         await read()
         if let large = Self.large { return await large.tracks(of: playlist) }
         let songs: [Track]
-        if Album.isID(playlist) {
+        if let own = Self.own {
+            songs = Album.isID(playlist) ? Album.songs(playlist, in: own) : Playlist.isArtistID(playlist) ? [] : own
+        } else if Album.isID(playlist) {
             songs = Album.songs(playlist, in: Self.songs)
         } else if playlist.hasPrefix("applemusic:playlist:sw"), let p = Int(playlist.dropFirst("applemusic:playlist:sw".count)) {
             let start = (p * 37) % Self.songs.count
@@ -342,6 +346,7 @@ actor SimWalkCovers {
         await samplePass()
         await shot("done")
         await large()
+        await own()
     }
 
     /// First build of the album screen (CTO 12:57 JST 12-23): the phone turns on its side by a

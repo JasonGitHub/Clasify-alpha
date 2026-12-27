@@ -24,7 +24,7 @@ extension AppState {
         case .playlist(let id)?, .artist(let id)?, .artistSongs(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
             let songs = known ? tracks(in: id) : []
-            let picks = Self.albums(songs, seed: artSeed, count: mainArtCount)
+            let picks = Self.albums(withoutExtraOwnCovers(songs), seed: artSeed, count: mainArtCount)
             if !picks.isEmpty { mainArt = picks; artPicked = nil } else if let song = songWaitingForCover(songs) { mainArt = [song]; artPicked = nil }
             return
         case .nowPlaying?:
@@ -33,6 +33,7 @@ extension AppState {
             pool = library.filter { !Playlist.isHidden($0.id) && loadedTracks.contains($0.id) }
                 .flatMap(\.tracks).filter { offline?.has($0) ?? true }  // CLA-365: offline, downloaded songs only
             if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
+            pool = withoutExtraOwnCovers(pool)
         default:
             pool = artPool  // CLA-303: Cover Flow's albums and playlists
             // CLA-315 (Jason 01:11 JST 12-15: the cover changed several times on the first load):
@@ -59,7 +60,7 @@ extension AppState {
     /// covers come (offline, all in) or Apple has none for it: the covers that show stay, as before.
     func songWaitingForCover(_ songs: [Track]) -> Track? {
         guard !coverReads.running.isEmpty, songs.contains(where: \.coverUnknown) else { return nil }
-        return songs.first
+        return songs.first { $0.coverID == nil }  // #1453: never an own cover that waits for the album's server cover
     }
 
     /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
@@ -80,7 +81,7 @@ extension AppState {
         var seen: Set<String> = []
         var albums: Set<String> = []
         var pool: [Track] = []
-        for track in albumTracks where offline?.has(track) ?? true {
+        for track in withoutExtraOwnCovers(albumTracks.filter { offline?.has($0) ?? true }) {
             // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
             guard let id = track.coverID else { continue }
             if let album = track.album?.id, !albums.insert(album).inserted { continue }
@@ -88,7 +89,7 @@ extension AppState {
             pool.append(track)
         }
         for playlist in playlists {
-            guard let cover = Self.coverFlowCover(playlist), seen.insert(cover.small).inserted else { continue }
+            guard let cover = coverFlowCover(playlist), seen.insert(cover.small).inserted else { continue }
             pool.append(Track(id: playlist.id, title: playlist.name, artist: "", duration: 0, coverID: cover.small, largeCoverID: cover.large))
         }
         return pool

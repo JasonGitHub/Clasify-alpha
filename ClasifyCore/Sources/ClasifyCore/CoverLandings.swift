@@ -63,9 +63,14 @@ extension AppState {
             guard reads.running.contains(landing.list) else { return false }
             reads.answers[landing.list, default: .init()].landed.merge(landing.covers) { _, new in new }
             reads.answers[landing.list, default: .init()].none.formUnion(landing.none)
-            fillUnknownCovers(none: landing.none) { id in landing.covers[id].map { ($0.small, $0.large) } }
+            fillUnknownCovers(none: landing.none, overOwn: features.ownCovers) { id in landing.covers[id].map { ($0.small, $0.large) } }
             if landing.step == .ended {
                 reads.running.remove(landing.list); reads.ended += 1
+                // #1453: an own cover that waited for the album's server cover (`withoutExtraOwnCovers`).
+                if features.ownCovers, landing.list == albumsList,
+                   library.first(where: { $0.id == landing.list })?.tracks.contains(where: { $0.coverID.map(LibraryCover.isOne) == true }) == true {
+                    albumLists = AlbumListCache()
+                }
                 if !loadedTracks.contains(landing.list) {  // before the names: they take it in
                     reads.held.remove(landing.list)
                     if let tracks = landing.tracks { reads.answers[landing.list, default: .init()].full = tracks }

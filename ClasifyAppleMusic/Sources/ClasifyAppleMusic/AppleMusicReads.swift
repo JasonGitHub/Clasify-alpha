@@ -12,6 +12,8 @@ public enum AppleMusicReads {
     /// Library covers for songs with no usable MusicKit cover (the Mac: `AppleMusicArt`). The
     /// app sets it once at launch, before the store exists, so before any read.
     public static var covers: any LibraryCovers = NoLibraryCovers()
+    /// #1453: the pictures stored with the songs (the iPhone). `AppleMusicLibrary` sets it.
+    static var own: (any OwnCoverSource)?
 
     /// A song from the user's library, or else from the catalog. nil for an unknown ID, or a
     /// song that neither read found. Throws the first read's error when no read found it and a
@@ -525,6 +527,14 @@ public enum AppleMusicReads {
             for entry in albums {
                 for _ in entry.songs { tracks[i].album = entry.album; i += 1 }
             }
+        }
+        if let own, early?.rest == nil {  // #1453 (log only): all the covers are in
+            var check: [OwnCoverSong] = [], i = 0
+            for entry in albums where check.count < 3 {  // one song of each album
+                if let song = entry.songs.first, let cover = tracks[i].coverID, !LibraryCover.isOne(cover) { check.append(ownSong(song)) }
+                i += entry.songs.count
+            }
+            Task { [check] in await own.libraryRead(check: check) }
         }
         return tracks
     }

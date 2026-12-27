@@ -66,17 +66,23 @@ extension AppState {
     }
 
     /// Each read song whose cover is not known takes the one that `cover` gives it, by song ID; one
-    /// in `none` has no cover. Nothing else of a song changes. The lists are written once: each
+    /// in `none` has no cover. `overOwn` (#1453, this launch's answer): a song with an own cover,
+    /// remembered from the last launches, takes the answer too. Nothing else of a song changes. The lists are written once: each
     /// write makes the album lists again (`AlbumListCache`).
-    mutating func fillUnknownCovers(none: Set<String> = [], _ cover: (String) -> (small: String, large: String?)?) {
+    mutating func fillUnknownCovers(none: Set<String> = [], overOwn: Bool = false, _ cover: (String) -> (small: String, large: String?)?) {
         func filled(_ tracks: [Track]) -> [Track]? {
             var out = tracks, changed = false
-            for i in out.indices where out[i].coverID == nil && out[i].coverUnknown {
+            for i in out.indices {
+                let own = overOwn && out[i].coverID.map(LibraryCover.isOne) == true
+                guard own || (out[i].coverID == nil && out[i].coverUnknown) else { continue }
                 if let c = cover(out[i].id) {
+                    if own && out[i].coverID == c.small { continue }
                     out[i].coverID = c.small
                     out[i].largeCoverID = c.large
                 } else if !none.contains(out[i].id) {
                     continue
+                } else {
+                    (out[i].coverID, out[i].largeCoverID) = (nil, nil)
                 }
                 out[i].coverUnknown = false
                 changed = true

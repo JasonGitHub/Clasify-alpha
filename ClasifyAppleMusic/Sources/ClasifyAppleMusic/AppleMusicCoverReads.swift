@@ -22,6 +22,11 @@ extension AppleMusicReads {
         return covers
     }
 
+    /// #1453: a song as the phone's library is asked for it.
+    nonisolated static func ownSong(_ song: Song) -> OwnCoverSong {
+        .init(id: song.id.rawValue, key: LibraryKey.of(title: song.title, artist: song.artistName, album: song.albumTitle), title: song.title)
+    }
+
     typealias Cover = CatalogCover
 
     /// The cover addresses of an Artwork that `CoverURL` allows, or nil:
@@ -74,14 +79,22 @@ extension AppleMusicReads {
     /// #1425: `CatalogCoverReader` says what to ask and matches the answers.
     /// `early` (`ListFirst`): the answer after 1 s at the latest, the other covers after it.
     static func catalogCovers(_ songs: [Song], early: ListFirst.Early? = nil) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
+        let bare = named("catalog keys") { songs.filter { cover($0.artwork) == nil } }
         let wanted = named("catalog keys") {
-            songs.compactMap { song -> CatalogCoverReader.Song? in
-                guard cover(song.artwork) == nil else { return nil }
+            bare.compactMap { song -> CatalogCoverReader.Song? in
                 let key: CatalogKey
                 if let id = catalogID(song) { key = .id(id) }
                 else if let isrc = song.isrc, !isrc.isEmpty { key = .isrc(isrc) }
                 else { return nil }
                 return .init(id: song.id.rawValue, album: song.albumTitle, key: key)
+            }
+        }
+        // #1453: the songs with no server cover of their own, for the pictures stored with them.
+        let mine = own.map { source in
+            OwnCovers(songs: bare.map(\.id.rawValue)) { ids in
+                let asked = Set(ids)
+                // The keys only for these songs, off the main thread.
+                return await source.find(await Task.detached { bare.filter { asked.contains($0.id.rawValue) }.map(ownSong) }.value)
             }
         }
         var asked = 0
@@ -91,13 +104,13 @@ extension AppleMusicReads {
         let found: CatalogCoverReader.Covers
         if let early {
             let read = await catalogReader.coversEarly(
-                for: wanted, saved: saved, now: Dependencies.live.now(), wanted: early.wanted,
+                for: wanted, saved: saved, now: Dependencies.live.now(), wanted: early.wanted, own: mine,
                 ask: { await early.turn(); return await askCatalog($0) }, land: early.found)
             found = read.covers
             early.rest = read.rest
             asked = found.unknown.count
         } else {
-            found = await catalogReader.covers(for: wanted, saved: saved, now: Dependencies.live.now()) {
+            found = await catalogReader.covers(for: wanted, saved: saved, now: Dependencies.live.now(), own: mine) {
                 asked += $0.count
                 return await askCatalog($0)
             }

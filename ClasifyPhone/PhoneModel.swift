@@ -13,14 +13,14 @@ import UIKit
 @MainActor @Observable
 final class PhoneModel {
     let store: Store
-    /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
-    /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
+    /// The album covers that the skin draws: MusicKit Artwork URLs, and for a library song with no
+    /// server cover the picture stored with it (#1453, `PhoneOwnPictures`). The phone draws the main menu and Now Playing covers large (CLA-202), so the
     /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
     /// 500 MB (#1355; 300 MB from CLA-307), so they show at launch before the network answers (Jason 17:34 JST 12-12).
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
-        largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear, fetch: PhoneModel.walkCovers)
+        libraryImage: PhoneModel.ownPicture, largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear, fetch: PhoneModel.walkCovers)
     /// The cover files on disk (CLA-202), also read for Cover Flow's small copies (CLA-308 part 1).
     private static let coverStore = DiskCoverStore.inCaches()
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
@@ -33,8 +33,10 @@ final class PhoneModel {
     /// (`SimHand`, real covers): the network as before.
     #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.on ? SimWalk.coverFetch : nil
+    private static let ownPicture = SimWalk.on ? SimWalkOwn.picture : PhoneOwnPictures.picture
     #else
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = nil
+    private static let ownPicture = PhoneOwnPictures.picture
     #endif
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
@@ -119,7 +121,7 @@ final class PhoneModel {
         NetworkPathLog.shared.start()
         let volume = PhoneVolume()
         let player = AppleMusicPlayer(volume: volume)
-        let library = AppleMusicLibrary(covers: NoLibraryCovers())
+        let library = AppleMusicLibrary(covers: NoLibraryCovers(), own: PhoneOwnCovers())
         // CLA-303: the main menu's covers move only with Reduce Motion off and the app in front.
         var env = Dependencies.live
         env.artMoves = {

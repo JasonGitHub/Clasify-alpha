@@ -4,8 +4,9 @@ import Foundation
 /// songs' Apple Music cover IDs between launches, in one file in its Caches folder beside the
 /// cover files (`coverIDs.json`). After a restart with no network, a list read has no catalog
 /// cover IDs, but the songs keep the ones remembered, and their pictures are still on disk: Cover
-/// Flow and the albums show their covers. Only cover addresses that `CoverDisk` keeps, with the
-/// library song IDs they belong to; no names or other library data. The phone only.
+/// Flow and the albums show their covers. Only cover addresses that `CoverDisk` keeps and
+/// the IDs of own covers (#1453, `LibraryCover`), with the library song IDs they belong to; no
+/// names or other library data. The phone only.
 ///
 /// The file is one table: each cover once (`small`, `large`), and each song with the place of
 /// its cover. At most `cap` songs: the songs of the lists read most recently stay.
@@ -115,16 +116,17 @@ extension AppState {
     /// 3. the remembered songs that no read of this launch named, in their order.
     /// A song is named once. A song that a read answered with no cover is named with none, so
     /// a remembered cover ID of it is dropped; a song whose cover the read could not find
-    /// (`coverUnknown`) leaves the remembered one in place. Only covers that `CoverDisk` keeps.
+    /// (`coverUnknown`) leaves the remembered one in place. Only covers that `CoverDisk` keeps, and own covers.
     /// At most `cap` songs: the first ones in this order stay.
     public func coverIDsToRemember(cap: Int = CoverIDTable.cap) -> CoverIDTable {
         var b = CoverIDTable.Builder(cap: cap)
         var named: Set<String> = []
+        func keeps(_ cover: String) -> Bool { CoverDisk.keeps(cover) || LibraryCover.isOne(cover) }
         func take(_ t: Track) {
             if t.coverID == nil && t.coverUnknown { return }  // not answered: the remembered one may stay
             guard named.insert(t.id).inserted else { return }
-            guard let small = t.coverID, CoverDisk.keeps(small) else { return }
-            b.add(t.id, small: small, large: t.largeCoverID.flatMap { CoverDisk.keeps($0) ? $0 : nil })
+            guard let small = t.coverID, keeps(small) else { return }
+            b.add(t.id, small: small, large: t.largeCoverID.flatMap { keeps($0) ? $0 : nil })
         }
         let lists = library.indices.filter { loadedTracks.contains(library[$0].id) || !library[$0].tracks.isEmpty }
         let order = lists.sorted { a, b in
