@@ -23,7 +23,7 @@ public enum InnerTurn: String, Equatable, Sendable {
     public static func of(width: Double, height: Double, displayShortSide side: Double,
                           turns: PhoneTurns, lastWide: InnerTurn, upsideDown: Bool = false) -> InnerTurn {
         guard turns == .wideOnly, height > width, width > 0,
-              side >= PhoneScreen.innerMinSide, side < PhoneScreen.iPadMinSide else { return .none }
+              DisplayKind(shortSide: side) == .duoInner else { return .none }
         let portraitTurn: InnerTurn = lastWide == .left ? .left : .right
         return upsideDown ? (portraitTurn == .left ? .right : .left) : portraitTurn
     }
@@ -84,10 +84,9 @@ extension PhoneScreen {
     /// #1267 way B: `shape` as the app sends it, when the app may turn `turns`. A tall window on
     /// the Duo's inner display that turns wide only is sent as `.wide`: the album screen stays and
     /// is drawn turned (`InnerTurn`). Anything else is `sent(_:displayShortSide:)`.
-    public static func sent(_ shape: PhoneScreen, displayShortSide side: Double, turns: PhoneTurns,
-                            innerScreenShown: Bool = innerScreenShown) -> PhoneScreen {
-        if innerScreenShown, turns == .wideOnly, shape == .tall, side >= innerMinSide, side < iPadMinSide { return .wide }
-        return sent(shape, displayShortSide: side, innerScreenShown: innerScreenShown)
+    public static func sent(_ shape: PhoneScreen, displayShortSide side: Double, turns: PhoneTurns) -> PhoneScreen {
+        if turns == .wideOnly, shape == .tall, DisplayKind(shortSide: side) == .duoInner { return .wide }
+        return sent(shape, displayShortSide: side)
     }
 }
 
