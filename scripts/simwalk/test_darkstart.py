@@ -16,7 +16,7 @@ def frame(color, rows=H, under=(0, 0, 0)):
 
 
 def film(*pictures):
-    return [(i / 60, p) for i, p in enumerate(pictures)]
+    return [(i / 60, p, W) for i, p in enumerate(pictures)]
 
 
 DARK = frame((0x22, 0x26, 0x2B), 32)
@@ -49,20 +49,38 @@ class DarkStart(unittest.TestCase):
             cover = b"".join(bytes((c + n) % 256 for c in base) for n in range(64))
             self.assertLess(darkstart.light(cover) / 2, darkstart.LIMIT, a)  # at most half a frame
 
+    def test_a_red_check_names_the_light_area_and_the_frame_after_it(self):
+        # A light area in the right half, 12 rows from row 8, and one row of text at the bottom.
+        text = bytes((0xF2, 0xF4, 0xF6)) * W
+        area = (bytes((0x22, 0x26, 0x2B)) * 20 + bytes((0xE3, 0xE5, 0xE8)) * 20) * 12
+        lit = bytes(W * 8 * 3) + area + bytes(W * (H - 21) * 3) + text
+        after = bytes(W * (H - 1) * 3) + text
+        pictures = film(frame(SETTINGS), lit, lit, after, DARK)
+        self.assertEqual(darkstart.proof(pictures), [(1, "darkstart-light"), (3, "darkstart-after")])
+        lines, ok = darkstart.check(pictures)
+        self.assertFalse(ok)
+        self.assertIn("darkstart-light: 0.017 s, light 8.8 %, light area x 320 to 640, y 128 to 320 of 640 x 1280 (15 squares)", lines[-3])
+        self.assertIn("darkstart-after: 0.050 s, light 1.2 %, no light area", lines[-2])
+
+    def test_a_light_part_to_the_end_has_no_frame_after_it(self):
+        white = frame((0xE3, 0xE5, 0xE8))
+        self.assertEqual(darkstart.proof(film(DARK, white, white)), [(1, "darkstart-light")])
+        self.assertEqual(darkstart.proof(film(DARK, DARK)), [])
+
     def test_no_film_fails(self):
         self.assertFalse(darkstart.check([])[1])
         self.assertFalse(darkstart.check(film(DARK, DARK))[1])  # the app never came
 
     def test_frames_are_read_back(self):
         data = b"F 0.5 %d %d\n" % (W, H) + DARK + b"F 0.75 %d %d\n" % (W, H) + DARK
-        self.assertEqual(darkstart.frames(data), [(0.5, DARK), (0.75, DARK)])
+        self.assertEqual(darkstart.frames(data), [(0.5, DARK, W), (0.75, DARK, W)])
         with self.assertRaises(ValueError):
             darkstart.frames(data[:-1])
 
     def test_only_the_gate_fails_the_job(self):
         def run(gate):
             stdin = types.SimpleNamespace(buffer=io.BytesIO(b""))
-            with mock.patch.object(darkstart, "GATE", gate), mock.patch("sys.stdin", stdin), mock.patch("builtins.print"):
+            with mock.patch.object(darkstart, "GATE", gate), mock.patch("sys.stdin", stdin), mock.patch("sys.argv", ["darkstart.py"]), mock.patch("builtins.print"):
                 return darkstart.main()
         self.assertEqual((run(False), run(True)), (0, 1))
 
