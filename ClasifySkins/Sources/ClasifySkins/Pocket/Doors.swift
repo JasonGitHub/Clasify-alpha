@@ -142,6 +142,9 @@ extension EnvironmentValues {
 /// must cover the content too: SwiftUI animates an offset where the content is drawn, so a
 /// scoped `.animation(nil)` or `.transaction(_:body:)` does not stop it (run 52302767714).
 struct DoorHalf: ViewModifier {
+    /// Under this the doors are shut (0.15 pt), and the screen at rest keeps its own animations:
+    /// the closing stage may end a rounding error above 0.
+    static let shut = 0.001
     let side: Double
     @Environment(\.doorsStage) private var stage
 
@@ -149,7 +152,7 @@ struct DoorHalf: ViewModifier {
         content
             .offset(x: side * stage.open * Pocket.paneWidth)
             .opacity(side < 0 ? 1 - stage.open : 1)
-            .transaction { [open = stage.open] in if open > 0 { $0.animation = nil } }
+            .transaction { [open = stage.open] in if open > Self.shut { $0.animation = nil } }
     }
 }
 
