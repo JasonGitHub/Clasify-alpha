@@ -238,7 +238,9 @@ extension ReducerRun {
             // Repeat work (build 138: 5 playlist rereads in 16 s, all the same): the same
             // playlists (IDs, names, order) are no change. A playlist's songs that changed come
             // with its own reread (`tracksRefreshed` below) or a library change (`libraryStale`).
-            if s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
+            // #1463: nor is the first list of a launch, which read together with the All list: that
+            // one has its songs already.
+            if !s.readAheadBox.value.listWithAll, s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
         case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
             if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.allTracks(in: id) {
                 s.readAt[Playlist.allSongsID] = -.infinity  // CLA-367: kept cover IDs are no change
@@ -283,6 +285,7 @@ extension ReducerRun {
         case .playlistsRefreshed(let playlists):
             // Not asked for in this session, for example from before a sign-out.
             guard s.refreshing.remove(AppState.readKey(.playlists)) != nil else { return }
+            s.readAheadBox.value.listWithAll = false
             defer { readAgainIfOld(AppState.readKey(.playlists)) }
             // CLA-74: Liked Songs was read first, and "Getting your music" waits for the list.
             let waiting = s.namesHold == .infinity

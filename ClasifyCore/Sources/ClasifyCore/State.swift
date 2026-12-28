@@ -706,6 +706,10 @@ struct ReadAheadState: Equatable, Sendable {
     /// CLA-335: the All list, read at launch together with Albums (not the `reading` key).
     /// When its read ends with no list, it is skipped too.
     var alongside: String?
+    /// #1463: the token of the main menu's own Albums read that the launch reads joined.
+    var joined: Int?
+    /// #1463: the first playlist list and the All list started together, and the list is not in yet.
+    var listWithAll = false
 }
 
 /// CLA-183: Search's part of AppState.
