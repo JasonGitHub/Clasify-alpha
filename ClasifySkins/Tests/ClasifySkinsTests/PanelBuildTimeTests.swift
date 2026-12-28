@@ -8,9 +8,9 @@ import Testing
 
 /// #1457 (report only): the turn of a Cover Flow cover to its song panel drops frames on Jason's
 /// iPhone at the same two places. These tests step the turn and the flight by hand, one update at a
-/// time, with 1, 10, 25 and 100 songs, and print the main thread's time at each step. The panel shows
-/// about 10 rows in every case with 10 songs or more, so a time that grows with the songs is time
-/// for rows that nobody sees. The times are printed, not checked: a CI Mac's speed changes.
+/// time, with 1, 10, 25 and 100 songs, and print the main thread's time at each step. The cause: the
+/// panel built a row for every song, and about 9 fit. The tests check the rows it builds. The times
+/// are printed, not checked: a CI Mac's speed changes.
 @MainActor @Suite(.serialized, .windowTurn) struct PanelBuildTimeTests {
     final class Model: ObservableObject {
         @Published var place = 0.0
@@ -45,11 +45,17 @@ import Testing
         return m
     }
 
-    @Test func theTurnsTimePerStepBySongs() throws { try measure(flight: false) }
-    @Test func theFlightsTimePerStepBySongs() throws { try measure(flight: true) }
+    @Test func theTurnBuildsOnlyTheRowsOnScreen() throws { try measure(flight: false) }
+    @Test func theFlightBuildsOnlyTheRowsOnScreen() throws { try measure(flight: true) }
 
-    private func measure(flight: Bool) throws {
+    /// The way before #1457: the same count sees a row for each of the 100 songs.
+    @Test(arguments: [false, true]) func theCountSeesEveryRowOfTheOldWay(flight: Bool) throws {
+        try measure(flight: flight, everyRow: true)
+    }
+
+    private func measure(flight: Bool, everyRow: Bool = false) throws {
         PlayLog.shared.start()
+        let name = flight ? "flight" : "turn"
         let size = CGSize(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight - 19)
         for count in Self.songs {
             let (state, art) = PocketSnapshotTests().panelState(
@@ -59,6 +65,7 @@ import Testing
             let model = Model()
             let window = TestWindow.open(size: size, Scene(model: model, flight: flight, state: state, panel: panel)
                 .environment(\.artwork, art)
+                .environment(\.panelBuildsEveryRow, everyRow)
                 .environment(\.pocketMeasures, Self.measures))
             defer { window.close() }
             _ = update(window)
@@ -73,14 +80,19 @@ import Testing
                     back[i].append(update(window))
                 }
             }
-            let name = flight ? "flight" : "turn"
             // The rig works: the update at the middle does some work (0.0 ms: no update ran).
             #expect((there[4].max() ?? 0) > 0.05, "\(name), \(count) songs: the step after the middle drew nothing")
-            print("panel time \(name), \(count) songs, there: \(Self.line(there))")
-            print("panel time \(name), \(count) songs, back: \(Self.line(back))")
+            print("panel time \(name)\(everyRow ? " (every row)" : ""), \(count) songs, there: \(Self.line(there))")
+            print("panel time \(name)\(everyRow ? " (every row)" : ""), \(count) songs, back: \(Self.line(back))")
         }
-        for line in PlayLog.shared.text.split(separator: "\n") where line.contains("song panel built") { print(line) }
-        #expect(PlayLog.shared.text.contains("song panel built (\(flight ? "flight" : "turn")): 100 rows, 9 fit"))
+        let lines = PlayLog.shared.text.split(separator: "\n").filter { $0.contains("song panel built (\(name))") }
+        for line in lines { print(line) }
+        for count in Self.songs {
+            // 9 rows fit at the list's top, so 9 are on screen.
+            let built = everyRow ? count : min(count, 9)
+            #expect(lines.contains { $0.contains("): \(count) songs, \(built) rows built, \(min(count, 9)) fit, ") },
+                    "\(name), \(count) songs: \(built) rows expected")
+        }
     }
 
     /// One update of the window, its layout and its drawing: the main thread's own (CPU) time, in
@@ -104,9 +116,9 @@ import Testing
     }
 
     @Test func theLogLineHasCountsAndTimesOnly() {
-        #expect(PanelBuild.line(copy: "turn", songs: 100, shown: 9, seconds: 0.0437)
-            == "song panel built (turn): 100 rows, 9 fit, 43.7 ms")
-        #expect(PanelBuild.line(copy: "flight", songs: 1, shown: 9, seconds: 0.001)
-            == "song panel built (flight): 1 rows, 1 fit, 1.0 ms")
+        #expect(PanelBuild.line(copy: "turn", songs: 100, built: 10, shown: 9, seconds: 0.0437)
+            == "song panel built (turn): 100 songs, 10 rows built, 9 fit, 43.7 ms")
+        #expect(PanelBuild.line(copy: "flight", songs: 1, built: 1, shown: 9, seconds: 0.001)
+            == "song panel built (flight): 1 songs, 1 rows built, 1 fit, 1.0 ms")
     }
 }
