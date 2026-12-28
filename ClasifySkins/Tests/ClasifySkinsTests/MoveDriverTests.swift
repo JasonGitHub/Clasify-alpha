@@ -439,6 +439,11 @@ extension MoveDriverTests {
         #expect(d.clock.doors(entering: false, seq: 4, came: 4) == first)
         #expect(d.clock.doors(entering: true, seq: 6, came: 6) == next)
         #expect(d.clock.doors(entering: false, seq: 5, came: 5) == next)
+        // The old main menu under Cover Flow: only when it leaves with doors that open.
+        #expect(d.clock.opensDoors(leaving: 4) == first)
+        #expect(!d.clock.opensDoors(leaving: 6))  // on the screen now
+        d.begin(seq: 7, length: length, curve: curve, at: 0.2, forward: false, doors: true)  // MENU: the doors close
+        #expect(!d.clock.opensDoors(leaving: 6))
     }
 
     /// No change for a single move: a lone push and a lone pop give today's place at each tick

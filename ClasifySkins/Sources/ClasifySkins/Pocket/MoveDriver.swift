@@ -220,6 +220,10 @@ public struct MoveClock: Sendable {
         (entering ? moves.first { $0.seq == came } : move(leaving: seq))?.doors
     }
 
+    /// #1459: whether a screen last shown at `seq` leaves with the doors that open: the main menu
+    /// under Cover Flow.
+    func opensDoors(leaving seq: Int) -> Bool { move(leaving: seq).map { $0.doors && $0.forward } ?? false }
+
     private func progress(of move: Move) -> Double {
         if move.done { return 1 }
         if move.pending { return 0 }  // CLA-375: SwiftUI has not drawn its first frame yet
@@ -334,10 +338,14 @@ struct ClockedSide: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         let place = place
         let _ = report(place.side)  // CLA-375: log only
+        // #1459: under Cover Flow, the old main menu is not drawn: its copy opens the doors
+        // (`PocketScreen.doorsMenu`). At side -1 its halves are out of the screen.
+        let under = !entering && clock?.opensDoors(leaving: seq) == true
         switch kind {
         case .push: content.modifier(Push(side: place.side)).environment(\.navForward, place.forward)
         case .screen:
-            content.modifier(Self.screenMove(side: place.side)).environment(\.navForward, place.forward)
+            content.modifier(Self.screenMove(side: under ? -1 : place.side))
+                .environment(\.navForward, under || place.forward)
                 .environment(\.navDoors, doors)
                 .environment(\.moveTraceName, trace == nil ? "" : "screen \(entering ? "in" : "out") \(entering ? came : seq)")  // CLA-393: log only
         }

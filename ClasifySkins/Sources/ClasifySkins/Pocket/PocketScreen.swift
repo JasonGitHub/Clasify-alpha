@@ -518,13 +518,16 @@ struct PocketScreen: View {
     }
 
     /// The doors open as the main menu's removal did: from closed (`side` 0) to open (-1).
+    /// #1459: a second press takes this copy away while it opens. It stays for the
+    /// move's time, and the move clock still opens it: once open, nothing of it shows.
     private var doorsOpen: AnyTransition {
+        let gone = AnyTransition.opacity.animation(.linear(duration: 0).delay(DoorsStage.openTime))
         // `doorsMenu` is nil with Reduce Motion, so the way never is `.none` here.
         if MoveWay.of(reduceMotion: false, driver: moveDriver != nil) == .clocked {  // move-120 plan 3
             return .asymmetric(insertion: ClockedSide.entering(.screen, seq: state.navSeq, came: state.wholeCame, from: 0, to: -1),
-                               removal: .identity)
+                               removal: gone)
         }
-        return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: .identity)
+        return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: gone)
     }
 
     @ViewBuilder var body: some View {

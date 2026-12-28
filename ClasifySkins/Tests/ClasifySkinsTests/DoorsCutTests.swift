@@ -39,10 +39,10 @@ import Testing
 
     /// One window read: the seconds since the first press, the left edges in points of the door's
     /// blue cover and the old menu's green one (nil: not drawn), how blue the old menu's selected
-    /// row is (0 without `oldRow`), the red marks, and how far the clock had the doors open one
-    /// tick earlier, 0...1.
+    /// row is (0 without `oldRow`), the red marks, and how far the clock had the doors open (0...1)
+    /// at the last tick and one tick earlier.
     struct Read {
-        let time: Double, open: Double, door: Double?, old: Double?, oldRow: Int, marks: [Double], image: CGImage
+        let time: Double, open: Double, now: Double, door: Double?, old: Double?, oldRow: Int, marks: [Double], image: CGImage
     }
 
     /// A picture's colors, RGBA, top row first.
@@ -73,9 +73,9 @@ import Testing
     }
 
     /// `oldRow`: the height of the old menu's selected row, as a part of the screen.
-    static func read(_ image: CGImage, at time: Double, open: Double = 0, oldRow: Double? = nil) -> Read {
+    static func read(_ image: CGImage, at time: Double, open: Double = 0, now: Double = 0, oldRow: Double? = nil) -> Read {
         let pixels = Pixels(image)
-        return Read(time: time, open: open, door: pixels.left(2, by: 80), old: pixels.left(1, by: 25),
+        return Read(time: time, open: open, now: now, door: pixels.left(2, by: 80), old: pixels.left(1, by: 25),
                     oldRow: oldRow.map { pixels.blue(at: $0) } ?? 0, marks: Move.markers(image), image: image)
     }
 
@@ -126,7 +126,7 @@ import Testing
         var opened = Move.go(model.state, to: [.main, .coverFlow])
         opened.mainArt = covers("blue")
         model.state = opened
-        var images: [(Double, Double, CGImage)] = [], open = 0.0
+        var images: [(Double, Double, Double, CGImage)] = [], open = 0.0
         var cut: Double? = second == nil ? 0 : nil
         while CACurrentMediaTime() - begun < max(1.3, after + 1) {
             if cut == nil, let second, CACurrentMediaTime() - begun >= after {
@@ -137,9 +137,9 @@ import Testing
             driver.tick(at: CACurrentMediaTime())
             open = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
             try await BrightnessFadeTests.wait(1.0 / 120)
-            if let image = CoverEdgeTests.windowImage(window) { images.append((CACurrentMediaTime() - begun, before, image)) }
+            if let image = CoverEdgeTests.windowImage(window) { images.append((CACurrentMediaTime() - begun, before, open, image)) }
         }
-        let reads = images.map { read($0.2, at: $0.0, open: $0.1, oldRow: oldRow) }
+        let reads = images.map { read($0.3, at: $0.0, open: $0.1, now: $0.2, oldRow: oldRow) }
         for r in reads { save(r.image, name + String(format: "-%04d", Int(r.time * 1000))) }
         func text(_ x: Double?) -> String { x.map { String(format: "%.0f", $0) } ?? "-" }
         print("doors cut \(name): second press at \(Int((cut ?? 0) * 1000)) ms; ms:door/clock/old cover/old row/marks: "
@@ -175,6 +175,7 @@ import Testing
         // The clock moves the doors, and nothing holds them back. A gone door is past the screen.
         for r in reads.drop(while: { $0.door == nil }) {
             #expect((r.door ?? 2 * middle) > middle * (1 + r.open) - 8, "\(name): the right door is late at \(r.time) s")
+            #expect(r.door != nil || r.now > 0.85, "\(name): the right door went away at \(r.time) s")
         }
         let first = reads.firstIndex { $0.door != nil } ?? 0
         #expect(reads[first...].allSatisfy { $0.old == nil }, "\(name): the old menu's cover shows under Cover Flow")
