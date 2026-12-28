@@ -395,6 +395,8 @@ public struct AppState: Equatable, Sendable {
     public internal(set) var systemDark = false
     /// CLA-406: turns `Features.artistAlbums` off. Only tests set it.
     public var artistAlbumsOff = false
+    /// #1473, tests only: `Features.letterLists` on before it is on for everyone. A reset keeps it.
+    public var letterListsOn = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
@@ -534,9 +536,9 @@ public struct AppState: Equatable, Sendable {
     var offlineBox = Heap(PhoneOffline()) {
         didSet { if oldValue.value.filter != offlineBox.value.filter { albumLists = AlbumListCache() } }
     }
-    /// The times of the last Cover Flow wheel steps, at most `features.fastSpin.steps`.
+    /// The times of the last wheel steps on Cover Flow, or on a list of `letterList` (#1473), at most `features.fastSpin.steps`.
     public var coverFlowSteps: [Double] = []
-    /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
+    /// While Cover Flow, or a list of `letterList` (#1473), shows the big letter: each wheel step jumps to the next or previous
     /// letter. 0 when the letter is hidden.
     public var letterUntil: Double = 0
     public var toast = ""

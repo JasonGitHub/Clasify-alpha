@@ -9,7 +9,7 @@ import Testing
 /// size reader read 951 x 951 and 669 x 951 in turn (4,784 lines). In a real 669 x 951 window,
 /// the reader must read the window only, the turned skin must be laid out at 951 x 669, and a
 /// skin not turned must get the window's size as before.
-@MainActor @Suite(.serialized) struct InnerTurnWindowTests {
+@MainActor @Suite(.serialized, .windowTurn) struct InnerTurnWindowTests {
     /// The sizes read, in order.
     @MainActor final class Reads {
         var window: [CGSize] = []

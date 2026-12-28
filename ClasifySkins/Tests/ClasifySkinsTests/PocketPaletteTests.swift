@@ -49,6 +49,14 @@ import Testing
         #expect(p.emptyCoverDimBottom == nil && p.emptyCoverDimNote == nil)
     }
 
+    /// #1473: the letter's box, on the lists and on Cover Flow. White and the Mac have the built
+    /// color. Dark has the toast's grey.
+    @Test func theLetterBox() {
+        #expect(PocketPalette.mac.letterBox == color(0x1c2026, 0.78) && PocketPalette.white.letterBox == color(0x1c2026, 0.78))
+        #expect(PocketPalette.dark.letterBox == PocketPalette.dark.toastBox)
+        #expect(PocketPalette.dark.letterBox == color(0x545d68, 0.74))
+    }
+
     @Test func darkListsAndMessages() {
         let p = PocketPalette.dark
         expect(p.glass, [(0, 0x22262b), (1, 0x121417)], "glass")

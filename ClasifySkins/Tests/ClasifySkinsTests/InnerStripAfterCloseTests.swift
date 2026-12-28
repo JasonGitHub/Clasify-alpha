@@ -12,7 +12,7 @@ import Testing
 /// in a window, make the same slow drag once on a screen never opened and once just after a
 /// close (by the close action and by a page swipe), and read where the middle album's cover is
 /// drawn in each frame: the two drags must draw the same.
-@MainActor @Suite(.serialized) struct InnerStripAfterCloseTests {
+@MainActor @Suite(.serialized, .windowTurn) struct InnerStripAfterCloseTests {
     typealias Rig = InnerFrameRateTests.Rig
 
     static func wait(_ seconds: Double) async throws { try await BrightnessFadeTests.wait(seconds) }

@@ -7,7 +7,7 @@ import Testing
 
 /// #1457: the song panel builds only the rows on screen. It must look the same as with a row for
 /// every song, pixel by pixel: the phone and the Mac, light and dark, the turn and the flight.
-@MainActor @Suite(.serialized) struct PanelRowsOnScreenTests {
+@MainActor @Suite(.serialized, .longPictures) struct PanelRowsOnScreenTests {
     /// For every place in short and long lists: at most one row more than fit, no row on screen
     /// is missing, and the selected row is there.
     @Test func atMostOneRowMoreThanFits() {
