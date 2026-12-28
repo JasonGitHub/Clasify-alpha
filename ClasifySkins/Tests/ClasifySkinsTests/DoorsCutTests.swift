@@ -39,8 +39,8 @@ import Testing
 
     /// One window read: the seconds since the first press, the left edges in points of the door's
     /// blue cover and the old menu's green one (nil: not drawn), how blue the old menu's selected
-    /// row is (0 without `oldRow`), the red marks, and how far the clock had the doors open (0...1)
-    /// at the last tick and one tick earlier.
+    /// row is (0 without `oldRow`), the red marks, and how far the clock had the doors open (0...1):
+    /// `open` one tick before the read, `now` when the picture was taken.
     struct Read {
         let time: Double, open: Double, now: Double, door: Double?, old: Double?, oldRow: Int, marks: [Double], image: CGImage
     }
@@ -137,13 +137,17 @@ import Testing
             driver.tick(at: CACurrentMediaTime())
             open = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
             try await BrightnessFadeTests.wait(1.0 / 120)
-            if let image = CoverEdgeTests.windowImage(window) { images.append((CACurrentMediaTime() - begun, before, open, image)) }
+            // The second press's own move begins in this wait and brings the clock to its time
+            // (`MoveClock.begin`), so the clock is read again: the picture shows that time (run
+            // 52317213702: ticked at 188 ms of the move, drawn at about 317 ms, when the doors are gone).
+            let drawn = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
+            if let image = CoverEdgeTests.windowImage(window) { images.append((CACurrentMediaTime() - begun, before, drawn, image)) }
         }
         let reads = images.map { read($0.3, at: $0.0, open: $0.1, now: $0.2, oldRow: oldRow) }
         for r in reads { save(r.image, name + String(format: "-%04d", Int(r.time * 1000))) }
         func text(_ x: Double?) -> String { x.map { String(format: "%.0f", $0) } ?? "-" }
-        print("doors cut \(name): second press at \(Int((cut ?? 0) * 1000)) ms; ms:door/clock/old cover/old row/marks: "
-              + reads.map { "\(Int($0.time * 1000)):\(text($0.door))/\(text(middle * (1 + $0.open)))/\(text($0.old))/\($0.oldRow)/" + $0.marks.map { String(format: "%.0f", $0) }.joined(separator: ",") }
+        print("doors cut \(name): second press at \(Int((cut ?? 0) * 1000)) ms; ms:door/clock/drawn clock/old cover/old row/marks: "
+              + reads.map { "\(Int($0.time * 1000)):\(text($0.door))/\(text(middle * (1 + $0.open)))/\(text(middle * (1 + $0.now)))/\(text($0.old))/\($0.oldRow)/" + $0.marks.map { String(format: "%.0f", $0) }.joined(separator: ",") }
                 .joined(separator: " "))
         return reads
     }
