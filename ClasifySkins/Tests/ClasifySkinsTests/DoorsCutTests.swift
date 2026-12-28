@@ -248,13 +248,14 @@ import Testing
     struct HalfScene: View {
         @ObservedObject var model: HalfModel
         let plain: Bool
+        var side = 1.0
         var body: some View {
             Color.black.overlay(alignment: .topLeading) {
                 Group {
                     if plain {
                         Color.blue.offset(x: model.open * Pocket.paneWidth)
                     } else {
-                        Color.blue.modifier(DoorHalf(side: 1)).environment(\.doorsStage, stage)
+                        Color.blue.modifier(DoorHalf(side: side)).environment(\.doorsStage, stage)
                     }
                 }
                 .frame(width: Move.size.width, height: Move.size.height)
@@ -281,6 +282,20 @@ import Testing
         let x = try #require(Pixels(image).left(2, by: 80))
         print("doors cut half \(plain ? "plain" : "door"): \(x) pt, 0.3 s after its place went to \(Self.middle)")
         #expect(plain ? x < Self.middle - 30 : abs(x - Self.middle) < 2)
+    }
+
+    /// The left door's fade is not animated either: half open, it is half faded at once.
+    @Test func anotherMovesAnimationDoesNotFadeTheDoorLate() async throws {
+        let model = HalfModel()
+        let window = TestWindow.open(size: Move.size, HalfScene(model: model, plain: false, side: -1))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(0.3)
+        model.open = 0.5
+        try await BrightnessFadeTests.wait(0.3)
+        let image = try #require(CoverEdgeTests.windowImage(window))
+        let blue = Pixels(image).blue(at: 0.9)
+        print("doors cut half fade: blue \(blue) of 255, 0.3 s after it went to half")
+        #expect(blue > 90 && blue < 165)
     }
 
     /// MENU while the doors open: the doors close again over Cover Flow. The menu's cover is never
