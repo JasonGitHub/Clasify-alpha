@@ -74,6 +74,8 @@ import Testing
                 }
             }
             let name = flight ? "flight" : "turn"
+            // The rig works: the update at the middle does some work (0.0 ms: no update ran).
+            #expect((there[4].max() ?? 0) > 0.05, "\(name), \(count) songs: the step after the middle drew nothing")
             print("panel time \(name), \(count) songs, there: \(Self.line(there))")
             print("panel time \(name), \(count) songs, back: \(Self.line(back))")
         }
@@ -81,13 +83,17 @@ import Testing
         #expect(PlayLog.shared.text.contains("song panel built (\(flight ? "flight" : "turn")): 100 rows, 9 fit"))
     }
 
-    /// One update of the window, its layout and its drawing, in milliseconds.
+    /// One update of the window, its layout and its drawing: the main thread's own (CPU) time, in
+    /// milliseconds. SwiftUI makes the update at the end of a run loop pass, so the loop must run
+    /// and be about to wait: a pass with a 0 s limit never waits, and the first Mac run read 0.0 ms
+    /// at every step. The CPU clock leaves the wait out.
     private func update(_ window: NSWindow) -> Double {
-        let start = CACurrentMediaTime()
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        for _ in 0..<2 { _ = CFRunLoopRunInMode(.defaultMode, 0.002, false) }
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         CATransaction.flush()
-        return (CACurrentMediaTime() - start) * 1000
+        return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000
     }
 
     /// "0.48: 0.6, 0.52: 41.0": each step's middle time.
