@@ -79,11 +79,14 @@ import Testing
     func boxHas(_ color: (fill: UInt32, opacity: Double), _ with: CGImage, _ without: CGImage, _ phone: Phone, x: CGFloat, y: CGFloat) throws -> Bool {
         let strip = CGRect(x: x - 27, y: y - 20, width: 8, height: 40)
         let p = try shots.part(with, phone, strip), under = try shots.part(without, phone, strip)
-        let (fill, opacity) = color
-        let ink = [fill >> 16, fill >> 8, fill].map { Double($0 & 0xff) }
         try #require(p.count == under.count && !p.isEmpty)
-        return p.indices.allSatisfy { i in
-            i % 4 == 3 || abs(Double(p[i]) - (ink[i % 4] * opacity + Double(under[i]) * (1 - opacity))) <= 3
+        let fill: UInt32 = color.fill, opacity: Double = color.opacity
+        let ink: [Double] = [Double(fill >> 16 & 0xff), Double(fill >> 8 & 0xff), Double(fill & 0xff)]
+        return p.indices.allSatisfy { (i: Int) -> Bool in
+            if i % 4 == 3 { return true }  // the alpha
+            let ground: Double = Double(under[i]) * (1 - opacity)
+            let want: Double = ink[i % 4] * opacity + ground
+            return abs(Double(p[i]) - want) <= 3
         }
     }
 
