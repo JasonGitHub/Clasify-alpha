@@ -53,6 +53,8 @@ struct PocketPalette: Equatable, Sendable {
     var rowSpeaker: Color
     /// Every scroll bar: lists, song panel, About.
     var scrollBar: Color
+    /// #1473: the box of the big letter on Artists, Albums and Songs. Cover Flow's box is not from here.
+    var letterBox: Color
 
     // MARK: Now Playing and Brightness
 
@@ -173,6 +175,7 @@ extension PocketPalette {
         rowLine: Color(hex: 0x000000, opacity: 0.02),
         rowSpeaker: Color(hex: 0x6993c5),
         scrollBar: Color(hex: 0x5d6772),
+        letterBox: Color(hex: 0x1c2026, opacity: 0.78),
         nowTitle: Color(hex: 0x000000),
         nowLine: Color(hex: 0x1e1e1e),
         nowCount: Color(hex: 0x292929),
@@ -243,6 +246,7 @@ extension PocketPalette {
         rowLine: Color(hex: 0xffffff, opacity: 0.05),
         rowSpeaker: Color(hex: 0x7fb2ea),
         scrollBar: Color(hex: 0x8f99a3),
+        letterBox: Color(hex: 0x4a525c, opacity: 0.9),
         nowTitle: Color(hex: 0xffffff),
         nowLine: Color(hex: 0xe4e7ea),
         nowCount: Color(hex: 0xc9ced4),
