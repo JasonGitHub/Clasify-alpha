@@ -11,7 +11,7 @@ private let drawScale = 4
 /// Dark Mode on Now Playing, its bars and sliders, Brightness, the empty cover and the loading
 /// shapes (Designer 3's dark-mode-build-spec.md). The palette test pins the numbers; the others
 /// read drawn pixels, so a view that keeps a built color fails.
-@Suite(.serialized) @MainActor struct DarkNowPlayingTests {
+@Suite(.serialized, .longPictures) @MainActor struct DarkNowPlayingTests {
     /// A picture's pixels in sRGB, read by place in points.
     struct Pixels {
         let bytes: [UInt8], width: Int, height: Int

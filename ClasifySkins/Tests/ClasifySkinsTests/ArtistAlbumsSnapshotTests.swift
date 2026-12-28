@@ -10,7 +10,7 @@ import Testing
 /// so each picture is compared with an Artists screen that has those names. Made-up names and
 /// drawn covers only. Pictures for the MATCH at 3x:
 /// `artist-albums-<phone>-<state>-<white or dark>.png`.
-@Suite(.serialized) @MainActor struct ArtistAlbumsSnapshotTests {
+@Suite(.serialized, .longPictures) @MainActor struct ArtistAlbumsSnapshotTests {
     typealias Phone = PocketSnapshotTests.Phone
     static let artist = "applemusic:artist:70"
     static let few = ["Amber Rooms", "Harbor Lights", "Night Ferry", "Slow Weather"]

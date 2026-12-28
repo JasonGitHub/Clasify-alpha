@@ -17,7 +17,7 @@ import Testing
 /// "myPod"); a read that works lets the rows arrive; a failed read goes back to "Can’t reach".
 /// These tests check the states, every frame read back from a real window, the Mac (unchanged),
 /// and save the MATCH pictures (Pro Max, 3x) when `SNAPSHOT_DIR` is set.
-@MainActor @Suite(.serialized) struct PhoneRetryNoSetupTests {
+@MainActor @Suite(.serialized, .windowTurn) struct PhoneRetryNoSetupTests {
     static func env(_ now: Double) -> Dependencies { Dependencies(now: { now }, random: { _ in 0 }) }
 
     /// The phone on "Can’t reach Apple Music": Hello, Allow, the first read fails at 105, the
