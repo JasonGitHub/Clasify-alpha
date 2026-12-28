@@ -39,7 +39,7 @@ import Testing
         var loading = false
     }
 
-    static let places = [
+    nonisolated static let places = [
         Place(name: "short", songs: 3, sel: 1, off: 0),
         Place(name: "top", songs: 100, sel: 0, off: 0),
         Place(name: "middle", songs: 100, sel: 52, off: 47),
