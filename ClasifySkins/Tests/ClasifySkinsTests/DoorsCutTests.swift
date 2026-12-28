@@ -327,6 +327,13 @@ import Testing
         }
     }
 
+    /// A screen at rest has shut doors, its title bar and its names, whichever way the last move
+    /// went: Cover Flow after MENU on its song panel keeps the doors' kind, with the way back.
+    @Test(arguments: [true, false]) func aScreenAtRestHasShutDoors(forward: Bool) {
+        let rest = DoorsStage(side: 0, forward: forward)
+        #expect(abs(rest.open) < DoorHalf.shut && abs(rest.headerY) < 0.001 && rest.names == 1, "\(rest)")
+    }
+
     /// The left door's fade is not animated either: half open, it is half faded at once.
     @Test func anotherMovesAnimationDoesNotFadeTheDoorLate() async throws {
         let model = HalfModel()
