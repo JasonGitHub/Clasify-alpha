@@ -619,13 +619,13 @@ struct CoverEdge: GeometryEffect {
     }
 }
 
-/// The big letter of a fast spin (card AG): a 62 point box, radius 10, dark 78%, with the
-/// letter in bold 40 white, over the middle cover. It fades in over 0.15 s and out over 0.3 s.
+/// The big letter of a fast spin (card AG): a 62 point box, radius 10, in the look's
+/// color (`PocketPalette.letterBox`), with the letter in bold 40 white, over the middle cover. It
+/// fades in over 0.15 s and out over 0.3 s.
 /// #1473: also on Artists, Albums and Songs (`PocketList`), in the middle of the list.
 struct LetterBox: View {
     let letter: String?
-    /// On a list: no offset, the list's overlay centers it, and the box has the look's color
-    /// (`PocketPalette.letterBox`): the built one does not show on a dark list.
+    /// On a list: no offset, the list's overlay centers it.
     var onList = false
     /// The letter that fades out after the spin ends.
     @State private var last = ""
@@ -638,7 +638,7 @@ struct LetterBox: View {
         Text(letter ?? last)
             .pocketFont(40, bold: true).foregroundStyle(.white)
             .frame(width: 62, height: 62)
-            .background(RoundedRectangle(cornerRadius: 10).fill(onList ? palette.letterBox : Color(hex: 0x1c2026).opacity(0.78)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(palette.letterBox))
             .opacity(letter == nil ? 0 : 1)
             .animation(reduceMotion ? nil : .linear(duration: letter == nil ? 0.3 : 0.15), value: letter == nil)
             .offset(x: onList ? 0 : Pocket.screenWidth / 2 - 31, y: onList ? 0 : m.flowTop + m.flowSide / 2 - 31)
