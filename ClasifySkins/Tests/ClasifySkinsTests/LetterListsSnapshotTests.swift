@@ -68,15 +68,27 @@ import Testing
                       width: CGFloat(maxX - minX + 1) / k, height: CGFloat(maxY - minY + 1) / k)
     }
 
+    /// The box's color in `with`: at each pixel of its left part, beside the letter, `fill` at
+    /// `opacity` over the pixel of `without`. `x` and `y`: the box's middle.
+    func boxHas(_ fill: UInt32, _ opacity: Double, _ with: CGImage, _ without: CGImage, _ phone: Phone, x: CGFloat, y: CGFloat) throws -> Bool {
+        let strip = CGRect(x: x - 27, y: y - 20, width: 8, height: 40)
+        let p = try shots.part(with, phone, strip), under = try shots.part(without, phone, strip)
+        let ink = [fill >> 16, fill >> 8, fill].map { Double($0 & 0xff) }
+        try #require(p.count == under.count && !p.isEmpty)
+        return p.indices.allSatisfy { i in
+            i % 4 == 3 || abs(Double(p[i]) - (ink[i % 4] * opacity + Double(under[i]) * (1 - opacity))) <= 3
+        }
+    }
+
     func save(_ image: CGImage, _ name: String) throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
         let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
         try #require(png).write(to: URL(fileURLWithPath: dir).appendingPathComponent("letter-lists-\(name).png"))
     }
 
-    /// The letter on each list, on both phones in White and Dark: the pictures. In White the box is
-    /// measured: 62 units, in the middle of the list, and nothing else on the screen changes. With
-    /// no letter, each list has the pixels that it has with the switch off.
+    /// The letter on each list, on both phones in White and Dark: the pictures. The box is
+    /// measured: its color, 62 units, in the middle of the list, and nothing else on the screen changes.
+    /// With no letter, each list has the pixels that it has with the switch off.
     @Test func theLetterIsInTheMiddleOfEachList() throws {
         let art = try shots.covers()
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
@@ -94,16 +106,17 @@ import Testing
                     let whole = CGRect(x: 0, y: 0, width: 300, height: PocketMeasures.phone.screenHeight)
                     let a = try shots.part(after, phone, whole), b = try shots.part(shots.shot(off, phone, scheme, art), phone, whole)
                     #expect(a.count == b.count && PixelDiff.worst(a, b) == 0, "\(phone.name) \(name) \(look): today's pixels")
-                    guard scheme == .light else { continue }  // the dark box is close to the dark list's color
+                    let (fill, opacity): (UInt32, Double) = scheme == .dark ? (0x4a525c, 0.9) : (0x1c2026, 0.78)
+                    #expect(try boxHas(fill, opacity, picture, after, phone, x: x, y: 151.75), "\(phone.name) \(name) \(look): the box's color")
                     let box = try changed(picture, after, phone)
-                    #expect(abs(box.midX - x) < 0.5 && abs(box.midY - 151.75) < 0.5, "\(phone.name) \(name) \(box)")
-                    #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(name) \(box)")
+                    #expect(abs(box.midX - x) < 0.5 && abs(box.midY - 151.75) < 0.5, "\(phone.name) \(name) \(look) \(box)")
+                    #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(name) \(look) \(box)")
                 }
             }
         }
     }
 
-    /// Cover Flow's box stays where it was: over the middle cover, 62 units.
+    /// Cover Flow's box stays as it was, in White and in Dark: over the middle cover, 62 units, its color.
     @Test func coverFlowsBoxDoesNotMove() throws {
         let art = try shots.covers(), m = PocketMeasures.phone
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
@@ -112,9 +125,14 @@ import Testing
             s.top.sel = 20
             var spin = s
             spin.letterUntil = 1
-            let box = try changed(shots.shot(spin, phone, .light, art), shots.shot(s, phone, .light, art), phone)
-            #expect(abs(box.midX - 150) < 0.5 && abs(box.midY - (19 + m.flowTop + m.flowSide / 2)) < 0.5, "\(phone.name) \(box)")
-            #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(box)")
+            let y = 19 + m.flowTop + m.flowSide / 2
+            for scheme in [ColorScheme.light, .dark] {
+                let with = try shots.shot(spin, phone, scheme, art), without = try shots.shot(s, phone, scheme, art)
+                #expect(try boxHas(0x1c2026, 0.78, with, without, phone, x: 150, y: y), "\(phone.name) \(scheme): the built color")
+                let box = try changed(with, without, phone)
+                #expect(abs(box.midX - 150) < 0.5 && abs(box.midY - y) < 0.5, "\(phone.name) \(scheme) \(box)")
+                #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(scheme) \(box)")
+            }
         }
     }
 }

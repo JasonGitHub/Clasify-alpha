@@ -624,19 +624,21 @@ struct CoverEdge: GeometryEffect {
 /// #1473: also on Artists, Albums and Songs (`PocketList`), in the middle of the list.
 struct LetterBox: View {
     let letter: String?
-    /// On a list: no offset, the list's overlay centers it.
+    /// On a list: no offset, the list's overlay centers it, and the box has the look's color
+    /// (`PocketPalette.letterBox`): the built one does not show on a dark list.
     var onList = false
     /// The letter that fades out after the spin ends.
     @State private var last = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// CLA-202: centered over the middle cover (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         Text(letter ?? last)
             .pocketFont(40, bold: true).foregroundStyle(.white)
             .frame(width: 62, height: 62)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1c2026).opacity(0.78)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(onList ? palette.letterBox : Color(hex: 0x1c2026).opacity(0.78)))
             .opacity(letter == nil ? 0 : 1)
             .animation(reduceMotion ? nil : .linear(duration: letter == nil ? 0.3 : 0.15), value: letter == nil)
             .offset(x: onList ? 0 : Pocket.screenWidth / 2 - 31, y: onList ? 0 : m.flowTop + m.flowSide / 2 - 31)
