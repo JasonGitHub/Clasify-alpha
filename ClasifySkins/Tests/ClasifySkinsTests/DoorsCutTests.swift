@@ -234,8 +234,9 @@ import Testing
     /// Once the doors are gone, the song panel is drawn as when it opens from Cover Flow at rest,
     /// where the glass went away long before: the edges, where a glass left behind shows, too.
     @Test func afterTheDoorsTheGlassIsAsToday() async throws {
-        let cut = try #require(try await Self.open("rest-cut", after: 0.06, second: Self.panel).last?.image)
-        let rest = try #require(try await Self.open("rest-late", after: 0.8, second: Self.panel).last?.image)
+        let cutReads = try await Self.open("rest-cut", after: 0.06, second: Self.panel)
+        let restReads = try await Self.open("rest-late", after: 0.8, second: Self.panel)
+        let cut = try #require(cutReads.last?.image), rest = try #require(restReads.last?.image)
         let a = Pixels(cut).bytes, b = Pixels(rest).bytes
         let differ = zip(a, b).filter { abs(Int($0) - Int($1)) > 2 }.count
         print("doors cut glass: \(differ) of \(a.count) bytes differ from the panel opened at rest")
@@ -276,7 +277,8 @@ import Testing
         try await BrightnessFadeTests.wait(0.3)
         model.open = 1
         try await BrightnessFadeTests.wait(0.3)
-        let x = try #require(Pixels(try #require(CoverEdgeTests.windowImage(window))).left(2, by: 80))
+        let image = try #require(CoverEdgeTests.windowImage(window))
+        let x = try #require(Pixels(image).left(2, by: 80))
         print("doors cut half \(plain ? "plain" : "door"): \(x) pt, 0.3 s after its place went to \(Self.middle)")
         #expect(plain ? x < Self.middle - 30 : abs(x - Self.middle) < 2)
     }
