@@ -1,0 +1,359 @@
+import AppKit
+import ClasifyCore
+import QuartzCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// #1459: Center on Cover Flow in the main menu, and a second press while the doors still open. On
+/// the phone, the covers on the menu's right half slid left over the left half, and Cover Flow came
+/// in from the right: the doors were drawn as a push. These tests read a real window. The menu's
+/// copy that opens the doors (`PocketScreen.doorsMenu`) has a blue cover, and the old main menu under
+/// Cover Flow, which must not show, has a green one, and its blue row is the last one, not the first.
+/// Red marks are the left edges of the screens. The library has albums, with grey covers.
+@MainActor @Suite(.serialized, .windowTurn) struct DoorsCutTests {
+    typealias Move = ReduceMotionOffMoveTests
+
+    struct Scene: View {
+        @ObservedObject var model: Move.Model
+        let driver: MoveDriver
+        let mode: ColorScheme
+        let art: Artwork
+        var body: some View {
+            PocketScreen(state: model.state, bezel: false)
+                .environment(\.pocketMeasures, .phone)
+                .environment(\.moveDriver, driver)
+                .environment(\.moveMarker, { AnyView(Color(red: 1, green: 0, blue: 0)) })
+                .environment(\.artwork, art)
+                .modifier(PhonePalette(state: model.state))
+                .environment(\.colorScheme, mode)
+                .environment(\.reduceMotionOverride, false)
+                .frame(width: Pocket.screenWidth, height: Move.size.height, alignment: .topLeading)
+                .clipped()
+        }
+    }
+
+    /// The middle of the screen: the right door's left edge at rest.
+    static let middle = Double(Pocket.paneWidth)
+
+    /// One window read: the seconds since the first press, the left edges in points of the door's
+    /// blue cover and the old menu's green one (nil: not drawn), how blue the old menu's selected
+    /// row is (0 without `oldRow`), the red marks, and how far the clock had the doors open (0...1):
+    /// `open` one tick before the read, `now` when the picture was taken.
+    struct Read {
+        let time: Double, open: Double, now: Double, door: Double?, old: Double?, oldRow: Int, marks: [Double], image: CGImage
+    }
+
+    /// A picture's colors, RGBA, top row first.
+    struct Pixels {
+        let width: Int, height: Int, bytes: [UInt8]
+        init(_ image: CGImage) {
+            width = image.width; height = image.height
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let ctx = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            ctx?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            self.bytes = bytes
+        }
+        /// The first column, in points, of the row under the list and the gloss where the color
+        /// part `c` is `by` over the two others.
+        @MainActor func left(_ c: Int, by: Int) -> Double? {
+            let row = height * 9 / 10
+            return (0..<width).first { x in
+                let i = (row * width + x) * 4
+                return (0..<3).allSatisfy { $0 == c || Int(bytes[i + c]) - Int(bytes[i + $0]) > by }
+            }.map { Double($0) * Move.size.width / Double(width) }
+        }
+        /// Blue over red in the middle of the pane, at `y` (a part of the screen's height).
+        func blue(at y: Double) -> Int {
+            let i = (min(height - 1, Int(y * Double(height))) * width + width / 4) * 4
+            return Int(bytes[i + 2]) - Int(bytes[i])
+        }
+    }
+
+    /// `oldRow`: the height of the old menu's selected row, as a part of the screen.
+    static func read(_ image: CGImage, at time: Double, open: Double = 0, now: Double = 0, oldRow: Double? = nil) -> Read {
+        let pixels = Pixels(image)
+        return Read(time: time, open: open, now: now, door: pixels.left(2, by: 80), old: pixels.left(1, by: 25),
+                    oldRow: oldRow.map { pixels.blue(at: $0) } ?? 0, marks: Move.markers(image), image: image)
+    }
+
+    /// The middle of the selected row in the pane, as a part of the screen's height.
+    static func selectedRow(_ image: CGImage) -> Double? {
+        let pixels = Pixels(image)
+        let rows = (0..<100).map { (Double($0) + 0.5) / 100 }.filter { pixels.blue(at: $0) > 80 }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return (first + last) / 2
+    }
+
+    /// The mean difference of two pictures, 0...255.
+    static func difference(_ a: CGImage, _ b: CGImage) -> Double {
+        let a = CoverEdgeTests.Grey(a).values, b = CoverEdgeTests.Grey(b).values
+        guard a.count == b.count, !a.isEmpty else { return 255 }
+        return zip(a, b).reduce(0) { $0 + abs($1.0 - $1.1) } / Double(a.count)
+    }
+
+    /// The main menu, Center on Cover Flow, and `second` (the state after the second press) `after`
+    /// seconds later. Reads the window for 1.3 s from the first press, and 1 s from the second, on the real clock.
+    static func open(_ name: String, mode: ColorScheme = .light, after: Double = 0,
+                     second: ((AppState) -> AppState)?) async throws -> [Read] {
+        let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 1, blue: 0))
+        let blue = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 1))
+        let grey = try #require(PocketSnapshotTests.solidImage(red: 0.5, green: 0.5, blue: 0.5))
+        func covers(_ cover: String) -> [ClasifyCore.Track] {
+            [ClasifyCore.Track(id: cover, title: "T", artist: "A", duration: 100, coverID: cover)]
+        }
+        var state = PocketSnapshotTests().swipeLibrary().0  // twelve albums
+        state.setupDone = true
+        if mode == .dark { state.darkMode = .on }
+        state.stack = [Frame(screen: .main)]
+        state.top.sel = state.rows(for: state.top).count - 1
+        state.mainArt = covers("green")
+        let model = Move.Model(state: state, reduceMotion: false), driver = MoveDriver()
+        let window = TestWindow.open(size: Move.size, Scene(
+            model: model, driver: driver, mode: mode,
+            art: Artwork { $0 == "green" ? green : $0 == "blue" ? blue : grey }))
+        defer { window.orderOut(nil); window.close() }
+        for _ in 0..<40 {
+            driver.tick(at: CACurrentMediaTime())
+            try await BrightnessFadeTests.wait(1.0 / 60)
+        }
+        let rest = read(try #require(CoverEdgeTests.windowImage(window)), at: 0)
+        let oldRow = try #require(selectedRow(rest.image), "\(name): no selected row at rest")
+        #expect(abs((rest.old ?? 0) - middle) < 2, "\(name): the menu's cover rests at \(String(describing: rest.old))")
+        let begun = CACurrentMediaTime()
+        var opened = Move.go(model.state, to: [.main, .coverFlow])
+        opened.mainArt = covers("blue")
+        model.state = opened
+        var images: [(Double, Double, Double, CGImage)] = [], open = 0.0
+        var cut: Double? = second == nil ? 0 : nil
+        while CACurrentMediaTime() - begun < max(1.3, after + 1) {
+            if cut == nil, let second, CACurrentMediaTime() - begun >= after {
+                cut = CACurrentMediaTime() - begun
+                model.state = second(model.state)
+            }
+            let before = open
+            driver.tick(at: CACurrentMediaTime())
+            open = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
+            try await BrightnessFadeTests.wait(1.0 / 120)
+            // The second press's own move begins in this wait and brings the clock to its time
+            // (`MoveClock.begin`), so the clock is read again: the picture shows that time (run
+            // 52317213702: ticked at 188 ms of the move, drawn at about 317 ms, when the doors are gone).
+            let drawn = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
+            if let image = CoverEdgeTests.windowImage(window) { images.append((CACurrentMediaTime() - begun, before, drawn, image)) }
+        }
+        let reads = images.map { read($0.3, at: $0.0, open: $0.1, now: $0.2, oldRow: oldRow) }
+        for r in reads { save(r.image, name + String(format: "-%04d", Int(r.time * 1000))) }
+        func text(_ x: Double?) -> String { x.map { String(format: "%.0f", $0) } ?? "-" }
+        print("doors cut \(name): second press at \(Int((cut ?? 0) * 1000)) ms; ms:door/clock/drawn clock/old cover/old row/marks: "
+              + reads.map { "\(Int($0.time * 1000)):\(text($0.door))/\(text(middle * (1 + $0.open)))/\(text(middle * (1 + $0.now)))/\(text($0.old))/\($0.oldRow)/" + $0.marks.map { String(format: "%.0f", $0) }.joined(separator: ",") }
+                .joined(separator: " "))
+        return reads
+    }
+
+    static func save(_ image: CGImage, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("doors-cut-\(name).png"))
+    }
+
+    static let album = "applemusic:album:f0"
+    static func panel(_ s: AppState) -> AppState { Move.go(s, to: [.main, .coverFlow, .albumPanel(album: album)]) }
+
+    /// Play on Cover Flow: the middle cover flies to Now Playing.
+    static func now(_ s: AppState) -> AppState {
+        var s = s
+        s.current = TrackRef(playlist: album, track: "f0")
+        return Move.go(s, to: [.main, .coverFlow, .now])
+    }
+
+    /// The doors as approved: the right door only goes right, Cover Flow stays in its place, the
+    /// old menu never shows, and when the move is over (0.5 s, and 0.35 s for a reading that
+    /// comes late on a busy machine) the doors are gone and nothing moves.
+    static func expectDoors(_ reads: [Read], _ name: String) throws {
+        let doors = reads.compactMap(\.door)
+        #expect(!doors.isEmpty, "\(name): no read shows the door")
+        #expect(doors.allSatisfy { $0 > middle - 2 }, "\(name): the right door went left: \(doors)")
+        #expect(zip(doors, doors.dropFirst()).allSatisfy { $0 <= $1 + 2 }, "\(name): the right door went back: \(doors)")
+        // The clock moves the doors, and nothing holds them back. A gone door is past the screen.
+        for r in reads.drop(while: { $0.door == nil }) {
+            #expect((r.door ?? 2 * middle) > middle * (1 + r.open) - 8, "\(name): the right door is late at \(r.time) s")
+            #expect(r.door != nil || r.now > 0.85, "\(name): the right door went away at \(r.time) s")
+        }
+        let first = reads.firstIndex { $0.door != nil } ?? 0
+        #expect(reads[first...].allSatisfy { $0.old == nil }, "\(name): the old menu's cover shows under Cover Flow")
+        // The old menu's row shows until the door's copy covers it, so from the second read with the door.
+        #expect(reads[first...].dropFirst().allSatisfy { $0.oldRow < 40 },
+                "\(name): the old menu's list shows: \(reads[first...].map(\.oldRow))")
+        #expect(reads.allSatisfy { $0.marks.allSatisfy { $0 <= 2 } }, "\(name): Cover Flow left its place")
+        let last = try #require(reads.last?.image)
+        for r in reads where r.time > DoorsStage.openTime + 0.35 {
+            #expect(r.door == nil, "\(name): the door still shows at \(r.time) s")
+            #expect(difference(r.image, last) < 1, "\(name): the screen still moves at \(r.time) s")
+        }
+    }
+
+    /// Control: one press.
+    @Test func onePressOpensTheDoors() async throws {
+        let reads = try await Self.open("one", second: nil)
+        try Self.expectDoors(reads, "one press")
+        #expect(reads.contains { ($0.door ?? 0) > Self.middle + 5 }, "no read shows the door part way")
+    }
+
+    /// The fault: a second Center while the doors open turns the cover over into its song list.
+    @Test(arguments: [0.03, 0.06, 0.13, 0.24]) func aSecondPressKeepsTheDoorsOpening(after: Double) async throws {
+        let name = "two-\(Int(after * 1000))"
+        try Self.expectDoors(try await Self.open(name, after: after, second: Self.panel), name)
+    }
+
+    /// The same in Dark Mode, and with Play as the second press: the cover flies to Now Playing.
+    @Test func aSecondPressInTheDark() async throws {
+        try Self.expectDoors(try await Self.open("dark", mode: .dark, after: 0.13, second: Self.panel), "dark")
+    }
+    @Test func playWhileTheDoorsOpen() async throws {
+        try Self.expectDoors(try await Self.open("play", after: 0.13, second: Self.now), "play")
+    }
+
+    /// Cover Flow's glass after a second press: it stays under the song panel and under Now Playing
+    /// that the cover flew to, only while the doors are there and only on the move clock. It goes
+    /// after MENU, and never stays under Now Playing opened from another place.
+    @Test func theGlassStaysOnlyWhileTheDoorsAreThere() {
+        func stays(_ s: AppState, gone: Bool = false, clocked: Bool = true) -> Bool {
+            PocketScreen.glassStays(s, opened: gone ? s.wholeSeq : s.wholeSeq - 1, clocked: clocked)
+        }
+        var s = PocketSnapshotTests().swipeLibrary().0
+        s.stack = [Frame(screen: .main)]
+        s = Move.go(s, to: [.main, .coverFlow])
+        for cut in [Self.panel(s), Self.now(s)] {
+            #expect(stays(cut) && !stays(cut, gone: true) && !stays(cut, clocked: false))
+        }
+        #expect(!stays(Move.go(s, to: [.main])))  // MENU
+        #expect(!stays(Move.go(Self.now(s), to: [.main, .now])))  // from the main menu
+        #expect(!stays(Move.go(Self.now(s), to: [.main, .tracks(playlist: Playlist.likedSongsID), .now])))
+        var other = Self.now(s)
+        other.current = TrackRef(playlist: Playlist.likedSongsID, track: "f1")  // not the middle album: a push
+        #expect(!stays(other))
+    }
+
+    /// Once the doors are gone, the song panel is drawn as when it opens from Cover Flow at rest,
+    /// where the glass went away long before: the edges, where a glass left behind shows, too.
+    @Test func afterTheDoorsTheGlassIsAsToday() async throws {
+        let cutReads = try await Self.open("rest-cut", after: 0.06, second: Self.panel)
+        let restReads = try await Self.open("rest-late", after: 0.8, second: Self.panel)
+        let cut = try #require(cutReads.last?.image), rest = try #require(restReads.last?.image)
+        let a = Pixels(cut).bytes, b = Pixels(rest).bytes
+        let differ = zip(a, b).filter { abs(Int($0) - Int($1)) > 2 }.count
+        print("doors cut glass: \(differ) of \(a.count) bytes differ from the panel opened at rest")
+        #expect(a.count == b.count && differ == 0)
+    }
+
+    /// The cause of the late door, on its own: a view with the door's place inside another move's
+    /// animation. `plain` is the door as it was, which SwiftUI moves late (the control).
+    struct HalfScene: View {
+        @ObservedObject var model: HalfModel
+        let plain: Bool
+        var side = 1.0
+        var body: some View {
+            Color.black.overlay(alignment: .topLeading) {
+                Group {
+                    if plain {
+                        Color.blue.offset(x: model.open * Pocket.paneWidth)
+                    } else {
+                        Color.blue.modifier(DoorHalf(side: side)).environment(\.doorsStage, stage)
+                    }
+                }
+                .frame(width: Move.size.width, height: Move.size.height)
+            }
+            .frame(width: Move.size.width, height: Move.size.height).clipped()
+            .animation(.linear(duration: 3), value: model.open)
+        }
+        private var stage: DoorsStage {
+            var stage = DoorsStage()
+            stage.open = model.open
+            return stage
+        }
+    }
+    final class HalfModel: ObservableObject { @Published var open = 0.0 }
+
+    @Test(arguments: [true, false]) func anotherMovesAnimationDoesNotMoveTheDoor(plain: Bool) async throws {
+        let model = HalfModel()
+        let window = TestWindow.open(size: Move.size, HalfScene(model: model, plain: plain))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(0.3)
+        model.open = 1
+        try await BrightnessFadeTests.wait(0.3)
+        let image = try #require(CoverEdgeTests.windowImage(window))
+        let x = try #require(Pixels(image).left(2, by: 80))
+        print("doors cut half \(plain ? "plain" : "door"): \(x) pt, 0.3 s after its place went to \(Self.middle)")
+        #expect(plain ? x < Self.middle - 30 : abs(x - Self.middle) < 2)
+    }
+
+    /// The doors' halves as before #1459 (the control for `DoorHalf` at fixed clock times).
+    struct OldHalf: ViewModifier {
+        let side: Double, stage: DoorsStage
+        func body(content: Content) -> some View {
+            content.offset(x: side * stage.open * Pocket.paneWidth).opacity(side < 0 ? 1 - stage.open : 1)
+        }
+    }
+
+    /// One press looks as before: at fixed clock times, the main menu in each half is the same
+    /// picture, byte for byte, as with the old code.
+    @Test func onePressLooksAsBeforeAtEachClockTime() throws {
+        let grey = try #require(PocketSnapshotTests.solidImage(red: 0.5, green: 0.6, blue: 0.7))
+        var state = PocketSnapshotTests().swipeLibrary().0
+        state.setupDone = true
+        state.stack = [Frame(screen: .main)]
+        func bytes(_ view: some View) throws -> [UInt8] {
+            let renderer = ImageRenderer(content: view.frame(width: Pocket.screenWidth, height: Pocket.screenHeight).clipped())
+            renderer.scale = CGFloat(PocketSnapshotTests.Snapshot.scale)
+            return Pixels(try #require(renderer.cgImage)).bytes
+        }
+        for forward in [true, false] {
+            let length = forward ? DoorsStage.openTime : DoorsStage.closeTime
+            for time in stride(from: 0, through: length, by: 1.0 / 60) {
+                let stage = DoorsStage(side: forward ? -time / length : 1 - time / length, forward: forward)
+                for side in [-1.0, 1] {
+                    let menu = PocketScreen(state: state, doorsOnly: true)
+                        .environment(\.artwork, Artwork { _ in grey }).environment(\.animationTime, 1)
+                        .environment(\.doorsStage, DoorsStage())
+                    let old = try bytes(menu.modifier(OldHalf(side: side, stage: stage)))
+                    let new = try bytes(menu.modifier(DoorHalf(side: side)).environment(\.doorsStage, stage))
+                    let differ = zip(old, new).filter { $0 != $1 }.count
+                    #expect(old.count == new.count && differ == 0,
+                            "\(forward ? "open" : "close") \(Int(time * 1000)) ms, side \(side): \(differ) bytes differ")
+                }
+            }
+        }
+    }
+
+    /// A screen at rest has shut doors, its title bar and its names, whichever way the last move
+    /// went: Cover Flow after MENU on its song panel keeps the doors' kind, with the way back.
+    @Test(arguments: [true, false]) func aScreenAtRestHasShutDoors(forward: Bool) {
+        let rest = DoorsStage(side: 0, forward: forward)
+        #expect(abs(rest.open) < DoorHalf.shut && abs(rest.headerY) < 0.001 && rest.names == 1, "\(rest)")
+    }
+
+    /// The left door's fade is not animated either: half open, it is half faded at once.
+    @Test func anotherMovesAnimationDoesNotFadeTheDoorLate() async throws {
+        let model = HalfModel()
+        let window = TestWindow.open(size: Move.size, HalfScene(model: model, plain: false, side: -1))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(0.3)
+        model.open = 0.5
+        try await BrightnessFadeTests.wait(0.3)
+        let image = try #require(CoverEdgeTests.windowImage(window))
+        let blue = Pixels(image).blue(at: 0.9)
+        print("doors cut half fade: blue \(blue) of 255, 0.3 s after it went to half")
+        #expect(blue > 90 && blue < 165)
+    }
+
+    /// MENU while the doors open: the doors close again over Cover Flow. The menu's cover is never
+    /// left of its place, and the menu is at rest at the end.
+    @Test func menuWhileTheDoorsOpenClosesThem() async throws {
+        let reads = try await Self.open("menu", after: 0.13) { Move.go($0, to: [.main]) }
+        #expect(reads.allSatisfy { ($0.door ?? Self.middle) > Self.middle - 2 })
+        #expect(reads.drop { $0.door == nil }.allSatisfy { $0.door != nil || $0.now > 0.85 }, "the right door went away while it opens")
+        #expect(abs((reads.last?.door ?? 0) - Self.middle) < 2)
+    }
+}
