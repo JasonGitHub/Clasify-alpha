@@ -7,7 +7,8 @@ import Testing
 
 /// #1473: the big letter of a fast wheel turn on Artists, Albums and Songs on the iPhone. It is
 /// Cover Flow's box, in the middle of the list. Made-up names and drawn covers only. Pictures for
-/// the MATCH at 3x: `letter-lists-<phone>-<artists, albums, songs or after-fade>-<white or dark>.png`.
+/// the MATCH at 3x:
+/// `letter-lists-<phone>-<artists, albums, songs, after-fade or cover-flow>-<white or dark>.png`.
 @Suite(.serialized) @MainActor struct LetterListsSnapshotTests {
     typealias Phone = PocketSnapshotTests.Phone
     static let lists: [(name: String, screen: Screen, x: CGFloat)] = [
@@ -68,11 +69,17 @@ import Testing
                       width: CGFloat(maxX - minX + 1) / k, height: CGFloat(maxY - minY + 1) / k)
     }
 
-    /// The box's color in `with`: at each pixel of its left part, beside the letter, `fill` at
-    /// `opacity` over the pixel of `without`. `x` and `y`: the box's middle.
-    func boxHas(_ fill: UInt32, _ opacity: Double, _ with: CGImage, _ without: CGImage, _ phone: Phone, x: CGFloat, y: CGFloat) throws -> Bool {
+    /// The box's color, on the lists and on Cover Flow: the built one, and in Dark the toast's grey.
+    static func box(_ scheme: ColorScheme) -> (fill: UInt32, opacity: Double) {
+        scheme == .dark ? (0x545d68, 0.74) : (0x1c2026, 0.78)
+    }
+
+    /// Is `with` drawn with the box's color: at each pixel of its left part, beside the letter, `fill`
+    /// at `opacity` over the pixel of `without`. `x` and `y`: the box's middle.
+    func boxHas(_ color: (fill: UInt32, opacity: Double), _ with: CGImage, _ without: CGImage, _ phone: Phone, x: CGFloat, y: CGFloat) throws -> Bool {
         let strip = CGRect(x: x - 27, y: y - 20, width: 8, height: 40)
         let p = try shots.part(with, phone, strip), under = try shots.part(without, phone, strip)
+        let (fill, opacity) = color
         let ink = [fill >> 16, fill >> 8, fill].map { Double($0 & 0xff) }
         try #require(p.count == under.count && !p.isEmpty)
         return p.indices.allSatisfy { i in
@@ -106,8 +113,7 @@ import Testing
                     let whole = CGRect(x: 0, y: 0, width: 300, height: PocketMeasures.phone.screenHeight)
                     let a = try shots.part(after, phone, whole), b = try shots.part(shots.shot(off, phone, scheme, art), phone, whole)
                     #expect(a.count == b.count && PixelDiff.worst(a, b) == 0, "\(phone.name) \(name) \(look): today's pixels")
-                    let (fill, opacity): (UInt32, Double) = scheme == .dark ? (0x4a525c, 0.9) : (0x1c2026, 0.78)
-                    #expect(try boxHas(fill, opacity, picture, after, phone, x: x, y: 151.75), "\(phone.name) \(name) \(look): the box's color")
+                    #expect(try boxHas(Self.box(scheme), picture, after, phone, x: x, y: 151.75), "\(phone.name) \(name) \(look): the box's color")
                     let box = try changed(picture, after, phone)
                     #expect(abs(box.midX - x) < 0.5 && abs(box.midY - 151.75) < 0.5, "\(phone.name) \(name) \(look) \(box)")
                     #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(name) \(look) \(box)")
@@ -116,7 +122,7 @@ import Testing
         }
     }
 
-    /// Cover Flow's box stays as it was, in White and in Dark: over the middle cover, 62 units, its color.
+    /// Cover Flow's box stays in its place, over the middle cover, 62 units, with the look's color.
     @Test func coverFlowsBoxDoesNotMove() throws {
         let art = try shots.covers(), m = PocketMeasures.phone
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
@@ -126,13 +132,31 @@ import Testing
             var spin = s
             spin.letterUntil = 1
             let y = 19 + m.flowTop + m.flowSide / 2
-            for scheme in [ColorScheme.light, .dark] {
+            for (look, scheme) in [("white", ColorScheme.light), ("dark", .dark)] {
                 let with = try shots.shot(spin, phone, scheme, art), without = try shots.shot(s, phone, scheme, art)
-                #expect(try boxHas(0x1c2026, 0.78, with, without, phone, x: 150, y: y), "\(phone.name) \(scheme): the built color")
+                try save(with, "\(phone.name)-cover-flow-\(look)")
+                #expect(try boxHas(Self.box(scheme), with, without, phone, x: 150, y: y), "\(phone.name) \(look): the box's color")
                 let box = try changed(with, without, phone)
-                #expect(abs(box.midX - 150) < 0.5 && abs(box.midY - y) < 0.5, "\(phone.name) \(scheme) \(box)")
-                #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(scheme) \(box)")
+                #expect(abs(box.midX - 150) < 0.5 && abs(box.midY - y) < 0.5, "\(phone.name) \(look) \(box)")
+                #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(look) \(box)")
             }
+        }
+    }
+
+    /// White and the Mac: the palette's box has the pixels of the one drawn before, over any ground.
+    @Test func theWhiteBoxHasThePixelsOfTheBuiltOne() throws {
+        func pixels(_ fill: Color) throws -> [UInt8] {
+            let ground = LinearGradient(colors: [.white, .red, .green, .blue, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+            let renderer = ImageRenderer(content: ground.frame(width: 80, height: 80)
+                .overlay { RoundedRectangle(cornerRadius: 10).fill(fill).frame(width: 62, height: 62) })
+            renderer.scale = 3
+            let image = try #require(renderer.cgImage)
+            return try #require(K3DRimTests.rgba(image, image.width, image.height))
+        }
+        let built = try pixels(Color(hex: 0x1c2026).opacity(0.78))
+        for palette in [PocketPalette.white, .mac] {
+            let now = try pixels(palette.letterBox)
+            #expect(now.count == built.count && PixelDiff.worst(now, built) == 0)
         }
     }
 }

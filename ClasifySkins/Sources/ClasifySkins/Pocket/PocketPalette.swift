@@ -53,7 +53,8 @@ struct PocketPalette: Equatable, Sendable {
     var rowSpeaker: Color
     /// Every scroll bar: lists, song panel, About.
     var scrollBar: Color
-    /// #1473: the box of the big letter on Artists, Albums and Songs. Cover Flow's box is not from here.
+    /// #1473: the box of the big letter on Artists, Albums, Songs and Cover Flow. In Dark it is the
+    /// toast's grey (Jason, 00:17 JST 12-29).
     var letterBox: Color
 
     // MARK: Now Playing and Brightness
@@ -233,6 +234,9 @@ extension PocketPalette {
         return p
     }()
 
+    /// Dark's one grey for a box over the screen: the toast and the big letter.
+    private static let darkBox = Color(hex: 0x545d68, opacity: 0.74)
+
     static let dark = PocketPalette(
         glass: Fade(Color(hex: 0x22262b), Color(hex: 0x121417)),
         ink: Color(hex: 0xf2f4f6),
@@ -248,7 +252,7 @@ extension PocketPalette {
         rowLine: Color(hex: 0xffffff, opacity: 0.05),
         rowSpeaker: Color(hex: 0x7fb2ea),
         scrollBar: Color(hex: 0x8f99a3),
-        letterBox: Color(hex: 0x4a525c, opacity: 0.9),
+        letterBox: darkBox,
         nowTitle: Color(hex: 0xffffff),
         nowLine: Color(hex: 0xe4e7ea),
         nowCount: Color(hex: 0xc9ced4),
@@ -286,7 +290,7 @@ extension PocketPalette {
         pill: Color(hex: 0xffffff, opacity: 0.13), pillEdge: Color(hex: 0xffffff, opacity: 0.16),
         setupDetail: Color(hex: 0xb3bbc4),
         spinnerRing: Color(hex: 0x8f99a3), spinnerArc: Color(hex: 0xf2f4f6),
-        toastBox: Color(hex: 0x545d68, opacity: 0.74),
+        toastBox: darkBox,
         cardOn: Card(
             glass: Fade(Color(hex: 0x22262b), Color(hex: 0x121417)), title: Color(hex: 0xffffff), line: Color(hex: 0xe4e7ea),
             count: Color(hex: 0xc9ced4), times: Color(hex: 0xf2f4f6), barFill: Color(hex: 0x7fb2ea),
