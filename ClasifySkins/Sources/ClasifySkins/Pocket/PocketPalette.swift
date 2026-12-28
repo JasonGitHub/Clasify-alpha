@@ -108,6 +108,8 @@ struct PocketPalette: Equatable, Sendable {
     var textBelow: Color, textAbove: Color
     /// The middle of the shadow under Cappy; it fades to the same color at 0 %.
     var cappyShadow: Color
+    /// #1460: Cappy's pictures for the dark screen (`PocketAbout.darkPoses`).
+    var darkCappy: Bool
 
     // MARK: Loading, messages, toast
 
@@ -199,7 +201,7 @@ extension PocketPalette {
         aboutLines: steel([0x9aa4ae, 0x76808a, 0x46505a, 0x5a646e, 0xa7b1bb]),
         plateBelow: Color(hex: 0xffffff, opacity: 0.9), plateAbove: Color(hex: 0x000000, opacity: 0.18),
         textBelow: Color(hex: 0xffffff, opacity: 0.85), textAbove: Color(hex: 0x000000, opacity: 0.12),
-        cappyShadow: Color(hex: 0x1b1f24, opacity: 0.2),
+        cappyShadow: Color(hex: 0x1b1f24, opacity: 0.2), darkCappy: false,
         shapeFirst: Color(hex: 0xcfd8e2), shapeSecond: Color(hex: 0xe1e7ee),
         sweep: Color(hex: 0xffffff, opacity: 0.65),
         emptyCoverTop: 0xd5dee8, emptyCoverBottom: 0xa9b8c8, emptyCoverNote: 0xffffff,
@@ -270,7 +272,7 @@ extension PocketPalette {
         aboutLines: steel([0xc4cbd2, 0xa9b2bb, 0x7c8691, 0x8f99a3, 0xc9d0d6]),
         plateBelow: .clear, plateAbove: Color(hex: 0x000000, opacity: 0.8),
         textBelow: .clear, textAbove: Color(hex: 0x000000, opacity: 0.8),
-        cappyShadow: Color(hex: 0x000000, opacity: 0.5),
+        cappyShadow: Color(hex: 0x000000, opacity: 0.2), darkCappy: true,
         shapeFirst: Color(hex: 0x434b54), shapeSecond: Color(hex: 0x31373e),
         sweep: Color(hex: 0xffffff, opacity: 0.11),
         emptyCoverTop: 0x4b555f, emptyCoverBottom: 0x31383f, emptyCoverNote: 0x8f99a3,
