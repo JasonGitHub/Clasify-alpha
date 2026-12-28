@@ -301,7 +301,7 @@ import Testing
         state.stack = [Frame(screen: .main)]
         func bytes(_ view: some View) throws -> [UInt8] {
             let renderer = ImageRenderer(content: view.frame(width: Pocket.screenWidth, height: Pocket.screenHeight).clipped())
-            renderer.scale = CGFloat(Snapshot.scale)
+            renderer.scale = CGFloat(PocketSnapshotTests.Snapshot.scale)
             return Pixels(try #require(renderer.cgImage)).bytes
         }
         for forward in [true, false] {
