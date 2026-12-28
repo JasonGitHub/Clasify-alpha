@@ -342,6 +342,7 @@ import Testing
     @Test func menuWhileTheDoorsOpenClosesThem() async throws {
         let reads = try await Self.open("menu", after: 0.13) { Move.go($0, to: [.main]) }
         #expect(reads.allSatisfy { ($0.door ?? Self.middle) > Self.middle - 2 })
+        #expect(reads.drop { $0.door == nil }.allSatisfy { $0.door != nil || $0.now > 0.85 }, "the right door went away while it opens")
         #expect(abs((reads.last?.door ?? 0) - Self.middle) < 2)
     }
 }

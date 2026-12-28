@@ -500,13 +500,32 @@ struct PocketScreen: View {
     /// removed screen keeps the transition and the environment of its last update, so the old
     /// main menu cannot open its own doors: this new copy of it does (CLA-63). MENU closes the
     /// doors with the main menu's insertion, as before.
-    private var doorsMenu: AppState? {
-        guard !reduceMotion, state.navMove == .doors, state.navForward, top.screen == .coverFlow,
-            openedSeq != state.wholeSeq, state.stack.count >= 2
-        else { return nil }
+    ///
+    /// #1459: on the move clock, the copy stays through a second press until its doors are open:
+    /// Cover Flow's song panel, Now Playing that the cover flew to, or MENU, whose doors close
+    /// over it. It keeps the move it opened with. `whole` is that move's `wholeSeq`.
+    private var doorsMenu: (menu: AppState, whole: Int)? {
+        guard !reduceMotion else { return nil }
         var menu = state
-        menu.stack.removeLast()
-        return menu
+        if state.navMove == .doors, state.navForward, top.screen == .coverFlow {
+            guard openedSeq != state.wholeSeq, state.stack.count >= 2 else { return nil }
+            menu.stack.removeLast()
+            return (menu, state.wholeSeq)
+        }
+        guard let opening = moveDriver?.doorsOpening, opening >= 0 else { return nil }
+        let whole: Int
+        if state.wholeCame == opening, let place = Self.coverFlowPlace(state), place > 0 {
+            whole = state.wholeSeq
+            menu.stack.removeSubrange(place...)
+        } else if state.navMove == .doors, !state.navForward, state.wholeCame == state.navSeq {
+            whole = state.wholeSeq - 1
+        } else {
+            return nil
+        }
+        guard openedSeq < whole else { return nil }
+        menu.navSeq = opening
+        menu.wholeCame = opening
+        return (menu, whole)
     }
 
     /// #1459: a second press while the doors open shows Cover Flow's song panel or Now Playing.
@@ -518,16 +537,13 @@ struct PocketScreen: View {
     }
 
     /// The doors open as the main menu's removal did: from closed (`side` 0) to open (-1).
-    /// #1459: a second press takes this copy away while it opens. It stays for the
-    /// move's time, and the move clock still opens it: once open, nothing of it shows.
-    private var doorsOpen: AnyTransition {
-        let gone = AnyTransition.opacity.animation(.linear(duration: 0).delay(DoorsStage.openTime))
+    private func doorsOpen(_ menu: AppState) -> AnyTransition {
         // `doorsMenu` is nil with Reduce Motion, so the way never is `.none` here.
         if MoveWay.of(reduceMotion: false, driver: moveDriver != nil) == .clocked {  // move-120 plan 3
-            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: state.navSeq, came: state.wholeCame, from: 0, to: -1),
-                               removal: gone)
+            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: menu.navSeq, came: menu.wholeCame, from: 0, to: -1),
+                               removal: .identity)
         }
-        return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: gone)
+        return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: .identity)
     }
 
     @ViewBuilder var body: some View {
@@ -566,11 +582,12 @@ struct PocketScreen: View {
                 .id(state.wholeSeq)
                 .transition(whole)
                 .zIndex(Double(state.wholeSeq))
-            if let menu = doorsMenu {
+            if let (menu, whole) = doorsMenu {
                 PocketScreen(state: menu, doorsOnly: true)
-                    .id(state.wholeSeq)
-                    .transition(doorsOpen)
-                    .zIndex(Double(state.wholeSeq) + 0.5)
+                    .id(whole)
+                    .transition(doorsOpen(menu))
+                    .environment(\.navForward, true)  // also under a MENU that closes the doors
+                    .zIndex(Double(whole) + 0.5)
                     .accessibilityHidden(true)
             }
         }

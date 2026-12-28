@@ -32,6 +32,10 @@ import SwiftUI
     /// stuck screen when the link stops, the app leaves the front or the main thread stalls).
     public static let stall = 0.1
 
+    /// #1459: the move that opened the doors last (`PocketScreen.doorsMenu`). Not observed: a
+    /// screen that reads it does not run again on each tick.
+    @ObservationIgnored private(set) var doorsOpening = -1
+
     var moves: [MoveClock.Move] { clock.moves }
     public var now: Double { clock.now }
 
@@ -68,6 +72,7 @@ import SwiftUI
                       forward: Bool = true, doors: Bool = false) {
         clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending, forward: forward,
                     doors: doors)
+        if doors && forward { doorsOpening = seq }
         heard = at
         onBegin?()
     }
