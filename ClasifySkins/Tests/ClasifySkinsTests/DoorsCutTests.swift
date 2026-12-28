@@ -284,6 +284,44 @@ import Testing
         #expect(plain ? x < Self.middle - 30 : abs(x - Self.middle) < 2)
     }
 
+    /// The doors' halves as before #1459 (the control for `DoorHalf` at fixed clock times).
+    struct OldHalf: ViewModifier {
+        let side: Double, stage: DoorsStage
+        func body(content: Content) -> some View {
+            content.offset(x: side * stage.open * Pocket.paneWidth).opacity(side < 0 ? 1 - stage.open : 1)
+        }
+    }
+
+    /// One press looks as before: at fixed clock times, the main menu in each half is the same
+    /// picture, byte for byte, as with the old code.
+    @Test func onePressLooksAsBeforeAtEachClockTime() throws {
+        let grey = try #require(PocketSnapshotTests.solidImage(red: 0.5, green: 0.6, blue: 0.7))
+        var state = PocketSnapshotTests().swipeLibrary().0
+        state.setupDone = true
+        state.stack = [Frame(screen: .main)]
+        func bytes(_ view: some View) throws -> [UInt8] {
+            let renderer = ImageRenderer(content: view.frame(width: Pocket.screenWidth, height: Pocket.screenHeight).clipped())
+            renderer.scale = CGFloat(Snapshot.scale)
+            return Pixels(try #require(renderer.cgImage)).bytes
+        }
+        for forward in [true, false] {
+            let length = forward ? DoorsStage.openTime : DoorsStage.closeTime
+            for time in stride(from: 0, through: length, by: 1.0 / 60) {
+                let stage = DoorsStage(side: forward ? -time / length : 1 - time / length, forward: forward)
+                for side in [-1.0, 1] {
+                    let menu = PocketScreen(state: state, doorsOnly: true)
+                        .environment(\.artwork, Artwork { _ in grey }).environment(\.animationTime, 1)
+                        .environment(\.doorsStage, DoorsStage())
+                    let old = try bytes(menu.modifier(OldHalf(side: side, stage: stage)))
+                    let new = try bytes(menu.modifier(DoorHalf(side: side)).environment(\.doorsStage, stage))
+                    let differ = zip(old, new).filter { $0 != $1 }.count
+                    #expect(old.count == new.count && differ == 0,
+                            "\(forward ? "open" : "close") \(Int(time * 1000)) ms, side \(side): \(differ) bytes differ")
+                }
+            }
+        }
+    }
+
     /// The left door's fade is not animated either: half open, it is half faded at once.
     @Test func anotherMovesAnimationDoesNotFadeTheDoorLate() async throws {
         let model = HalfModel()
