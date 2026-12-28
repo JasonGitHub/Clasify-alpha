@@ -71,6 +71,7 @@ extension ReducerRun {
             guard n > 0 else { return }
             // CLA-183: on Search, the first turn selects the first row.
             if top.screen == .search && !s.searchPicked { s.searchPicked = true; top.sel = 0; top.off = 0; return }
+            if moveByLetter(d) { return }  // #1473
             // On a list, quick steps move more rows. On Now Playing, a step stays one step.
             let sel = clamp(top.sel + d * s.wheelSpeed.rows(at: now), 0, n - 1)
             top.off = clamp(top.off, sel - s.shownRows + 1, sel)
