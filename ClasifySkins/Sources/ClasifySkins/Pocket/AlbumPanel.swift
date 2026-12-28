@@ -123,6 +123,10 @@ struct AlbumPanel: View {
     /// row shapes show in place of the rows, and then the rows arrive. Nil: no shapes (the Mac,
     /// which shows `message`).
     var loading: Bool? = nil
+    /// #1457 (log only): which copy this is, for the log: the card that turns, or the flight's.
+    var copy = "turn"
+    /// #1457 (log only): times the rows' build (`PanelBuild`).
+    @State private var build = PanelBuild()
 
     /// 244 points wide, 28 from each side and 9 under the title bar.
     static let width: CGFloat = 244, left: CGFloat = 28, top: CGFloat = 9
@@ -167,7 +171,11 @@ struct AlbumPanel: View {
 
     var body: some View {
         // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        let _ = build.began(text)
         MainWork.shared.measure("body:AlbumPanel") { albumPanelBody }
+            .onChange(of: text, initial: true) {
+                build.ended(copy: copy, songs: text.songs.count, shown: Self.shapeRows(height, m: m))
+            }
     }
 
     @ViewBuilder private var albumPanelBody: some View {
@@ -349,6 +357,32 @@ struct AlbumPanel: View {
     }
 }
 
+/// #1457 (log only): how long SwiftUI takes to build the song panel's rows, from the panel's body
+/// with new text to the end of that update (`onChange`), and how many rows it builds against how
+/// many fit on the panel. The update runs inside a run loop pass, so the move lines call it only
+/// "main tasks". The time holds the whole update, also the parts beside the panel. Counts and
+/// times only, no names.
+@MainActor final class PanelBuild {
+    private var text: Labels.PanelText?
+    private var start: Double?
+
+    func began(_ new: Labels.PanelText) {
+        guard PlayLog.shared.isOn, new != text else { return }
+        text = new
+        start = CACurrentMediaTime()
+    }
+
+    func ended(copy: String, songs: Int, shown: Int) {
+        guard let start else { return }
+        self.start = nil
+        PlayLog.shared.add(Self.line(copy: copy, songs: songs, shown: shown, seconds: CACurrentMediaTime() - start))
+    }
+
+    nonisolated static func line(copy: String, songs: Int, shown: Int, seconds: Double) -> String {
+        "song panel built (\(copy)): \(songs) rows, \(min(songs, shown)) fit, \(String(format: "%.1f", seconds * 1000)) ms"
+    }
+}
+
 /// The song panel's cover on its flight to Now Playing (card AH), the mockup's `cfFly`. At 0
 /// the card is the panel, as `AlbumPanelCard` leaves it. While it flies, it turns over once
 /// more (180° to 360°) into the cover, and lands on Now Playing's 126.6 point tilted cover at
@@ -388,7 +422,7 @@ struct CoverFly: View, Animatable {
             if fly < 0.5 {
                 // The panel's back, turned the right way, as in `AlbumPanelCard`.
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: false,
-                           message: panel.message, loading: panel.loading)
+                           message: panel.message, loading: panel.loading, copy: "flight")
                     .scaleEffect(x: -1, y: 1)
             } else {
                 CoverArt(image: albumCover, notesSize: 51)
