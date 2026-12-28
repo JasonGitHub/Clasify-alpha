@@ -16,6 +16,16 @@ import Testing
         return s
     }
 
+    /// The step that starts the first reads. `signIn` (#1463): the real launch, where the stored
+    /// sign-in comes back and the main menu starts the Albums read itself. Else a `.tick` of an app
+    /// that is signed in already.
+    @discardableResult func firstReads(_ s: inout AppState, signIn: Bool) -> [Effect] {
+        guard signIn else { return send(&s, .tick) }
+        s.signedIn = false; s.stack = [Frame(screen: .login)]
+        send(&s, .launch)
+        return send(&s, .restored(token: s.authAttempt, ok: true))
+    }
+
     func quietRead(_ fx: [Effect]) -> String? {
         for e in fx {
             switch e {
@@ -28,11 +38,11 @@ import Testing
         return nil
     }
 
-    @Test func thePhoneReadsTheMainListsOneAtATimeAfterLaunch() {
+    @Test(arguments: [false, true]) func thePhoneReadsTheMainListsOneAtATimeAfterLaunch(signIn: Bool) {
         var s = launched()
         s.coverFlowShows = .albumsOnly  // Cover Flow without the playlists: today's order (CLA-247)
         #expect(s.features.readAhead && !Features(.mac).readAhead && !Features(.macStore).readAhead)
-        let start = send(&s, .tick)
+        let start = firstReads(&s, signIn: signIn)
         #expect(quietRead(start) == Playlist.libraryID)  // Albums
         #expect(start.contains(.readArtTracks(token: s.artTok, playlist: Playlist.allSongsID)))  // CLA-335: and Songs (All)
         #expect(quietRead(send(&s, .tick)) == nil)  // no more
@@ -55,10 +65,10 @@ import Testing
 
     /// CLA-247: with the playlists in Cover Flow (Apple Music, "All"), the playlist list reads
     /// together with Albums (build 36), before the big Songs read; then Songs, then the artists.
-    @Test func withPlaylistsInCoverFlowThePlaylistListReadsWithAlbums() {
+    @Test(arguments: [false, true]) func withPlaylistsInCoverFlowThePlaylistListReadsWithAlbums(signIn: Bool) {
         var s = launched()
         #expect(s.words.coverFlowPlaylists && s.coverFlowShows == .all)
-        let start = send(&s, .tick)
+        let start = firstReads(&s, signIn: signIn)
         #expect(start.contains(.refreshPlaylists) && quietRead(start) == Playlist.libraryID)  // Albums and the list
         #expect(start.contains(.readArtTracks(token: s.artTok, playlist: Playlist.allSongsID)))  // CLA-335: and Songs (All)
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok - 1, playlist: Playlist.libraryID, tracks: Self.songs))) == nil)
@@ -176,11 +186,11 @@ import Testing
         #expect(s.top.screen == .main && s.coverFlowHoldAt == nil)
     }
 
-    @Test func theLibraryOnlySettingReadsTheLibrarySongs() {
+    @Test(arguments: [false, true]) func theLibraryOnlySettingReadsTheLibrarySongs(signIn: Bool) {
         var s = launched()
         s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
         s.songsScope = .libraryOnly
-        send(&s, .tick)
+        firstReads(&s, signIn: signIn)
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs)))
             == Playlist.songsID)
     }
@@ -192,6 +202,8 @@ import Testing
         #expect(quietRead(send(&store, .tick)) == nil)
     }
 
+    /// Not from the sign-in: there the first Albums read is the main menu's, so the read-ahead tries
+    /// it once itself (`LaunchReadsTests.failedReadsStartNoLoop`).
     @Test func aFailedReadIsSilentAndSkipped() {
         var s = launched()
         s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
