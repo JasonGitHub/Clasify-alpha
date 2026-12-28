@@ -509,6 +509,14 @@ struct PocketScreen: View {
         return menu
     }
 
+    /// #1459: a second press while the doors open shows Cover Flow's song panel or Now Playing.
+    /// Cover Flow's glass then stays until the doors are gone, so the old main menu under it does
+    /// not show through. On the phone only: elsewhere no doors move is kept after a second press.
+    /// `opened` is the whole-screen move whose doors are gone (`openedSeq`).
+    nonisolated static func glassStays(_ state: AppState, opened: Int, clocked: Bool) -> Bool {
+        clocked && opened != state.wholeSeq && coverFlowPlace(state) != nil
+    }
+
     /// The doors open as the main menu's removal did: from closed (`side` 0) to open (-1).
     private var doorsOpen: AnyTransition {
         // `doorsMenu` is nil with Reduce Motion, so the way never is `.none` here.
@@ -547,9 +555,10 @@ struct PocketScreen: View {
                 }
             }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                // #1459: the song panel and Now Playing keep Cover Flow's glass, so after a second
-                // press during the doors, the old main menu does not show through.
-                .background { if Self.coverFlowPlace(state) != nil { palette.glass.fill } }
+                .background {
+                    if top.screen == .coverFlow
+                        || Self.glassStays(state, opened: openedSeq, clocked: moveDriver != nil) { palette.glass.fill }
+                }
                 .modifier(FirstRunFadeIn(flow: firstRunFlow))
                 .id(state.wholeSeq)
                 .transition(whole)

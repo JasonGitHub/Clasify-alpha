@@ -137,14 +137,18 @@ extension EnvironmentValues {
 
 /// One half of the main menu in the doors move: the left half (`side` -1) slides left and
 /// fades out, the right half (`side` 1) slides right.
+/// #1459: `stage` is already the place for this frame, so SwiftUI adds no animation to it: a
+/// second press during the doors gave them its own move, and they opened late.
 struct DoorHalf: ViewModifier {
     let side: Double
     @Environment(\.doorsStage) private var stage
 
     func body(content: Content) -> some View {
-        content
-            .offset(x: side * stage.open * Pocket.paneWidth)
-            .opacity(side < 0 ? 1 - stage.open : 1)
+        content.animation(nil) { half in
+            half
+                .offset(x: side * stage.open * Pocket.paneWidth)
+                .opacity(side < 0 ? 1 - stage.open : 1)
+        }
     }
 }
 
