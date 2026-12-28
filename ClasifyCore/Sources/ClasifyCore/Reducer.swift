@@ -532,6 +532,7 @@ extension ReducerRun {
         if s.localEmpty && s.signedIn && s.stack.count == 1 && top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
         if top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
         slideAfter(was)
+        letterAfter(before.1)  // #1473
         // A list shows its scroll bar for a moment when it appears: on a new screen, or when its
         // load ends. A reset starts with no bar.
         let listShows = top.screen.isList && !top.loading && !top.error

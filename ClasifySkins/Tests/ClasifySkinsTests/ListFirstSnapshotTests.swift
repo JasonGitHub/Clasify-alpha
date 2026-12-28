@@ -9,7 +9,7 @@ import Testing
 /// once, a cover on its way is the blue-grey square with the note, and no name moves when the
 /// covers come. 1,000 made-up albums of 10 songs, drawn covers. Pictures for Designer 2's MATCH
 /// with the mock: `list-first-<phone>-<albums or flow>-<names, part or done>-<white or dark>.png`.
-@Suite(.serialized) @MainActor struct ListFirstSnapshotTests {
+@Suite(.serialized, .longPictures) @MainActor struct ListFirstSnapshotTests {
     typealias Load = (name: String, covers: (Int) -> Bool)
     static let env = Dependencies(now: { 100 }, random: { _ in 0 })
     static let list = Playlist.libraryID

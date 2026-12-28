@@ -10,7 +10,7 @@ import Testing
 /// so each picture is compared with an Artists screen that has those names. Made-up names and
 /// drawn covers only. Pictures for the MATCH at 3x:
 /// `artist-albums-<phone>-<state>-<white or dark>.png`.
-@Suite(.serialized) @MainActor struct ArtistAlbumsSnapshotTests {
+@Suite(.serialized, .longPictures) @MainActor struct ArtistAlbumsSnapshotTests {
     typealias Phone = PocketSnapshotTests.Phone
     static let artist = "applemusic:artist:70"
     static let few = ["Amber Rooms", "Harbor Lights", "Night Ferry", "Slow Weather"]
@@ -69,16 +69,15 @@ import Testing
         return t
     }
 
-    /// The states of the MATCH list. "one-album" is the artist's songs, as today.
+    /// The states of the MATCH list. "one-album" is "All" and that album (#1467).
     func states() -> [(name: String, state: AppState)] {
-        var one = artists(library(["Amber Rooms"]))
-        one.stack.append(Frame(screen: .tracks(playlist: Self.artist)))
+        let one = library(["Amber Rooms"])
         return [
             ("artists-before", artists(library(Self.few))), ("all", albums(library(Self.few))),
             ("album", albums(library(Self.few), sel: 2)), ("long-name", albums(library(Self.long), sel: 2)),
             ("long-name-not-selected", albums(library(Self.long))),
             ("more-than-rows", albums(library(Self.many))), ("more-than-rows-end", albums(library(Self.many), sel: 12)),
-            ("one-album", one),
+            ("one-album", albums(one)), ("one-album-selected", albums(one, sel: 1)),
         ]
     }
 

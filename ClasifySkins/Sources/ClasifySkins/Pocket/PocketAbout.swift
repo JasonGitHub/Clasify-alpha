@@ -51,9 +51,18 @@ struct PocketAbout: View {
     }
     /// The capybara's poses, each 440 px square. A pose is missing only if the package was built
     /// without its art.
-    @MainActor static let poses: [AboutPose: PlatformImage] = Dictionary(uniqueKeysWithValues: AboutPose.allCases.compactMap { pose in
-        art("about-hp-\(pose)").map { (pose, $0) }
-    })
+    @MainActor static let poses = pictures(dark: false)
+    /// #1460: the same drawings for the iPhone's Dark Mode, with no white in the edge and in the
+    /// headband's gaps, and a light "zzz" (Jason's build OK 20:43 JST 12-28).
+    @MainActor static let darkPoses = pictures(dark: true)
+
+    static func pictureName(_ pose: AboutPose, dark: Bool) -> String { "about-hp-\(dark ? "dark-" : "")\(pose)" }
+
+    private static func pictures(dark: Bool) -> [AboutPose: PlatformImage] {
+        Dictionary(uniqueKeysWithValues: AboutPose.allCases.compactMap { pose in
+            art(pictureName(pose, dark: dark)).map { (pose, $0) }
+        })
+    }
 
     static func art(_ name: String) -> PlatformImage? {
         Bundle.module.url(forResource: name, withExtension: "png").flatMap { PlatformImage.png(at: $0) }

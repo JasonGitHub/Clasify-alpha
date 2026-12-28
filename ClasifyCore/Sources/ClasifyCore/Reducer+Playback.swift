@@ -96,6 +96,35 @@ extension ReducerRun {
         if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
         return s.letterUntil > 0
     }
+    /// #1473: a wheel step on Artists, Albums or Songs. It counts toward a full circle, by Cover
+    /// Flow's own rule. While the letter shows, the step goes to the first item of the next or
+    /// previous letter, on the top row (at the list's end: as high as the list allows). False:
+    /// the step moves rows, as on every other list.
+    @inline(never) mutating func moveByLetter(_ d: Int) -> Bool {
+        guard d != 0, let list = s.letterList, list.count > 0 else { return false }
+        if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }  // before its tick
+        let jumps = s.letterUntil > 0
+        var sel = clamp(top.sel, 0, list.count - 1)
+        for _ in 0..<abs(d) {
+            if jumps { sel = AppState.letterJump(from: sel, by: d.signum(), in: list) }
+            countWheelStep(d.signum())
+        }
+        guard jumps else { return false }
+        if sel != top.sel {
+            top.sel = sel
+            top.off = min(sel, max(list.count - s.shownRows, 0))
+        }
+        s.scrollUntil = now + scrollBarTime
+        return true
+    }
+    /// #1473: another screen came, so the lists' letter and its count end, also for MENU back.
+    @inline(never) mutating func letterAfter(_ was: Screen) {
+        guard s.features.letterLists, was != top.screen else { return }
+        switch was {
+        case .artists, .albums, .tracks: s.letterUntil = 0; s.coverFlowSteps = []
+        default: break
+        }
+    }
     mutating func moveCoverFlow(_ d: Int, wheel: Bool) {
         guard !top.loading, !top.error, d != 0 else { return }
         let albums = s.coverFlowAlbums
