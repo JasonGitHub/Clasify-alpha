@@ -392,13 +392,13 @@ struct PocketScreen: View {
     /// The content's identity: a new one slides in. Cover Flow and its song panel are one
     /// view, so the cover turns over in place, and so is Now Playing when the cover flies there
     /// (card AH). A negative ID never meets a `navSeq`.
-    private var contentID: Int {
-        guard state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers,
-            let i = state.stack.lastIndex(where: { $0.screen == .coverFlow })
-        else {
-            return state.navSeq
-        }
-        return -1 - i
+    private var contentID: Int { Self.coverFlowPlace(state).map { -1 - $0 } ?? state.navSeq }
+
+    /// Cover Flow's place in the stack while its one view shows: Cover Flow, its song panel, or
+    /// Now Playing that its cover flew to. Nil on every other screen.
+    nonisolated static func coverFlowPlace(_ state: AppState) -> Int? {
+        guard state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers else { return nil }
+        return state.stack.lastIndex { $0.screen == .coverFlow }
     }
 
     /// CLA-375 part 2: the move the list content came in with: its identity is that move's
@@ -547,7 +547,9 @@ struct PocketScreen: View {
                 }
             }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                .background { if top.screen == .coverFlow { palette.glass.fill } }
+                // #1459: the song panel and Now Playing keep Cover Flow's glass, so after a second
+                // press during the doors, the old main menu does not show through.
+                .background { if Self.coverFlowPlace(state) != nil { palette.glass.fill } }
                 .modifier(FirstRunFadeIn(flow: firstRunFlow))
                 .id(state.wholeSeq)
                 .transition(whole)
@@ -583,7 +585,7 @@ struct PocketScreen: View {
             // CLA-375: with the probe, the move waits for SwiftUI's first frame (`MoveProbe`), so
             // the slide and the parts SwiftUI animates (the list box width) start and end together.
             moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime(),
-                             pending: moveFrames != nil, forward: state.navForward)
+                             pending: moveFrames != nil, forward: state.navForward, doors: state.navMove == .doors)
         }
         .onChange(of: state.navSeq) {
             // CLA-375 (log only): trace each push and pop, on the clock or not. CLA-394: the doors

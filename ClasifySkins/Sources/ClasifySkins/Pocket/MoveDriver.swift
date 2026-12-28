@@ -63,9 +63,11 @@ import SwiftUI
     /// `stall` seconds after its begin (`tick`).
     /// CLA-375 part 2: `forward` is the move's way (`AppState.navForward`), so a screen still
     /// coming in keeps its own way when the next move goes the other way.
+    /// #1459: `doors` is the move's kind (`AppState.navMove` is `.doors`), kept the same way.
     public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false,
-                      forward: Bool = true) {
-        clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending, forward: forward)
+                      forward: Bool = true, doors: Bool = false) {
+        clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending, forward: forward,
+                    doors: doors)
         heard = at
         onBegin?()
     }
@@ -132,6 +134,8 @@ public struct MoveClock: Sendable {
         var pending = false
         /// CLA-375 part 2: the move's way (`AppState.navForward`).
         var forward = true
+        /// #1459: the doors between the main menu and Cover Flow, not a push.
+        var doors = false
     }
 
     /// The moves begun last, oldest first (a few: a move ends in at most half a second).
@@ -146,10 +150,10 @@ public struct MoveClock: Sendable {
     var seqs: [Int] { moves.map(\.seq) }
 
     mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false,
-                        forward: Bool = true) {
+                        forward: Bool = true, doors: Bool = false) {
         moves.removeAll { $0.seq == seq }
         moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve, pending: pending,
-                          forward: forward))
+                          forward: forward, doors: doors))
         if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
         now = max(now, at)
     }
@@ -200,12 +204,21 @@ public struct MoveClock: Sendable {
     /// How far a screen that leaves, and was last shown at `seq`, is on its way, 0...1: by the
     /// first move begun after it. 0 while no such move has begun.
     public func progress(leaving seq: Int) -> Double {
-        guard let move = moves.filter({ $0.seq > seq }).min(by: { $0.seq < $1.seq }) else { return 0 }
+        guard let move = move(leaving: seq) else { return 0 }
         return progress(of: move)
     }
 
+    /// The first move begun after `seq`: the one a screen last shown at `seq` leaves with.
+    private func move(leaving seq: Int) -> Move? { moves.filter { $0.seq > seq }.min { $0.seq < $1.seq } }
+
     /// CLA-375 part 2: the way of move `seq`; nil when it is not kept.
     func forward(of seq: Int) -> Bool? { moves.first { $0.seq == seq }?.forward }
+
+    /// #1459: whether a side's own move is the doors: the move `came` for a screen that comes in,
+    /// the first move after `seq` for one that leaves. Nil when that move is not kept.
+    func doors(entering: Bool, seq: Int, came: Int) -> Bool? {
+        (entering ? moves.first { $0.seq == came } : move(leaving: seq))?.doors
+    }
 
     private func progress(of move: Move) -> Double {
         if move.done { return 1 }
@@ -277,6 +290,7 @@ struct ClockedSide: ViewModifier, Animatable {
     var comeFrom: Double = 1
     @Environment(\.moveClock) private var clock
     @Environment(\.navForward) private var forward
+    @Environment(\.navDoors) private var navDoors
     @Environment(\.moveTrace) private var trace  // CLA-375: log only
 
     nonisolated var animatableData: Double {
@@ -312,6 +326,11 @@ struct ClockedSide: ViewModifier, Animatable {
                    comeFrom: comeFrom, forward: forward)
     }
 
+    /// #1459: a side is drawn as its own move's kind until that move ends. A press during the doors
+    /// starts another kind of move (the cover turns over): the doors were then drawn as a push, so
+    /// the menu slid left over the screen and Cover Flow came in from the right.
+    private var doors: Bool { clock?.doors(entering: entering, seq: seq, came: came) ?? navDoors }
+
     func body(content: Content) -> some View {
         let place = place
         let _ = report(place.side)  // CLA-375: log only
@@ -319,6 +338,7 @@ struct ClockedSide: ViewModifier, Animatable {
         case .push: content.modifier(Push(side: place.side)).environment(\.navForward, place.forward)
         case .screen:
             content.modifier(Self.screenMove(side: place.side)).environment(\.navForward, place.forward)
+                .environment(\.navDoors, doors)
                 .environment(\.moveTraceName, trace == nil ? "" : "screen \(entering ? "in" : "out") \(entering ? came : seq)")  // CLA-393: log only
         }
     }
