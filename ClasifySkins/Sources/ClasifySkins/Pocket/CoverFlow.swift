@@ -606,7 +606,9 @@ struct LetterBox: View {
     let letter: String?
     /// The letter that fades out after the spin ends.
     @State private var last = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (as CLA-394)
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
     /// CLA-202: centered over the middle cover (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
 
