@@ -149,9 +149,11 @@ public final class Clicker: Sendable {
     ]
 
     /// Render once on first use. The fit covers 528 frames at 44.1 kHz.
-    static let samples: [Int16] = {
-        let count = 528
-        let rate = Double(sampleRate)
+    static let samples = samples(rate: Double(sampleRate))
+
+    /// The same click for a sound output of another rate (#1492: the phone's can be 48 kHz).
+    static func samples(rate: Double) -> [Int16] {
+        let count = Int((528 * rate / Double(sampleRate)).rounded())
         return (0..<count).map { i -> Int16 in
             let time = 1000 * Double(i) / rate
             var value = 0.0
@@ -168,7 +170,7 @@ public final class Clicker: Sendable {
             let pcm = 32768.0 * fade * fade * value
             return Int16(clamping: Int(pcm.rounded()))
         }
-    }()
+    }
 
     /// The samples as a WAV file in memory, for both platforms.
     static func wav() -> Data {
