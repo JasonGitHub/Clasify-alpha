@@ -13,7 +13,7 @@ struct PocketPay: View {
 
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.artwork) private var artwork
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
 

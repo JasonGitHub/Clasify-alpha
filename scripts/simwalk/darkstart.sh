@@ -2,9 +2,10 @@
 # Films a start of the iPhone app in the Simulator with the iPhone in Dark Mode, and looks for a
 # light frame (darkstart.py). Usage: darkstart.sh <device> <app id> <app path>
 # Fake music only (-SimWalk: made-up names, drawn covers). The film stays in the runner's temp
-# folder and is never uploaded: the log gets numbers.
+# folder and is never uploaded: the log gets numbers. Only a red check saves two frames of it (the
+# first light one, the first after the light part) in phone-walk/, which the job keeps (#1474).
 # Then the moving-screen check (film_moves.swift, SimWalkMoves.swift): the next start with its covers
-# on the phone, fast turns in Songs, and Cover Flow open and closed, also filmed in Dark Mode.
+# on the phone, fast turns in Songs (also in Light), and Cover Flow open and closed.
 set -euo pipefail
 device=$1 app_id=$2 app=$3
 here=$(cd "$(dirname "$0")" && pwd)
@@ -56,7 +57,7 @@ moves() {
   for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
   grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
   moves_launch run
-  ended=0; moves_wait run 120 || ended=1
+  ended=0; moves_wait run 180 || ended=1
   kill -INT "$recorder"
   wait "$recorder" || true
   xcrun simctl terminate "$device" "$app_id" || true
@@ -83,11 +84,21 @@ GATE=report  # "gate" once its limits are set (at most 3 runs with "report")
 ( set -e; moves ); moving=$?
 [ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
 if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then
-  moved=$(sed -nE 's/.*simwalk moves turn: .* apart, ([0-9]+) moved.*/\1/p' "$work/moves-run.txt" | awk '{ n += $1 } END { print n + 0 }')
-  "$work/film_moves" "$work/moves.mov" "$GATE" "$moved" || moving=1
+  moved() { sed -nE "s/.*simwalk moves $1: .*, ([0-9]+) changed the list.*/\1/p" "$work/moves-run.txt" | awk '{ n += $1 } END { print n + 0 }'; }
+  "$work/film_moves" "$work/moves.mov" "$GATE" "$(moved turn)" "$(moved turnLight)" || moving=1
 fi
 [ "$GATE" = gate ] || moving=0
 xcrun simctl ui "$device" appearance light
 xcrun simctl shutdown "$device"
-python3 "$here/darkstart.py" < "$work/frames.bin"; dark=$?
-[ $dark -eq 0 ] && [ $moving -eq 0 ]
+# #1474: the covers that the main menu took, as places in the walk's drawn library (no names, no IDs).
+[ -f "$work/log.txt" ] && tr -d '\r' < "$work/log.txt" | sed -n 's/.*\(main art: set .*\)/dark start: \1/p'
+python3 "$here/darkstart.py" "$work/save.txt" < "$work/frames.bin"
+status=$?
+# Built in each run, so an error in it shows before a red check needs it. It never changes the result.
+xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/save_frames" "$here/save_frames.swift" \
+  || echo "dark start: save_frames did not build"
+if [ -s "$work/save.txt" ]; then
+  mkdir -p phone-walk
+  "$work/save_frames" "$work/film.mov" phone-walk < "$work/save.txt" || echo "dark start: the frames were not saved"
+fi
+[ $status -eq 0 ] && [ $moving -eq 0 ]

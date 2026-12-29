@@ -5,7 +5,8 @@ import UIKit
 /// The moving-screen check (scripts/simwalk/film_moves.swift): the walk with `-SimWalkMoves seed`
 /// or `-SimWalkMoves run`, started by darkstart.sh. `seed` leaves what a used phone has: a last song,
 /// the main menu's cover addresses and covers on disk. `run` is the next start, filmed: the main
-/// menu, a slow and then fast turns through Songs, and Cover Flow open and closed twice. A strip
+/// menu, a slow turn and then a made finger's fast turns through Songs (Dark, then Light), and
+/// Cover Flow open and closed six times. A strip
 /// above the device's screen tells each film frame which part it is in and which rows show.
 enum SimWalkMoves {
     static let mode: String? = {
@@ -36,18 +37,18 @@ enum SimWalkMoves {
                      largeCoverID: SimWalk.cover(firstAlbum + a, 1200))
     })
 
-    /// A start's reads, in the order of a real one: the last song, Albums a moment later, then the
-    /// playlists and all songs.
+    /// A start's reads, in the order of a real one (CLA-415): the last song at once, Albums right after
+    /// it, then the playlists and all songs.
     static func delay(of list: String?) -> Int {
         switch list {
-        case Playlist.libraryID: 130
+        case Playlist.libraryID: 40
         case Playlist.allSongsID: 450
         case nil: 300  // the playlists
         default: 150
         }
     }
 
-    enum Part: Int { case none, start, slow, turn, rest, menu, opening, flow, closing, menuAgain }
+    enum Part: Int { case none, start, slow, turn, rest, menu, opening, flow, closing, menuAgain, slowLight, turnLight, restLight }
 
     @MainActor private static var strip: CALayer?
     /// 24 cells: one always white, the part (4 bits), the selected row and the first row (8 bits
@@ -118,15 +119,11 @@ extension SimWalkRun {
         step("moves songs", await open({ $0 == .songs }, { if case .tracks = $0 { true } else { false } }))
         _ = await until(5) { !self.s.top.loading && self.s.rows(for: self.s.top).count == 78 }
         await wait(1.5)  // the slide and the arriving rows have ended
-        await turn(.slow, Array(repeating: 1, count: 78) + Array(repeating: -1, count: 8), 0.14)
-        let on = Array(repeating: 1, count: 40), back = Array(repeating: -1, count: 40)
-        for (steps, gap) in [(back, 0.05), (on, 0.05), (back, 0.03), (on, 0.03), (back + on + back, 0.04), (on + on + back + back, 0.03)] {
-            await turn(.turn, steps, gap)
-            SimWalkMoves.mark(.none, s)
-            await wait(0.7)  // a letter that shows ends
-            SimWalkMoves.mark(.rest, s)
-            await wait(0.4)
-        }
+        await inSongs(.slow, .turn, .rest)
+        look(.light)
+        await wait(1)
+        await inSongs(.slowLight, .turnLight, .restLight)
+        look(.unspecified)
         SimWalkMoves.mark(.none, s)
         step("moves songs back", await backToMain())
 
@@ -134,30 +131,71 @@ extension SimWalkRun {
         await wait(2)
         step("moves flow back", await backToMain())
         await wait(2.5)
-        for _ in 0..<2 {
-            SimWalkMoves.mark(.menu, s); await wait(0.6)
-            SimWalkMoves.mark(.opening, s); send(.select); await wait(1.4)
-            SimWalkMoves.mark(.flow, s); await wait(0.8)
+        for _ in 0..<6 {
+            SimWalkMoves.mark(.menu, s); await wait(0.4)
+            SimWalkMoves.mark(.opening, s); send(.select); await wait(1.3)
+            SimWalkMoves.mark(.flow, s); await wait(0.5)
             SimWalkMoves.mark(.closing, s); send(.menu); await wait(1.2)
-            SimWalkMoves.mark(.menuAgain, s); await wait(0.8)
+            SimWalkMoves.mark(.menuAgain, s); await wait(0.5)
         }
         step("moves end", s.top.screen == .main)
         SimWalkMoves.mark(.none, s)
     }
 
-    /// Wheel steps `gap` seconds apart, as a thumb gives them. The log has the number of steps that moved the list.
-    private func turn(_ part: SimWalkMoves.Part, _ steps: [Int], _ gap: Double) async {
-        SimWalkMoves.mark(part, s)
-        var shown = 0, letters = 0
-        for d in steps {
-            let was = (s.top.sel, s.top.off)
-            if s.lettersFollowThumb { send(.wheelThumb(.moved)); letters += 1 }
-            send(.wheel(d))
-            SimWalkMoves.mark(part, s)
-            if was != (s.top.sel, s.top.off) { shown += 1 }
-            await wait(gap)
+    private func look(_ style: UIUserInterfaceStyle) { window?.overrideUserInterfaceStyle = style }
+    private var window: UIWindow? { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first }
+
+    /// A slow turn from the first song to the last gives each row's rest picture. Then a made finger
+    /// turns the wheel to each end of the list and past it: quick, fast, and in swipes (CLA-414: the
+    /// rows mix only when the steps come from the wheel's own drag).
+    private func inSongs(_ slow: SimWalkMoves.Part, _ turn: SimWalkMoves.Part, _ rest: SimWalkMoves.Part) async {
+        for _ in 0..<90 where s.top.sel > 0 { send(.wheel(-1)); await wait(0.02) }
+        await wait(1)
+        SimWalkMoves.mark(slow, s)
+        await wait(0.4)  // the first row at rest
+        for d in Array(repeating: 1, count: 77) + Array(repeating: -1, count: 8) { send(.wheel(d)); SimWalkMoves.mark(slow, s); await wait(0.14) }
+        for (degrees, frames, swipes) in [(-18.0, 110, 1), (18, 110, 1), (-40, 50, 1), (40, 50, 1), (-22, 8, 14), (22, 8, 14)] {
+            await finger(turn, degrees: degrees, frames: frames, swipes: swipes)
+            SimWalkMoves.mark(.none, s)
+            await wait(0.7)
+            SimWalkMoves.mark(rest, s)
+            await wait(0.4)
         }
-        PlayLog.shared.add("simwalk moves \(part): \(steps.count) steps \(Int(gap * 1000)) ms apart, \(shown) moved the list, \(letters) with a letter")
+        SimWalkMoves.mark(.none, s)
+    }
+
+    /// The wheel turned by a made finger, one move each 1/60 s. The strip gets the state after the
+    /// touch event and after what the wheel left for the main queue, so in the same drawing.
+    private func finger(_ part: SimWalkMoves.Part, degrees: Double, frames: Int, swipes: Int) async {
+        guard let window, let wheel = Self.wheelView(in: window) else { return step("moves wheel", false) }
+        let box = wheel.convert(wheel.bounds, to: window), r = box.width * 0.36, from = s.top.sel
+        var angle = -20.0, was = (s.top.sel, s.top.off), shown = 0, missing: [String] = []
+        func point() -> CGPoint { CGPoint(x: box.midX + r * cos(angle * .pi / 180), y: box.midY + r * sin(angle * .pi / 180)) }
+        func look() async {
+            await withCheckedContinuation { done in DispatchQueue.main.async { SimWalkMoves.mark(part, self.s); done.resume() } }
+            if was != (s.top.sel, s.top.off) { was = (s.top.sel, s.top.off); shown += 1 }
+        }
+        SimWalkMoves.mark(part, s)
+        for _ in 0..<swipes {
+            let finger = WalkFinger(at: point(), in: window)
+            await wait(0.03)
+            for _ in 0..<frames {
+                angle += degrees
+                finger.move(to: point())
+                await look()
+                await wait(1.0 / 60)
+            }
+            finger.lift()
+            missing = finger.missing
+            for _ in 0..<3 { await look(); await wait(1.0 / 60) }
+        }
+        PlayLog.shared.add("simwalk moves \(part): \(swipes) x \(frames) moves of \(Int(degrees)) degrees, song \(from) to \(s.top.sel), \(shown) changed the list, missing \(missing)")
+        step("moves finger", missing.isEmpty && s.top.sel == (degrees > 0 ? 77 : 0))
+    }
+
+    private static func wheelView(in view: UIView) -> UIView? {
+        if String(describing: type(of: view)) == "TouchCatcherView" { return view }
+        return view.subviews.lazy.compactMap { wheelView(in: $0) }.first
     }
 }
 #endif

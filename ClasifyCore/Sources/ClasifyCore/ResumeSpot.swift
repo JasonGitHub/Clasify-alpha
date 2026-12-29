@@ -127,6 +127,8 @@ extension AppState {
         get { resumeBox.value.waiting }
         set { resumeBox.value.waiting = newValue }
     }
+    /// CLA-415: the read of the last run's song runs now.
+    var resumeSongComes: Bool { resumeBox.value.waiting != nil && resumeBox.value.reading }
     /// CLA-331: the song on screen came back from the last run and is not loaded yet. Play
     /// loads it at its place; nothing else starts it (no lock card, no analytics until then).
     public var resumePick: TrackRef? { resumeBox.value.pick }

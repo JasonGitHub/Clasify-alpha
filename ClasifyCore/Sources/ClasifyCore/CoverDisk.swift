@@ -28,6 +28,13 @@ public enum CoverDisk {
         CoverURL.url(for: coverID)?.host?.lowercased().hasSuffix(".mzstatic.com") == true
     }
 
+    /// CLA-416: false for a JPEG with no end mark (FF D9) near its end: a file that is only partly
+    /// there. ImageIO can still draw the top of one. Any other kind counts as whole; its decode decides.
+    public static func isWhole(_ data: Data) -> Bool {
+        guard data.starts(with: [0xFF, 0xD8]) else { return true }
+        return data.suffix(1024).range(of: Data([0xFF, 0xD9]), options: .backwards) != nil
+    }
+
     /// A cover: from the disk first, then from the network. A disk copy that does not decode
     /// is skipped. `store` is the network bytes that decoded, for the caller to put on disk
     /// after it shows the image; nil when nothing new goes to disk.

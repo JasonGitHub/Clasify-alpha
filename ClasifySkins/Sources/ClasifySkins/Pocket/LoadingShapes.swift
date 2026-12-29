@@ -189,7 +189,7 @@ struct LoadClock<Content: View>: View {
     let length: Double
     @ViewBuilder let content: (_ phase: LoadPhase, _ time: Double) -> Content
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.loadEndAge) private var fixedAge
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
@@ -246,7 +246,7 @@ struct LoadingRows<Shapes: View, Real: View>: View {
     /// The real rows, with each row's arrival (1 = the row shows fully).
     @ViewBuilder let real: (_ arrived: @escaping (Int) -> Double) -> Real
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     /// The arrival of `rows` rows, and the sweep's fade.
     static func length(rows: Int) -> Double {

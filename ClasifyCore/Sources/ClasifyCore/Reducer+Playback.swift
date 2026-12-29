@@ -498,12 +498,14 @@ extension ReducerRun {
         s.resumeBox.value.playOnRestore = false
         guard let tracks else {
             s.resumeBox.value.failed = true  // tried again later
+            if s.isHalf(top.screen) { s.refreshArt() }  // CLA-415: the library's covers, which waited for the song
             if play { s.resumeBox.value.waiting = nil; shuffleSongs() }
             return
         }
         s.resumeBox.value.waiting = nil
         // The song is gone from its list: nothing shows, as at a first start.
         guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else {
+            if s.isHalf(top.screen) { s.refreshArt() }  // CLA-415
             if play && s.current == nil { shuffleSongs() }
             return
         }
@@ -517,6 +519,9 @@ extension ReducerRun {
         // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
         // picked; an untouched menu stays on the top row (CTO Q3).
         for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
+        // CLA-415: the covers follow the new top row now. After `artDelay`, as for a turn of the wheel, a list
+        // that lands in between gives the covers of the row that was on top before, for a moment.
+        if top.screen == .main { s.artRow = s.mainRow }
         if play, let pick = s.resumeBox.value.pick {  // CLA-338: Now Playing opens, as for Play on a list
             s.nowMode = .volume
             s.stack.append(Frame(screen: .now))
