@@ -102,8 +102,9 @@ import Testing
         let rows = (0..<p.height).filter { y in
             (0..<Int(band * scale) - 2).allSatisfy { p.red($0, y) && p[$0, y].g > 90 }
         }
-        guard let last = rows.last, let first = rows.reversed().enumerated().last(where: { last - $0.offset == $0.element })?.element
-        else { return nil }
+        guard let last = rows.last else { return nil }
+        var first = last
+        for y in rows.reversed().dropFirst() where y == first - 1 { first = y }
         let row = (first + last) / 2
         return (row, Double(p[Int(band * scale / 2), row].g))
     }
