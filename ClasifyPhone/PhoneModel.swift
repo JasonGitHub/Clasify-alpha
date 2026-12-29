@@ -135,7 +135,7 @@ final class PhoneModel {
         let walkPlayer = SimWalk.on ? SimWalkPlayer() : nil
         let handPlayer = SimWalk.hand ? SimHandPlayer() : nil
         let storePlayer: any Player = if let walkPlayer { walkPlayer } else if let handPlayer { handPlayer } else { player }
-        let storeLibrary: any Library = if SimWalk.on { SimWalkLibrary() } else if SimWalk.hand { SimHandLibrary() } else { library }
+        let storeLibrary: any Library = if SimHunt.on { SimHuntLibrary() } else if SimWalk.on { SimWalkLibrary() } else if SimWalk.hand { SimHandLibrary() } else { library }
         // #1292: hand mode's downloaded songs are its own fixed set, never the Simulator's real
         // (empty) library. The walk keeps the real read, as before.
         if SimWalk.hand { DownloadedRead.shared.stand = { SimHandLibrary.downloaded } }
@@ -605,6 +605,7 @@ final class PhoneModel {
         #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
         // The walk's fake account must not meet the real (empty) one: no account watch.
         fakeLibrary = SimWalk.fake  // #1292 (log only)
+        if SimHunt.on { SimHuntRun.start(store: store, finger: { [weak self] in self?.walkFinger($0) }); return }
         if SimWalk.on { SimWalkRun.start(store: store, finger: { [weak self] in self?.walkFinger($0) }); return }
         if SimWalk.hand { PlayLog.shared.add("hand mode: fake music"); return }
         #endif
