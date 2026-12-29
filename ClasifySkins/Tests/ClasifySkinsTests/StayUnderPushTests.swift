@@ -6,9 +6,13 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-425, the second place: the main menu's covers must stay beside the list box until a push to a full
-/// screen has ended (`PocketScreen.stay`). Its removal has the same form as the one that dropped the
-/// old cover on the main menu (`MainArt.crossfade`), so this reads a real window while a push has only begun.
+/// CLA-425, the second place: what stands beside the list box must stay until a slide to a full screen has
+/// ended. Its removal (`PocketScreen.stay`) has the same form as the one that dropped the old cover on
+/// the main menu (`MainArt.crossfade`), so this reads a real window while a slide has only begun.
+///
+/// - `.menuToSettings`: the whole main menu leaves as one screen (`whole`), so `stay` is not used.
+/// - `.loginBackToSettings`: the small device beside Log In, and MENU to Settings. Both are of one whole
+///   screen, so the device goes by `stay`.
 @MainActor @Suite(.serialized, .windowTurn) struct StayUnderPushTests {
     final class Model: ObservableObject {
         @Published var state: AppState
@@ -46,10 +50,20 @@ import Testing
                 .environment(\.pocketMeasures, measures)
                 .environment(\.moveDriver, driver)
                 .environment(\.reduceMotionOverride, false)
+                .environment(\.animationTime, 1)
                 .environment(\.artwork, Artwork({ _ in image }))
                 .frame(width: StayUnderPushTests.size.width, height: StayUnderPushTests.size.height, alignment: .topLeading)
                 .clipped()
         }
+    }
+
+    enum Case: CaseIterable, Sendable { case menuToSettings, loginBackToSettings }
+
+    static func states(_ what: Case) -> (from: AppState, to: AppState) {
+        var from = menu()
+        guard what == .loginBackToSettings else { return (from, ReduceMotionOffMoveTests.go(from, to: [.main, .settings])) }
+        from.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .login)]
+        return (from, ReduceMotionOffMoveTests.go(from, to: [.main, .settings]))
     }
 
     /// The covers' pixels right of the list box and its shadow, and the list box's pixels under the title.
@@ -64,17 +78,18 @@ import Testing
     }
 
     /// `clock`: the iPhone's way, with the move clock; without it, the Mac's way.
-    @Test(arguments: [true, false])
-    func theCoversStayWhileAPushBegins(clock: Bool) async throws {
+    @Test(arguments: Case.allCases, [true, false])
+    func theRightSideStaysWhileASlideBegins(what: Case, clock: Bool) async throws {
         let image = try #require(PocketSnapshotTests.solidImage(red: 1, green: 1, blue: 0))
-        let menu = Self.menu()
-        let model = Model(menu), driver = clock ? MoveDriver() : nil
+        let (before, after) = Self.states(what)
+        #expect((before.wholeSeq == after.wholeSeq) == (what == .loginBackToSettings))
+        let model = Model(before), driver = clock ? MoveDriver() : nil
         let window = TestWindow.open(size: StayUnderPushTests.size, Scene(model: model, driver: driver, image: image))
         defer { window.orderOut(nil); window.close() }
         try await BrightnessFadeTests.wait(0.6)
         let start = try Self.read(window)
 
-        model.state = ReduceMotionOffMoveTests.go(menu, to: [.main, .settings])
+        model.state = after
         var line: [String] = [], worst = 0
         let from = CACurrentMediaTime()
         while CACurrentMediaTime() - from < 0.8 {
@@ -85,15 +100,15 @@ import Testing
             worst = max(worst, covers)
             line.append(String(format: "%.2f:", CACurrentMediaTime() - from) + "\(covers):\(PixelDiff.worst(now.box, start.box))")
         }
-        print("CLA-425 stay under a push, clock \(clock), system Reduce Motion "
+        print("CLA-425 stay under a slide, \(what), clock \(clock), system Reduce Motion "
             + "\(ReduceMotionOffMoveTests.systemReduceMotion.map(String.init) ?? "-"), the views got false; s:covers:box " + line.joined(separator: " "))
-        #expect(worst <= 12, "the covers changed by \(worst) while the push had only begun")
+        #expect(worst <= 12, "\(what): the right side changed by \(worst) while the slide had only begun")
 
         // The control: the screen with no covers is seen.
-        let settings = Model(ReduceMotionOffMoveTests.go(menu, to: [.main, .settings]))
+        let settings = Model(after)
         let without = TestWindow.open(size: Self.size, Scene(model: settings, driver: nil, image: image))
         defer { without.orderOut(nil); without.close() }
         try await BrightnessFadeTests.wait(0.6)
-        #expect(PixelDiff.worst(try Self.read(without).covers, start.covers) > 40, "the reads do not see missing covers")
+        #expect(PixelDiff.worst(try Self.read(without).covers, start.covers) > 40, "the reads do not see a missing right side")
     }
 }
