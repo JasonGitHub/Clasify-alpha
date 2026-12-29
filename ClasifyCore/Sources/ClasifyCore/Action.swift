@@ -47,6 +47,9 @@ public enum Action: Equatable, Sendable {
     /// album). It comes in place of `.wheel`, from the moment a press becomes a turn. A new turn
     /// starts from 0 again. `.wheelFollowEnd` is the thumb's lift: the strip glides to its middle cover.
     case wheelFollow(turned: Double), wheelFollowEnd
+    /// #1491: the thumb on the iPhone's wheel while the big letter shows (`AppState.lettersFollowThumb`).
+    /// It only sets when the letter ends. The turn itself comes as `.wheel` or `.wheelFollow`.
+    case wheelThumb(LetterThumb.Touch)
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete

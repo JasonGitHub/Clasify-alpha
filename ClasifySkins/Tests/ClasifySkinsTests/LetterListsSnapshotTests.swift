@@ -38,13 +38,14 @@ import Testing
         return s
     }
 
-    /// `screen` after a real turn: a full circle, then two steps, which jump by letter.
+    /// `screen` after a real turn: two full circles, then four steps, which jump two letters.
     func turned(_ screen: Screen) -> AppState {
         var s = library()
         s.stack = [Frame(screen: .main), Frame(screen: screen)]
-        for i in 0..<17 {
+        for i in 0..<34 {
             let now = 200 + Double(i) * 0.05
             _ = reduce(&s, .wheel(1), Dependencies(now: { now }, random: { _ in 0 }))
+            if i == 29 { s.top.sel = 20; s.top.off = 18 }  // the letter shows; back from the list's end
         }
         if let row = s.halfRow { s.artRow = row; s.refreshArt() }  // the cover beside the list, as after its short wait
         return s
@@ -123,6 +124,15 @@ import Testing
                 }
             }
         }
+    }
+
+    /// #1491: the iPhone's box fades in over 0.3 s and out over 0.35 s, soft at both ends. The Mac's as before.
+    @Test func theFadeOfTheBox() {
+        #expect(LetterBox.fade(shows: true, soft: true) == .easeInOut(duration: 0.3))
+        #expect(LetterBox.fade(shows: false, soft: true) == .easeInOut(duration: 0.35))
+        #expect(LetterBox.fade(shows: true, soft: false) == .linear(duration: 0.15))
+        #expect(LetterBox.fade(shows: false, soft: false) == .linear(duration: 0.3))
+        #expect(Features(.phone).letterThumb != nil && Features(.mac).letterThumb == nil && Features(.macStore).letterThumb == nil)
     }
 
     /// Cover Flow's box stays in its place, over the middle cover, 62 units, with the look's color.

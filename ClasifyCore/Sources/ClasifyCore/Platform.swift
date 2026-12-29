@@ -18,6 +18,8 @@ public struct FastSpin: Equatable, Sendable {
     public static let mac = FastSpin(steps: fastSpinSteps, time: fastSpinTime, oneWay: false)
     /// CLA-369: one full circle (15 steps of `ClickWheel.detent`, 24 degrees) within 1 s, one way.
     public static let phone = FastSpin(steps: 15, time: 1.0, oneWay: true)
+    /// #1491: Artists, Albums and Songs on the iPhone: two full circles (30 steps) within 1.6 s, one way.
+    public static let phoneLists = FastSpin(steps: 30, time: 1.6, oneWay: true)
 }
 
 /// CLA-202: what the platform has. The Mac has everything. The first iPhone version is Apple
@@ -73,8 +75,8 @@ public struct Features: Equatable, Sendable {
     /// on top (`Screen.artistAlbums`). The phone only. Tests turn it off with
     /// `AppState.artistAlbumsOff`.
     public var artistAlbums: Bool
-    /// #1473 (Jason "ok build it" 22:37 JST 12-28): a fast wheel turn jumps by letter in Artists,
-    /// Albums and Songs, by Cover Flow's rule. The phone only. Tests turn it off with
+    /// #1473 (Jason "ok build it" 22:37 JST 12-28): a fast wheel turn (`FastSpin.phoneLists`) jumps
+    /// by letter in Artists, Albums and Songs. The phone only. Tests turn it off with
     /// `AppState.letterListsOff`.
     public var letterLists: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
@@ -126,6 +128,8 @@ public struct Features: Equatable, Sendable {
     /// CLA-369 (Jason "Ok" 21:30 JST 12-17): the wheel turn that starts Cover Flow's big letter.
     /// The phone: one full circle in one go (`FastSpin.phone`); the Mac: as before (`FastSpin.mac`).
     public var fastSpin: FastSpin
+    /// #1491: how the big letter follows the thumb. Nil on the Mac.
+    public var letterThumb: LetterThumb?
     /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
     /// the wheel (`WheelFollow`). The phone only.
     public var coverFlowFollow: Bool
@@ -219,6 +223,7 @@ public struct Features: Equatable, Sendable {
         coverFlowTiny = !mac
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
+        letterThumb = mac ? nil : LetterThumb()
         coverFlowFollow = !mac
         offlineMode = !mac
         messageMarks = !mac

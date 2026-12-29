@@ -1,9 +1,9 @@
 import Testing
 @testable import ClasifyCore
 
-/// #1473: on the iPhone a fast wheel turn (one full circle in 1 s, one way, as Cover Flow's) jumps
-/// by letter in Artists, Albums and Songs. While the letter shows, each step goes to the first item
-/// of the next or previous letter.
+/// #1473, #1491: on the iPhone a fast wheel turn (two full circles in 1.6 s, one way) jumps by letter
+/// in Artists, Albums and Songs. While the letter shows, each second step goes to the first item of
+/// the next or previous letter. How the letter stays and ends: `LetterThumbTests`.
 @Suite struct LetterListsTests {
     /// 2 numbers, "The Lamps" (L in Artists and Songs), then 8 names for each of A to L.
     static let names = ["1989", "24 Hours", "The Lamps"] + "ABCDEFGHIJKL".flatMap { c in (0..<8).map { "\(c)name \($0)" } }
@@ -43,7 +43,7 @@ import Testing
     /// The letter shows, and the selection is on row `sel`.
     func lettered(_ screen: Screen, sel: Int = 20, _ names: [String] = names) -> AppState {
         var s = state(screen, names)
-        spin(&s, 15)
+        spin(&s, 30, from: 199.5)
         #expect(s.listLetter != nil, "\(screen)")
         s.top.sel = sel; s.top.off = max(0, sel - 2)
         return s
@@ -51,47 +51,50 @@ import Testing
 
     // MARK: the trigger
 
-    @Test func fifteenStepsInASecondShowTheLetter() {
+    @Test func thirtyStepsIn1600MsShowTheLetter() {
         for screen in Self.lists {
             var s = state(screen)
-            spin(&s, 14, gap: 1.0 / 14)
+            spin(&s, 29, gap: 1.6 / 29)
             #expect(s.listLetter == nil && s.top.sel > 0)
             var plain = state(screen, on: false)
-            spin(&plain, 14, gap: 1.0 / 14)
-            send(&s, .wheel(1), now: 201); send(&plain, .wheel(1), now: 201)
+            spin(&plain, 29, gap: 1.6 / 29)
+            send(&s, .wheel(1), now: 201.6); send(&plain, .wheel(1), now: 201.6)
             #expect(s.listLetter == Album.letter(name(s)) && s.coverFlowLetter == nil)
-            #expect(s.top == plain.top, "the step that ends the circle moves rows as today")
+            #expect(s.top == plain.top, "the step that ends the turn moves rows as today")
         }
     }
 
     @Test func aSlowerTurnOrATurnBackShowsNone() {
         var s = state(.artists)
-        spin(&s, 15, gap: 1.2 / 14)
+        spin(&s, 60, gap: 1.7 / 29)
         #expect(s.listLetter == nil)
         s = state(.artists)
         spin(&s, 8, gap: 0.03)
-        spin(&s, 14, by: -1, from: 200.24, gap: 0.03)
+        spin(&s, 29, by: -1, from: 200.24, gap: 0.03)
         #expect(s.listLetter == nil)
-        send(&s, .wheel(-1), now: 200.66)
+        send(&s, .wheel(-1), now: 201.11)
         #expect(s.listLetter != nil)
     }
 
     // MARK: the jumps
 
-    @Test func eachStepGoesToTheFirstItemOfALetterOnTheTopRow() {
+    @Test func eachSecondStepGoesToTheFirstItemOfALetterOnTheTopRow() {
         for screen in Self.lists {
             var s = lettered(screen)  // C or D
             let here = s.listLetter ?? ""
             var seen = [here]
             for i in 0..<4 {
+                let before = s
                 send(&s, .wheel(1), now: 201 + Double(i) * 0.1)
+                #expect(s.top == before.top && s.listLetter == before.listLetter && !wheelMoved(from: before, to: s), "the silent step")
+                send(&s, .wheel(1), now: 201.05 + Double(i) * 0.1)
                 #expect(s.top.off == s.top.sel, "\(screen): on the top row")
                 #expect(name(s).hasSuffix("name 0"))
                 seen.append(s.listLetter ?? "")
             }
             let from = Character(here).asciiValue ?? 0
             #expect(seen == (0..<5).map { String(Character(UnicodeScalar(from + UInt8($0)))) })
-            send(&s, .wheel(-1), now: 201.5)
+            send(&s, .wheel(-1), .wheel(-1), now: 201.5)
             #expect(s.listLetter == seen[3] && name(s) == seen[3] + "name 0" && s.top.off == s.top.sel)
         }
     }
@@ -99,15 +102,15 @@ import Testing
     @Test func theFirstAndLastLetterAndTheListsEnd() {
         for screen in Self.lists {
             var s = lettered(screen, sel: 5, Self.names + ["Zebra"])
-            send(&s, .wheel(-1), .wheel(-1), .wheel(-1), now: 201)
+            for _ in 0..<6 { send(&s, .wheel(-1), now: 201) }
             #expect(s.listLetter == "#" && s.top.sel == 0 && s.top.off == 0)
-            for _ in 0..<30 { send(&s, .wheel(1), now: 201.2) }
+            for _ in 0..<40 { send(&s, .wheel(1), now: 201.2) }
             let last = s.top, rows = s.rows(for: s.top).count
             #expect(s.listLetter == "Z" && last.sel == rows - 1)
             #expect(last.off == rows - s.shownRows, "as high as the list allows")
             let before = s
             send(&s, .wheel(1), now: 201.3)
-            #expect(s.top == last && !wheelMoved(from: before, to: s), "no click on the last letter")
+            #expect(s.top == last && !wheelMoved(from: before, to: s), "no click on the last item")
         }
     }
 
@@ -127,19 +130,6 @@ import Testing
     }
 
     // MARK: the end
-
-    @Test func itEndsASecondAfterTheLastStep() {
-        var s = lettered(.albums)
-        send(&s, .wheel(1), now: 201.5)
-        send(&s, .tick, now: 202.4)
-        #expect(s.listLetter != nil && !s.tickDue(at: 202.5) && s.tickDue(at: 202.51))
-        var late = s
-        send(&s, .tick, now: 202.6)
-        #expect(s.listLetter == nil)
-        let sel = s.top.sel
-        send(&s, .wheel(1), now: 202.7); send(&late, .wheel(1), now: 202.7)  // `late`: before its tick
-        #expect(s.top.sel == sel + 1 && late.top.sel == sel + 1 && late.listLetter == nil)
-    }
 
     @Test func anotherScreenEndsIt() {
         for screen in Self.lists {
@@ -174,7 +164,7 @@ import Testing
                 #expect(x.rows(for: x.top).count == names.count, "\(x.top.screen)")
                 #expect(names.isEmpty == (x.listLetter == nil), "\(x.top.screen)")
                 for d in [1, -1, -1, 1] {
-                    send(&x, .wheel(d), now: 201.1)
+                    send(&x, .wheel(d), .wheel(d), now: 201.1)
                     let rows = x.rows(for: x.top).count
                     #expect(names.isEmpty || (0..<rows).contains(x.top.sel) && (0...x.top.sel).contains(x.top.off))
                 }
@@ -211,7 +201,7 @@ import Testing
         for d in [1, -1] {
             var s = lettered(.tracks(playlist: Playlist.songsID), sel: 5_000, many)
             let count = FoldCount(), sel = s.top.sel
-            Album.SortKey.$folds.withValue(count) { _ = send(&s, .wheel(d), now: 201) }
+            Album.SortKey.$folds.withValue(count) { _ = send(&s, .wheel(d), .wheel(d), now: 201) }
             #expect(s.top.sel != sel)
             #expect(count.value > 0 && count.value < 1_000, "\(count.value) names for step \(d)")
         }
