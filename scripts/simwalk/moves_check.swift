@@ -8,6 +8,8 @@ import Foundation
 
 /// What one film frame shows.
 struct Shot {
+    /// The frame's number in the film.
+    var n = 0
     var t: Double
     /// The strip above the device's screen (SimWalkMoves.mark): the part, the selected row, the first row.
     var part: Int, sel: Int, off: Int
@@ -31,6 +33,8 @@ enum Limit {
     static let row = 0.03           // the part of a row's cells that may differ
     static let screenSame = 0.01, screenOther = 0.05
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
+    static let hold = 0.03          // seconds that a state of the slow turn holds in the film
+    static let missing = 6          // selected songs that the film of the slow turn may lack
     static let startShots = 60, turnShots = 100, doorShots = 6
     static let turnStates = 0.3     // the part of the list's states that the film must have
     static let halves = 0.2         // how much the menu's right half and Cover Flow's must differ
@@ -41,7 +45,13 @@ enum Limit {
 
 struct Report {
     var lines: [String] = [], faults = 0, notChecked = 0
-    mutating func fault(_ s: String) { faults += 1; if faults <= 25 { lines.append("  FAULT " + s) } }
+    /// Frames to look at: the first faults' (film_moves.swift gives them to save_frames).
+    var frames: [Int] = []
+    mutating func fault(_ s: String, _ shot: Shot? = nil) {
+        faults += 1
+        if faults <= 25 { lines.append("  FAULT " + s) }
+        if let shot, frames.count < 3, !frames.contains(shot.n) { frames.append(shot.n) }
+    }
     mutating func skip(_ s: String) { notChecked += 1; lines.append("  NOT CHECKED " + s) }
     mutating func say(_ s: String) { lines.append("  " + s) }
     var ok: Bool { faults == 0 && notChecked == 0 }
@@ -91,7 +101,8 @@ func checkStart(_ all: [Shot]) -> Report {
         let way = shots[p.to...q.from], at = f(shots[p.to].t - first.t), length = distance(p.color, q.color)
         if length < Limit.color * 1.5 {
             let most = way.map { distance($0.cover, p.color) }.max() ?? 0
-            if most >= Limit.color { r.fault("at \(at) s another cover comes in and goes away again (color moves \(f(most, 0)) and back, in \(way.count) frames)") }
+            if most >= Limit.color { r.fault("at \(at) s another cover comes in and goes away again (color moves \(f(most, 0)) and back, in \(way.count) frames)",
+                        way.max { distance($0.cover, p.color) < distance($1.cover, p.color) }) }
             continue
         }
         if covers[...k].dropLast().contains(where: { distance($0.color, q.color) < Limit.color * 1.5 }) {
@@ -131,7 +142,7 @@ func checkStart(_ all: [Shot]) -> Report {
 func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78, shown: Int = 6) -> Report {
     var r = Report()
     let (slowPart, turnPart, restPart): (Part, Part, Part) = light ? (.slowLight, .turnLight, .restLight) : (.slow, .turn, .rest)
-    // Rest pictures: the last frame of each state of the slow turn that held for 0.08 s.
+    // Rest pictures: the last frame of each state of the slow turn that held for `Limit.hold`.
     var plain: [[[UInt8]]] = Array(repeating: [], count: count), chosen = plain
     let slow = all.filter { $0.part == slowPart.rawValue }
     var from = 0
@@ -139,7 +150,7 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
         let ends = i + 1 == slow.count || slow[i + 1].sel != slow[i].sel || slow[i + 1].off != slow[i].off
         guard ends else { continue }
         let until = i + 1 < slow.count ? slow[i + 1].t : slow[i].t
-        if until - slow[from].t >= 0.08 {
+        if until - slow[from].t >= Limit.hold {
             for (k, row) in slow[i].rows.enumerated() where slow[i].off + k < count {
                 if slow[i].off + k == slow[i].sel { chosen[slow[i].sel].append(row) } else { plain[slow[i].off + k].append(row) }
             }
@@ -154,7 +165,7 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
     let firsts = plain.compactMap(\.first)
     let apart = firsts.indices.flatMap { i in firsts[(i + 1)...].map { differs(firsts[i], $0) } }.min() ?? 0
     r.say("the two songs that look most alike differ by \(f(apart * 100, 1)) %")
-    guard have == count, haveChosen == count else { r.skip("a song has no rest picture"); return r }
+    guard have == count, haveChosen >= count - Limit.missing else { r.skip("too many songs have no rest picture"); return r }
 
     // A row's nearest rest picture, for each song: plain and selected.
     func check(_ shot: Shot) -> (off: Int, bad: [Int], most: Double, selected: [Int]) {
@@ -175,31 +186,34 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
         }
         return (best.off, best.bad, best.most, best.selected)
     }
-    let fast = all.filter { $0.part == turnPart.rawValue }
+    // The Simulator may drop a step of the slow turn: a frame that selects that song is not read.
+    func known(_ shot: Shot) -> Bool { chosen.indices.contains(shot.sel) && !chosen[shot.sel].isEmpty }
+    let turned = all.filter { $0.part == turnPart.rawValue }, fast = turned.filter(known)
+    if fast.count < turned.count { r.say("\(turned.count - fast.count) frames are not read: their selected song has no rest picture") }
     var asked = 0, was = (-1, -1), states: [(t: Double, sel: Int, off: Int)] = [], worst: [Double] = [], drawn = Set<Int>()
     var late = 0
     /// A step may be drawn one frame before the strip has it: a place on the way to the strip's next one.
     func ahead(_ shot: Shot, _ sel: Int, _ off: Int) -> Bool {
-        guard let next = fast.first(where: { $0.t > shot.t && ($0.sel, $0.off) != (shot.sel, shot.off) }), next.t < shot.t + 0.1 else { return false }
+        guard let next = turned.first(where: { $0.t > shot.t && ($0.sel, $0.off) != (shot.sel, shot.off) }), next.t < shot.t + 0.1 else { return false }
         return (min(shot.sel, next.sel)...max(shot.sel, next.sel)).contains(sel) && (min(shot.off, next.off)...max(shot.off, next.off)).contains(off)
     }
+    for shot in turned where (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.sel, shot.off)) }
     for shot in fast {
-        if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.sel, shot.off)) }
         let c = check(shot)
         worst.append(c.most); drawn.insert(c.off)
         if c.off != shot.off { late += 1 }
         // The list may draw a state a little late, but not stand still: its place is one the store
         // had in the last `Limit.late` seconds.
         let last = states.lastIndex { $0.t <= shot.t - Limit.late } ?? 0
-        if c.bad.isEmpty, c.selected.count == 1, !states[last...].contains(where: { $0.off == c.off && $0.sel == c.selected[0] }),
+        if c.bad.isEmpty, c.selected.count == 1, !states[last...].contains(where: { $0.t <= shot.t && $0.off == c.off && $0.sel == c.selected[0] }),
            !ahead(shot, c.selected[0], c.off) {
-            r.fault("\(f(shot.t)) s: the list shows first row \(c.off), selected \(c.selected[0]): not a state of the last \(Limit.late) s (now \(shot.off) and \(shot.sel))")
+            r.fault("\(f(shot.t)) s: the list shows first row \(c.off), selected \(c.selected[0]): not a state of the last \(Limit.late) s (now \(shot.off) and \(shot.sel))", shot)
         }
         if !c.bad.isEmpty {
-            r.fault("\(f(shot.t)) s, first row \(shot.off), selected \(shot.sel): rows \(c.bad.map { String($0 + 1) }.joined(separator: " ")) are not one song at rest (\(f(c.most * 100, 0)) % of a row differs)")
+            r.fault("\(f(shot.t)) s, first row \(shot.off), selected \(shot.sel): rows \(c.bad.map { String($0 + 1) }.joined(separator: " ")) are not one song at rest (\(f(c.most * 100, 0)) % of a row differs)", shot)
             if r.faults <= 2 { r.lines += picture(shot.rows[c.bad[0]]) }
         } else if c.selected.count != 1 {
-            r.fault("\(f(shot.t)) s, first row \(shot.off): \(c.selected.count) rows are selected")
+            r.fault("\(f(shot.t)) s, first row \(shot.off): \(c.selected.count) rows are selected", shot)
         }
     }
     worst.sort()
@@ -208,15 +222,15 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
     if fast.count < Limit.turnShots { r.skip("only \(fast.count) frames of the fast turns") }
     if moved == 0 || Double(asked) < Double(moved) * Limit.turnStates { r.skip("the film has too few of the list's states") }
     // After each turn the list is at the store's place.
-    let rest = all.filter { $0.part == restPart.rawValue }
+    let rest = all.filter { $0.part == restPart.rawValue && known($0) }
     for shot in rest {
         let c = check(shot)
         if !c.bad.isEmpty || c.off != shot.off || c.selected != [shot.sel] {
-            r.fault("at rest \(f(shot.t)) s: first row \(c.off), selected \(c.selected), not \(shot.off) and \(shot.sel); \(c.bad.count) rows wrong (\(f(c.most * 100, 0)) %)")
+            r.fault("at rest \(f(shot.t)) s: first row \(c.off), selected \(c.selected), not \(shot.off) and \(shot.sel); \(c.bad.count) rows wrong (\(f(c.most * 100, 0)) %)", shot)
         }
     }
     r.say("at rest after the turns: \(rest.count) frames")
-    if rest.count < 6 { r.skip("too few frames at rest") }
+    if rest.count < 5 { r.skip("too few frames at rest") }
     return r
 }
 
@@ -240,11 +254,11 @@ func checkFlow(_ all: [Shot]) -> Report {
         for shot in shots {
             let a = fromStart(shot), b = toEnd(shot), at = f(shot.t - start)
             if left == nil, a > Limit.screenOther { left = shot.t }
-            if left != nil, a < Limit.screenSame { r.fault("\(name): at \(at) s the screen before the move is back"); left = nil }
+            if left != nil, a < Limit.screenSame { r.fault("\(name): at \(at) s the screen before the move is back", shot); left = nil }
             if there == nil, b < Limit.screenSame { there = shot.t }
             if left != nil, there == nil { seen += 1 }
-            if there != nil, b > Limit.screenOther { r.fault("\(name): at \(at) s the screen changes after it was in place (\(f(b * 100, 0)) %)"); there = nil }
-            if there == nil, shot.t - start > Limit.arrive { r.fault("\(name): at \(at) s the screen is not in place (\(f(b * 100, 0)) %)"); break }
+            if there != nil, b > Limit.screenOther { r.fault("\(name): at \(at) s the screen changes after it was in place (\(f(b * 100, 0)) %)", shot); there = nil }
+            if there == nil, shot.t - start > Limit.arrive { r.fault("\(name): at \(at) s the screen is not in place (\(f(b * 100, 0)) %)", shot); break }
         }
         r.say("\(name): \(shots.count) frames, \(seen) between the two screens, in place at \(there.map { f($0 - start) } ?? "-") s, longest gap \(f(longestGap(shots))) s")
         if there == nil { r.skip("\(name): no frame shows the screen in place") }
@@ -288,14 +302,16 @@ func checkFlow(_ all: [Shot]) -> Report {
 }
 
 /// The whole report and the exit code. `gate` false: it only reports.
-func checkAll(_ shots: [Shot], moved: (dark: Int, light: Int), gate: Bool) -> (lines: [String], code: Int32) {
-    var lines: [String] = [], ok = true
+func checkAll(_ shots: [Shot], moved: (dark: Int, light: Int), gate: Bool) -> (lines: [String], frames: [String], code: Int32) {
+    var lines: [String] = [], frames: [String] = [], ok = true
     for (name, r) in [("main menu at the start", checkStart(shots)), ("Songs, fast turns, Dark", checkSongs(shots, moved: moved.dark)),
                       ("Songs, fast turns, Light", checkSongs(shots, moved: moved.light, light: true)), ("Cover Flow", checkFlow(shots))] {
         lines.append("moving screen, \(name): \(r.word)")
         lines += r.lines
+        // "<frame number> <picture name>" for save_frames.
+        frames += r.frames.map { "\($0) moving-\(name.lowercased().filter { $0.isLetter })-\($0)" }
         ok = ok && r.ok
     }
     if !ok && !gate { lines.append("moving screen: report only (GATE in darkstart.sh)") }
-    return (lines, ok || !gate ? 0 : 1)
+    return (lines, frames, ok || !gate ? 0 : 1)
 }

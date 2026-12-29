@@ -85,7 +85,7 @@ GATE=report  # "gate" once its limits are set (at most 3 runs with "report")
 [ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
 if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then
   moved() { sed -nE "s/.*simwalk moves $1: .*, ([0-9]+) changed the list.*/\1/p" "$work/moves-run.txt" | awk '{ n += $1 } END { print n + 0 }'; }
-  "$work/film_moves" "$work/moves.mov" "$GATE" "$(moved turn)" "$(moved turnLight)" || moving=1
+  "$work/film_moves" "$work/moves.mov" "$GATE" "$(moved turn)" "$(moved turnLight)" "$work/moves-save.txt" || moving=1
 fi
 [ "$GATE" = gate ] || moving=0
 xcrun simctl ui "$device" appearance light
@@ -100,5 +100,9 @@ xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/save_frames" "$her
 if [ -s "$work/save.txt" ]; then
   mkdir -p phone-walk
   "$work/save_frames" "$work/film.mov" phone-walk < "$work/save.txt" || echo "dark start: the frames were not saved"
+fi
+if grep -q moving "$work/moves-save.txt" 2>/dev/null; then
+  mkdir -p phone-walk
+  "$work/save_frames" "$work/moves.mov" phone-walk < "$work/moves-save.txt" || echo "moving screen: the frames were not saved"
 fi
 [ $status -eq 0 ] && [ $moving -eq 0 ]
