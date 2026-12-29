@@ -98,6 +98,18 @@ func checkStart(_ all: [Shot]) -> Report {
         covers.remove(at: k)
     }
     for c in covers { r.say("cover \(c.color.map { f($0, 0) }.joined(separator: " ")) from \(f(shots[c.from].t - first.t)) to \(f(shots[c.to].t - first.t)) s") }
+    // The frames before the first cover holds. The menu may come in from a plain grey, so they may be
+    // paler than the cover, but not have another cover's hue, and not for long.
+    if let one = covers.first, one.from > 0 {
+        func hue(_ c: [Double]) -> [Double] { let grey = c.reduce(0, +) / Double(c.count); return c.map { $0 - grey } }
+        let own = hue(one.color), size = own.reduce(0) { $0 + $1 * $1 }, lead = shots[..<one.from]
+        r.say("before it \(lead.count) frames, the first is \(first.cover.map { f($0, 0) }.joined(separator: " "))")
+        for shot in lead {
+            let seen = hue(shot.cover), part = min(max(zip(seen, own).reduce(0) { $0 + $1.0 * $1.1 } / max(size, 1), 0), 1)
+            if distance(seen, own.map { $0 * part }) > Limit.offLine { r.fault("at \(f(shot.t - first.t)) s another cover shows before the first one", shot); break }
+        }
+        if shots[one.from].t - first.t > Limit.cut { r.fault("the first cover holds only at \(f(shots[one.from].t - first.t)) s", first) }
+    }
     for (k, (p, q)) in zip(covers, covers.dropFirst()).enumerated() {
         let way = shots[p.to...q.from], at = f(shots[p.to].t - first.t), length = distance(p.color, q.color)
         if length < Limit.color * 1.5 {

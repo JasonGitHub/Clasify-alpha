@@ -71,6 +71,9 @@ import Foundation
         expect("the pan starts again", checkStart(start({ _ in red }, line: { 900 + 26 * ($0 < 2 ? $0 : $0 - 2) })), ok: false, says: "jumps")
         expect("the pan stands still", checkStart(start({ _ in red }, line: { _ in 900 })), ok: false, says: "stands still at 0.000")
         expect("the pan stops", checkStart(start({ _ in red }, line: { 900 + 26 * min($0, 3) })), ok: false, says: "stands still")
+        expect("another cover in the first frame", checkStart(start { $0 < 0.01 ? blue : red }), ok: false, says: "before the first one")
+        expect("the menu comes in from grey", checkStart(start { mix([210, 210, 210], red, $0 / 0.1) }), ok: true)
+        expect("the first cover is late", checkStart(start { mix([210, 210, 210], red, $0 / 0.5) }), ok: false, says: "holds only at")
         expect("few frames", checkStart(start({ _ in red }, every: 0.5)), ok: false, says: "NOT CHECKED")
 
         let good = songs().enumerated().map { i, s in var s = s; s.n = i; return s }
