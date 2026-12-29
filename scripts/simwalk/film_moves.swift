@@ -1,5 +1,6 @@
 // Reads a film (`simctl io recordVideo`) of `-SimWalkMoves run` and checks it (moves_check.swift).
-// Usage: film_moves <film.mov> gate|report <list changes of the fast turns in Dark> <and in Light>. AVFoundation only. It prints numbers, never pictures.
+// Usage: film_moves <film.mov> gate|report <list changes of the fast turns in Dark> <and in Light> <file for the numbers of frames to save>. AVFoundation only. It prints numbers, never pictures;
+// save_frames.swift saves the first faulty frames of each part.
 import AVFoundation
 import Foundation
 
@@ -12,7 +13,7 @@ enum Place {
     static let screen = (x: 80..<1238, y: 360..<1384, cell: 32)
 }
 
-func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Shot {
+func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: Int) -> Shot {
     func grey(_ x: Int, _ y: Int) -> Int { let p = base + y * bytes + x * 4; return (Int(p[2]) * 77 + Int(p[1]) * 151 + Int(p[0]) * 28) >> 8 }
     // The strip. A broken pattern is part 0, which no check reads.
     let on = (0..<Place.strip.cells).map { grey(Place.strip.x + $0 * Place.strip.cell, Place.strip.y) > 128 ? 1 : 0 }
@@ -50,7 +51,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Sho
     let screen = stride(from: Place.screen.y.lowerBound, to: Place.screen.y.upperBound - 31, by: 32).flatMap { y in
         stride(from: Place.screen.x.lowerBound, to: Place.screen.x.upperBound - 31, by: 32).map { x in cell(x, y, 32) }
     }
-    return Shot(t: t, part: good ? number(1..<5) : 0, sel: number(5..<13), off: number(13..<21),
+    return Shot(n: n, t: t, part: good ? number(1..<5) : 0, sel: number(5..<13), off: number(13..<21),
                 cover: sum.map { Double($0) / Double(n) }, line: line, rows: rows, screen: screen)
 }
 
@@ -59,7 +60,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Sho
 
     static func main() async throws {
         let arguments = CommandLine.arguments
-        guard arguments.count == 5, let dark = Int(arguments[3]), let light = Int(arguments[4]) else { stop("usage: film_moves <film.mov> gate|report <dark> <light>") }
+        guard arguments.count == 6, let dark = Int(arguments[3]), let light = Int(arguments[4]) else { stop("usage: film_moves <film.mov> gate|report <dark> <light> <file>") }
         let asset = AVURLAsset(url: URL(fileURLWithPath: arguments[1]))
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { stop("no video track") }
         let reader = try AVAssetReader(asset: asset)
@@ -68,7 +69,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Sho
         ])
         reader.add(output)
         guard reader.startReading() else { stop("cannot read: \(String(describing: reader.error))") }
-        var shots: [Shot] = [], size = (0, 0), unmarked = 0
+        var shots: [Shot] = [], size = (0, 0), unmarked = 0, count = 0
         let began = Date()
         while let sample = output.copyNextSampleBuffer() {
             guard let image = CMSampleBufferGetImageBuffer(sample) else { continue }
@@ -77,13 +78,15 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Sho
             guard let base = CVPixelBufferGetBaseAddress(image)?.assumingMemoryBound(to: UInt8.self) else { continue }
             size = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image))
             guard size == Place.size else { stop("the film is \(size.0) x \(size.1), not 1320 x 2868") }
-            let one = shot(base, CVPixelBufferGetBytesPerRow(image), CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+            let one = shot(base, CVPixelBufferGetBytesPerRow(image), CMSampleBufferGetPresentationTimeStamp(sample).seconds, count)
+            count += 1
             if one.part == 0 { unmarked += 1 } else { shots.append(one) }
         }
         guard reader.status == .completed else { stop("the read ended early: \(String(describing: reader.error))") }
         print("moving screen: \(shots.count) marked frames and \(unmarked) others, read in \(Int(Date().timeIntervalSince(began))) s")
-        let (lines, code) = checkAll(shots, moved: (dark, light), gate: arguments[2] == "gate")
+        let (lines, frames, code) = checkAll(shots, moved: (dark, light), gate: arguments[2] == "gate")
         print(lines.joined(separator: "\n"))
+        try (frames.joined(separator: "\n") + "\n").write(toFile: arguments[5], atomically: true, encoding: .utf8)
         exit(code)
     }
 }

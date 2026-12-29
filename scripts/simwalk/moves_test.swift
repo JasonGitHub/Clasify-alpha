@@ -71,7 +71,7 @@ import Foundation
         expect("the pan starts again", checkStart(start({ _ in red }, line: { 900 + 26 * ($0 < 2 ? $0 : $0 - 2) })), ok: false, says: "jumps")
         expect("few frames", checkStart(start({ _ in red }, every: 0.5)), ok: false, says: "NOT CHECKED")
 
-        let good = songs()
+        let good = songs().enumerated().map { i, s in var s = s; s.n = i; return s }
         expect("songs", songsOf(good), ok: true)
         let light = good.map { s in var s = s; s.part = [2: 10, 3: 11, 4: 12][s.part]!; return s }
         expect("the wrong song is selected", songsOf(broken { s in
@@ -81,7 +81,8 @@ import Foundation
         expect("songs in Light", checkSongs(light, moved: 70, light: true), ok: true)
         expect("no songs in Light", checkSongs(good, moved: 70, light: true), ok: false, says: "NOT CHECKED")
         // The first film: the first row had no rest picture, and that looked like a fault.
-        expect("a song with no rest picture", songsOf(good.filter { !($0.part == 2 && $0.sel == 0) }), ok: false, says: "no rest picture")
+        expect("two songs with no rest picture", songsOf(good.filter { !($0.part == 2 && [50, 61].contains($0.sel)) }), ok: true, says: "are not read")
+        expect("many songs with no rest picture", songsOf(good.filter { !($0.part == 2 && (30...37).contains($0.sel)) }), ok: false, says: "have no rest picture")
         // The list is drawn one frame before the strip has the step.
         expect("the strip is a frame late", songsOf(good.indices.map { i in
             var s = good[i]
