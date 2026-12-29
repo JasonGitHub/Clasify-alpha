@@ -7,12 +7,13 @@ import Synchronization
 protocol ClickOutput: Sendable {
     /// Starts the sound output. The real buffer length in seconds, or nil when it does not run.
     func start() -> Double?
-    /// One click that starts at `start` (seconds, the clock of `EvenClicker.now`).
-    func play(at start: Double) -> ClickResult
+    /// One click that starts at `start` (seconds, the clock of `EvenClicker.now`). False: it does
+    /// not run, so it takes no click.
+    func play(at start: Double) -> Bool
+    /// The clicks that started late since the last ask (from any thread).
+    func takeLate() -> Int
     func stop()
 }
-
-enum ClickResult { case onTime, late, notRunning }
 
 /// #1492, the iPhone only (the Mac keeps `Clicker`): the clicks of the wheel's steps, each one
 /// fixed delay after its own step (`ClickTiming`). The engine starts at a touch on the wheel, off
@@ -76,14 +77,11 @@ public final class EvenClicker: Sendable {
     }
 
     private func play(at start: Double) {
-        switch output.play(at: start) {
-        case .onTime: break
-        case .late: state.withLock { $0.touch.late += 1 }
-        case .notRunning:  // a call or a new route stopped it
-            state.withLock { $0.delay = nil; $0.touch.old += 1 }
-            old()
-            wake()
-        }
+        guard !output.play(at: start) else { return }
+        // A call or a new route stopped it.
+        state.withLock { $0.delay = nil; $0.touch.old += 1 }
+        old()
+        wake()
     }
 
     private func wake() {
@@ -127,7 +125,9 @@ public final class EvenClicker: Sendable {
 
     /// The line of the clicks since the last one, at the next touch or when the engine stops.
     private func writeLine() {
+        let late = output.takeLate()
         let line = state.withLock { s in
+            s.touch.late = late
             let line = s.touch.line
             (s.touch.clicks, s.touch.late, s.touch.old) = (0, 0, 0)
             return line
@@ -136,90 +136,79 @@ public final class EvenClicker: Sendable {
     }
 }
 
-/// The clicks through one `AVAudioEngine`, with the samples of `Clicker`. It changes nothing of the
-/// audio session. AVAudioEngine is not Sendable. This is safe because `EvenClicker` calls this
-/// class only on its one serial queue (the offline test: only on its own thread).
+/// The clicks through one `AVAudioEngine`: `ClickMixer` puts each into the output's own buffers. (An
+/// `AVAudioPlayerNode` lost clicks without an error: job 162475985799, 3 of 20.) It changes nothing of
+/// the audio session. AVAudioEngine is not Sendable. This is safe because `EvenClicker` calls this
+/// class only on its one serial queue (the offline test: only on its own thread). `takeLate` reads
+/// only an atomic, and the output's thread has only the mixer.
 final class ClickEngine: ClickOutput, @unchecked Sendable {
-    /// Made at the first start: the sound output must not start with the app.
-    private lazy var engine = AVAudioEngine()
-    /// A few, so clicks that overlap play together, as today.
-    private let nodes: [AVAudioPlayerNode]
-    private var next = 0, attached = false
-    private var buffer = 0.0
-    private static let rate = Double(Clicker.sampleRate)
+    /// Both are made at each start, so they take the rate of the output now. A test gives its engine.
+    private var engine: AVAudioEngine?
+    private var mixer: ClickMixer?
+    private let testEngine: AVAudioEngine?
+    private let late = ClickCount()
 
-    init(engine: AVAudioEngine? = nil) {
-        nodes = (0..<4).map { _ in AVAudioPlayerNode() }
-        if let engine { self.engine = engine }
-    }
-
-    /// The click in both channels at its own level.
-    private lazy var click: AVAudioPCMBuffer? = {
-        let samples = Clicker.samples
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: Self.rate, channels: 2),
-              let click = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
-              let channels = click.floatChannelData else { return nil }
-        click.frameLength = click.frameCapacity
-        for (i, sample) in samples.enumerated() {
-            for channel in 0..<2 { channels[channel][i] = Float(sample) / 32768 }
-        }
-        return click
-    }()
+    init(engine: AVAudioEngine? = nil) { testEngine = engine }
 
     func start() -> Double? {
-        guard let click else { return nil }
         stop()  // after a call or a new route, from the start
-        if !attached {
-            for node in nodes {
-                engine.attach(node)
-                engine.connect(node, to: engine.mainMixerNode, format: click.format)
-            }
-            attached = true
-        }
-        guard engine.outputNode.outputFormat(forBus: 0).sampleRate > 0, (try? engine.start()) != nil else { return nil }
-        for node in nodes {
-            guard engine.isRunning else { return nil }  // `play` on a stopped engine is an exception
-            node.play()
-        }
-        if engine.isInManualRenderingMode {
-            buffer = Double(engine.manualRenderingMaximumFrameCount) / Self.rate
-            return buffer
-        }
+        let engine = testEngine ?? AVAudioEngine()
+        // The output's rate, so nothing between here and there changes a click's time.
+        let rate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        guard rate > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return nil }
+        let mixer = ClickMixer(sound: Clicker.samples(rate: rate).map { Float($0) / 32768 }, rate: rate, late: late)
+        let source = Self.source(mixer, format: format, offline: engine.isInManualRenderingMode)
+        engine.attach(source)
+        engine.connect(source, to: engine.mainMixerNode, format: format)
+        guard (try? engine.start()) != nil else { return nil }
+        (self.engine, self.mixer) = (engine, mixer)
+        if engine.isInManualRenderingMode { return Double(engine.manualRenderingMaximumFrameCount) / rate }
+        // Ready when the output asked for its first buffer. Until then a step makes today's click.
+        for _ in 0..<100 where !mixer.running { Thread.sleep(forTimeInterval: 0.005) }
+        guard mixer.running else { stop(); return nil }
         #if os(iOS)
-        buffer = AVAudioSession.sharedInstance().ioBufferDuration
+        return AVAudioSession.sharedInstance().ioBufferDuration
         #else
-        buffer = ClickTiming.bufferHint  // the Mac makes no clicks here
+        return ClickTiming.bufferHint  // the Mac makes no clicks here
         #endif
-        // The nodes have a time only after the first buffer. Until then a step makes today's click.
-        for _ in 0..<100 where known(nodes[0]) == nil { Thread.sleep(forTimeInterval: 0.005) }
-        guard nodes.allSatisfy({ known($0) != nil }) else { stop(); return nil }
-        return buffer
     }
 
-    func play(at start: Double) -> ClickResult {
-        let node = nodes[next]
-        guard engine.isRunning, let click, let last = known(node) else { return .notRunning }
-        next = (next + 1) % nodes.count
-        let sample = ClickTiming.sample(at: start, knownTime: last.time, knownSample: last.sample, rate: Self.rate)
-        let late = ClickTiming.late(sample: sample, lastRender: last.sample, buffer: buffer, rate: Self.rate)
-        // A late click starts as soon as it can. With its past time it could lose its first samples.
-        node.scheduleBuffer(click, at: late ? nil : AVAudioTime(sampleTime: sample, atRate: Self.rate), options: [],
-                            completionHandler: nil)
-        return late ? .late : .onTime
+    /// The click in both channels at its own level. The block runs on the real-time thread: it takes
+    /// no lock and no memory (`ClickMixer`).
+    private static func source(_ mixer: ClickMixer, format: AVAudioFormat, offline: Bool) -> AVAudioSourceNode {
+        // The length of one tick of a time stamp: of the machine's clock, or of a sample in a test.
+        let tick = offline ? 1 / format.sampleRate : AVAudioTime.seconds(forHostTime: 1_000_000_000) / 1_000_000_000
+        return AVAudioSourceNode(format: format) { silence, stamp, _, output in
+            let channels = UnsafeMutableAudioBufferListPointer(output)
+            var any = false
+            // An output that gives no time stays silent, and `start` fails: every step is today's click.
+            let timed = offline || stamp.pointee.mFlags.contains(.hostTimeValid)
+            let time = tick * (offline ? stamp.pointee.mSampleTime : Double(stamp.pointee.mHostTime))
+            for i in 0..<channels.count {
+                let out = UnsafeMutableBufferPointer<Float>(channels[i])
+                if !timed {
+                    out.update(repeating: 0)
+                } else if i == 0 {
+                    any = mixer.render(out, at: time)
+                } else {
+                    let first = UnsafeMutableBufferPointer<Float>(channels[0])
+                    for k in 0..<min(out.count, first.count) { out[k] = first[k] }
+                }
+            }
+            silence.pointee = ObjCBool(!any)
+            return noErr
+        }
     }
+
+    func play(at start: Double) -> Bool {
+        guard let engine, engine.isRunning, let mixer else { return false }
+        return mixer.add(at: start)
+    }
+
+    func takeLate() -> Int { late.take() }
 
     func stop() {
-        guard attached else { return }
-        nodes.forEach { $0.stop() }
-        engine.stop()
-    }
-
-    /// The start of the buffer rendered last: its time, and its sample on the node's own count.
-    private func known(_ node: AVAudioPlayerNode) -> (time: Double, sample: Int64)? {
-        guard let render = node.lastRenderTime, render.isSampleTimeValid,
-              let player = node.playerTime(forNodeTime: render), player.sampleRate == Self.rate else { return nil }
-        if engine.isInManualRenderingMode { return (Double(player.sampleTime) / Self.rate, player.sampleTime) }
-        guard render.isHostTimeValid else { return nil }
-        return (AVAudioTime.seconds(forHostTime: render.hostTime), player.sampleTime)
+        engine?.stop()
+        (engine, mixer) = (nil, nil)
     }
 }

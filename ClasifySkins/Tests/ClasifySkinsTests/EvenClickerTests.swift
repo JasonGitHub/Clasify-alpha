@@ -25,7 +25,7 @@ import Testing
         while left.count < Int(1.3 * rate) {
             // The steps that came while the last buffer was rendered.
             while let step = steps.first, step < Double(left.count) / rate {
-                #expect(clicks.play(at: step + delay) == .onTime, "step at \(step) s")
+                #expect(clicks.play(at: step + delay), "step at \(step) s")
                 steps.removeFirst()
             }
             #expect(try audio.renderOffline(block, to: part) == .success)
@@ -34,6 +34,7 @@ import Testing
             right += UnsafeBufferPointer(start: data[1], count: Int(part.frameLength))
         }
         clicks.stop()
+        #expect(clicks.takeLate() == 0)
         let click = Clicker.samples.map { Float($0) / 32768 }
         let loud = try #require(click.firstIndex { abs($0) > 0.02 })
         var starts: [Int] = [], i = 0
@@ -43,10 +44,46 @@ import Testing
         let gaps = zip(starts, starts.dropFirst()).map { $1 - $0 }
         print("even clicks: starts \(starts), gaps \(gaps), on the 1024 grid \(starts.map { $0 % 1024 })")
         #expect(starts.count == 20 && gaps.allSatisfy { $0 == 2205 })
+        #expect(starts.first == Int(((0.101 + delay) * rate).rounded()))
         for start in starts where start >= 0 && start + click.count <= left.count {
             let off = click.indices.map { max(abs(left[start + $0] - click[$0]), abs(right[start + $0] - click[$0])) }.max() ?? 1
             #expect(off < 0.001, "the click at \(start) is another sound: \(off)")
         }
+    }
+
+    /// The first click after the engine's start, asked for before the first buffer, sounds whole.
+    @Test func theFirstClickAfterTheStartSounds() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let audio = AVAudioEngine()
+        try audio.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 441)
+        let clicks = ClickEngine(engine: audio)
+        #expect(!clicks.play(at: 0.030))  // not started: the phone makes today's click
+        #expect(try #require(clicks.start()) == 0.010)
+        #expect(clicks.play(at: 0.030))
+        let part = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 441))
+        var left: [Float] = []
+        for _ in 0..<6 {
+            #expect(try audio.renderOffline(441, to: part) == .success)
+            left += UnsafeBufferPointer(start: try #require(part.floatChannelData)[0], count: Int(part.frameLength))
+        }
+        clicks.stop()
+        #expect(!clicks.play(at: 1))
+        let click = Clicker.samples.map { Float($0) / 32768 }
+        let off = click.indices.map { abs(left[1323 + $0] - click[$0]) }.max() ?? 1
+        #expect(off < 0.001 && clicks.takeLate() == 0, "the first click is another sound: \(off)")
+    }
+
+    /// The Mac's click stays bit for bit: the samples are those of the bundled WAV. At 48 kHz it is
+    /// the same click: as long, and as loud.
+    @Test func theClickAt48kHzIsTheSameAndTheMacsDoesNotChange() throws {
+        let wav = try Data(contentsOf: #require(Clicker.classicURL))
+        let pcm = Clicker.samples(rate: 44_100)
+        #expect(pcm == Clicker.samples && pcm.count == 528)
+        #expect(pcm.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: $0 >> 8)] } == Array(wav.dropFirst(44)))
+        let high = Clicker.samples(rate: 48_000)
+        #expect(high.count == 575)
+        func energy(_ samples: [Int16], _ rate: Double) -> Double { samples.reduce(0) { $0 + Double($1) * Double($1) } / rate }
+        #expect(abs(energy(high, 48_000) / energy(pcm, 44_100) - 1) < 0.01)
     }
 
     /// An output that the test holds in its start.
@@ -58,13 +95,13 @@ import Testing
             gate.wait()
             return calls.withLock { $0.starts += 1; $0.runs = $0.buffer != nil; return $0.buffer }
         }
-        func play(at start: Double) -> ClickResult {
+        func play(at start: Double) -> Bool {
             calls.withLock { c in
-                guard c.runs else { return .notRunning }
-                c.played.append(start)
-                return .onTime
+                if c.runs { c.played.append(start) }
+                return c.runs
             }
         }
+        func takeLate() -> Int { 0 }
         func stop() { calls.withLock { $0.stops += 1 } }
     }
 
