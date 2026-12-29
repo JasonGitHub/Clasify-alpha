@@ -662,9 +662,17 @@ public final class Store {
             state = prepared.state
             effects = prepared.effects
         } else {
-            effects = reduce(&state, action, env)
+            effects = reduce(&state, action, InputAge.seconds > 0 ? inputEnv() : env)
         }
         afterReduce(action, before: before, effects: effects)
+    }
+
+    /// CLA-414: the store's clock at the time the finger made this input (`InputAge`).
+    @inline(never) private func inputEnv() -> Dependencies {
+        let made = env.now() - InputAge.seconds
+        var env = env
+        env.now = { made }
+        return env
     }
 
     /// What follows the reducer: the log, the timeline, the saves, the sounds and the effects. In its
@@ -673,7 +681,7 @@ public final class Store {
         // CLA-393: a progress report that changed nothing is not a write, so a copy being
         // prepared stays good (the library reports at the end of every list read).
         if Self.changedNothing(action, from: before, to: state, effects: effects) { unwrote() }
-        let now = env.now()
+        let now = env.now() - InputAge.seconds
         // How long the state before this action held: read before the action changes it.
         let stateSeconds = timeline.stateSeconds(at: now)
         timeline.record(action, from: before, to: state, at: now)
