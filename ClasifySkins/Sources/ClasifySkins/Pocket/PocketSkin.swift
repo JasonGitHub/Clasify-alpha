@@ -31,7 +31,7 @@ public struct PocketSkin: View {
     /// CLA-202: the iPhone body, which fills the phone (`PhoneBody`).
     var phone = false
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// CLA-402: the album screen's background pictures, shared with its dark copy (`DarkScreen`
     /// draws the screen again, with its own state).
     @State private var innerCache: InnerBackdropCache
