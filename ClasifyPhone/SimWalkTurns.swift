@@ -5,8 +5,8 @@ import UIKit
 
 /// CLA-414: rows of the last step stayed over the new ones on a fast turn of the wheel. A made finger
 /// (`WalkFinger`) turns the wheel in Songs, through UIKit and the wheel's own drag. After every drawing
-/// the check counts the layers of the list: a row that did not leave adds its layers. Steps "turn …" fail
-/// when one drawing has more layers than the list at rest. The log line gives the time from the finger's
+/// the check compares the texts at each height with the list at rest: a row that did not leave adds its texts.
+/// Steps "turn …" fail when one drawing differs. The log line gives the time from the finger's
 /// move to the wheel's click, which the store asks for with the step.
 extension SimWalkRun {
     /// phone.yml ends the app 300 s after its start: this part begins only with time for it.
@@ -23,7 +23,7 @@ extension SimWalkRun {
             for (name, degrees, frames, swipes) in [("quick", 18.0, 80, 1), ("swipes", 22, 8, 10)] {
                 let opened = await open({ $0 == .songs }, { if case .tracks = $0 { true } else { false } })
                 step("turn open \(look) \(name)", opened)
-                await turn("\(look) \(name)", degrees: degrees, frames: frames, swipes: swipes)
+                await turn("\(look) \(name)", degrees: degrees, frames: frames, swipes: swipes, link: true)
                 step("turn back \(look) \(name)", await backToMain())
             }
         }
@@ -32,8 +32,9 @@ extension SimWalkRun {
     }
 
     /// The finger turns the wheel on the screen that shows: `degrees` for each of `frames` moves, then a
-    /// lift, `swipes` times. True when no drawing had more layers than the list at rest.
-    @discardableResult func turn(_ name: String, degrees: Double, frames: Int, swipes: Int = 1) async -> Bool {
+    /// lift, `swipes` times. `link`: the display link moves the finger, as the system gives touches with a
+    /// frame; else a task does. True when each drawing had the list's rows, each in its place.
+    @discardableResult func turn(_ name: String, degrees: Double, frames: Int, swipes: Int = 1, link: Bool = false) async -> Bool {
         _ = await until(10) { !self.s.top.loading }
         await wait(2)  // the slide and the scroll bar have ended
         let rest = Self.layers(), from = s.top.sel
@@ -46,16 +47,21 @@ extension SimWalkRun {
         func point() -> CGPoint { CGPoint(x: box.midX + r * cos(angle * .pi / 180), y: box.midY + r * sin(angle * .pi / 180)) }
         let clicks = SimWalkSound.clickedAt.count, drawings = Drawings(rest: rest)
         for _ in 0..<swipes {
-            let finger = WalkFinger(at: point(), in: window)
-            await wait(0.03)
-            for _ in 0..<frames {
+            var finger: WalkFinger?, left = frames
+            func move() {
+                guard let finger else { finger = WalkFinger(at: point(), in: window); return }
                 angle += degrees
                 moves.append(ProcessInfo.processInfo.systemUptime)
                 finger.move(to: point())
-                await wait(1.0 / 60)
+                left -= 1
             }
-            finger.lift()
-            missing = finger.missing
+            if link {
+                await Self.eachFrame { move(); return left > 0 }
+            } else {
+                while left > 0 { move(); await wait(1.0 / 60) }
+            }
+            finger?.lift()
+            missing = finger?.missing ?? []
             await wait(0.05)
         }
         await wait(0.5)
@@ -66,28 +72,34 @@ extension SimWalkRun {
             let next = i + 1 < moves.count ? moves[i + 1] : .infinity
             return clicked.first { $0 >= moves[i] && $0 < next }.map { ($0 - moves[i]) * 1000 }
         }.sorted()
-        PlayLog.shared.add("simwalk turn \(name): sel \(from) to \(s.top.sel), \(drawings.count) drawings, at rest \(rest) layers, most \(drawings.most), "
+        PlayLog.shared.add("simwalk turn \(name): sel \(from) to \(s.top.sel), \(drawings.count) drawings, at rest \(Self.count(rest)) layers, most \(drawings.most), "
                            + "move to click \(late.count) times, median \(Self.ms(late.isEmpty ? 0 : late[late.count / 2])) ms, "
                            + "longest \(Self.ms(late.last ?? 0)) ms, missing \(missing)")
         let ok = drawings.faults == 0 && drawings.count > 20 && s.top.sel > from + 5
-        step("turn \(name) (\(drawings.faults) drawings with more rows)", ok)
+        step("turn \(name) (\(drawings.faults) drawings with wrong rows)", ok)
         return ok
     }
 
-    /// Counts the layers after each drawing: Core Animation sends its changes just before the run
-    /// loop sleeps (order 2,000,000), and this looks right after that.
+    /// Looks at the layers after each drawing: Core Animation sends its changes just before the run
+    /// loop sleeps (order 2,000,000), and this comes right after that. A row that stayed adds layers at
+    /// a height that has its row already; a row that is missing leaves a height with too few.
     @MainActor private final class Drawings {
         private(set) var count = 0, faults = 0, most = 0
         private var observer: CFRunLoopObserver?
 
-        init(rest: Int) {
+        init(rest: [Int: Int]) {
             observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 2_000_001) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     let now = SimWalkRun.layers()
                     self.count += 1
-                    self.most = max(self.most, now)
-                    if now > rest + 1 { self.faults += 1 }  // + 1: the scroll bar
+                    self.most = max(self.most, SimWalkRun.count(now))
+                    guard now != rest else { return }
+                    self.faults += 1
+                    if self.faults <= 3 {
+                        let other = Set(now.keys).union(rest.keys).filter { now[$0] != rest[$0] }.sorted()
+                        PlayLog.shared.add("simwalk turn: wrong rows " + other.map { "\($0):\(rest[$0] ?? 0)>\(now[$0] ?? 0)" }.joined(separator: " "))
+                    }
                 }
             }
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
@@ -96,6 +108,36 @@ extension SimWalkRun {
         func stop() {
             if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
             observer = nil
+        }
+    }
+
+    /// Runs `step` in each frame's display link callback until it gives false.
+    private static func eachFrame(_ step: @escaping () -> Bool) async {
+        let target = LinkTarget(step)
+        await withCheckedContinuation { done in
+            target.done = { done.resume() }
+            target.start()
+        }
+    }
+
+    @MainActor private final class LinkTarget: NSObject {
+        let step: () -> Bool
+        var done: (() -> Void)?
+        private var link: CADisplayLink?
+        init(_ step: @escaping () -> Bool) { self.step = step }
+
+        func start() {
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        @objc private func tick() {
+            guard !step() else { return }
+            link?.invalidate()
+            link = nil
+            done?()
+            done = nil
         }
     }
 
@@ -111,20 +153,23 @@ extension SimWalkRun {
         return nil
     }
 
-    /// The layers that draw something in the window's upper half: the rows' texts, marks and lines.
-    private static func layers() -> Int {
-        guard let window = keyWindow else { return 0 }
-        var n = 0
+    private static func count(_ layers: [Int: Int]) -> Int { layers.values.reduce(0, +) }
+
+    /// The texts in the window's upper half, counted by height (2 points a step). Not the selected
+    /// row's bar and the row lines (their heights), and not the scroll bar (narrow).
+    private static func layers() -> [Int: Int] {
+        guard let window = keyWindow else { return [:] }
+        var out: [Int: Int] = [:]
         func visit(_ layer: CALayer) {
             guard !layer.isHidden, layer.opacity > 0.01 else { return }
-            if layer.contents != nil || layer.backgroundColor != nil || (layer.sublayers ?? []).isEmpty {
+            if layer.contents != nil {
                 let box = layer.convert(layer.bounds, to: window.layer)
-                if box.height < 80, box.midY < window.bounds.height / 2 { n += 1 }
+                if (8..<32).contains(box.height), box.width > 12, box.midY < window.bounds.height / 2 { out[Int((box.midY / 2).rounded()), default: 0] += 1 }
             }
             layer.sublayers?.forEach(visit)
         }
         visit(window.layer)
-        return n
+        return out
     }
 }
 #endif

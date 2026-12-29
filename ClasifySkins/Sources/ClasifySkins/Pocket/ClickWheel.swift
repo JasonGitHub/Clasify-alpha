@@ -497,18 +497,25 @@ struct ClickWheel: View {
             .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
     }
 
-    /// CLA-414: an input of the drag. On the iPhone it goes out just after the touch event
-    /// (`afterTouch`); on the Mac it goes at once, as before.
+    /// CLA-414: an input of the drag.
     private func send(_ action: Action) {
-        if flat != nil { Self.afterTouch(action, input) } else { input(action) }
+        if Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, input) } else { input(action) }
     }
 
+    /// CLA-414: on the iPhone the drag's inputs go out just after the touch event (`afterTouch`). Not in
+    /// Cover Flow: it has no rows, and there the wait for the event's own drawing would make each step
+    /// about 50 ms late. The Mac sends them at once, as before.
+    static func sendsAfterTouch(phone: Bool, follows: Bool) -> Bool { phone && !follows }
+
     /// CLA-414: steps that reached the store inside the drag's own event left rows of the last step
-    /// in a list, over the new ones, on a fast turn. The main queue runs this right after the event, first in
-    /// first out, so a press or a lift never comes before a step of the same touch.
+    /// in a list, over the new ones, on a fast turn. The main run loop runs this as soon as the event's
+    /// callout ends, before the next event, first in first out: a press or a lift never comes before a
+    /// step of the same touch.
     static func afterTouch(_ action: Action, _ input: @escaping @MainActor (Action) -> Void) {
-        let go: @MainActor () -> Void = { input(action) }
-        DispatchQueue.main.async { go() }
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { input(action) }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
     private func changed(_ value: DragGesture.Value) {
