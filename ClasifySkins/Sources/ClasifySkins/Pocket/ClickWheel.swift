@@ -497,6 +497,20 @@ struct ClickWheel: View {
             .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
     }
 
+    /// CLA-414: an input of the drag. On the iPhone it goes out just after the touch event
+    /// (`afterTouch`); on the Mac it goes at once, as before.
+    private func send(_ action: Action) {
+        if flat != nil { Self.afterTouch(action, input) } else { input(action) }
+    }
+
+    /// CLA-414: steps that reached the store inside the drag's own event left rows of the last step
+    /// in a list, over the new ones, on a fast turn. The main queue runs this right after the event, first in
+    /// first out, so a press or a lift never comes before a step of the same touch.
+    static func afterTouch(_ action: Action, _ input: @escaping @MainActor (Action) -> Void) {
+        let go: @MainActor () -> Void = { input(action) }
+        DispatchQueue.main.async { go() }
+    }
+
     private func changed(_ value: DragGesture.Value) {
         let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
@@ -547,20 +561,20 @@ struct ClickWheel: View {
         t.angle += delta
         if letters && !lifted && LetterThumb.moved(to: t.angle, from: t.mark, since: value.time.timeIntervalSince(t.markedAt)) {
             (t.mark, t.markedAt) = (t.angle, value.time)  // before this event's steps
-            input(.wheelThumb(.moved))
+            send(.wheelThumb(.moved))
         }
         if Self.followsTurn(follows: follows, phone: flat != nil, reduceMotion: reduceMotion, turning: lean.turn > 0) {
             // CLA-370: from the moment the press became a turn, the strip follows its angle. The
             // input count goes on per 24 degrees, as the wheel's steps.
             if t.follow == nil { t.follow = 0; t.turned = 0; t.followed = true } else { t.follow = (t.follow ?? 0) + delta }
-            while t.turned >= Self.detent { t.turned -= Self.detent; input(.inputUsed(.wheelDrag)) }
-            while t.turned <= -Self.detent { t.turned += Self.detent; input(.inputUsed(.wheelDrag)) }
-            input(.wheelFollow(turned: t.follow ?? 0))
+            while t.turned >= Self.detent { t.turned -= Self.detent; send(.inputUsed(.wheelDrag)) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; send(.inputUsed(.wheelDrag)) }
+            send(.wheelFollow(turned: t.follow ?? 0))
         } else {
-            if t.follow != nil { t.follow = nil; input(.wheelFollowEnd) }  // the screen no longer follows
+            if t.follow != nil { t.follow = nil; send(.wheelFollowEnd) }  // the screen no longer follows
             if t.followed { t.turned = 0 }  // a followed touch sends no steps after it
-            while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
-            while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
+            while t.turned >= Self.detent { t.turned -= Self.detent; send(.wheel(1)); send(.inputUsed(.wheelDrag)) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; send(.wheel(-1)); send(.inputUsed(.wheelDrag)) }
         }
         if t.moved > Self.clickSlop { pressed = nil }
         hold.move(to: lean.turn > 0 ? nil : zone(at: value.location), moved: t.moved)  // CLA-278: a turn ends it
@@ -617,7 +631,7 @@ struct ClickWheel: View {
         upGiven = false
         feelDown(zone)  // CLA-249: the firm tap, center included
         startHold(on: zone)  // CLA-278
-        if letters { input(.wheelThumb(.down)) }  // #1491
+        if letters { send(.wheelThumb(.down)) }  // #1491
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
 
@@ -632,14 +646,14 @@ struct ClickWheel: View {
     private func endFollow() {
         guard turn?.follow != nil else { return }
         turn?.follow = nil
-        input(.wheelFollowEnd)
+        send(.wheelFollowEnd)
     }
 
     private func touchUp() {
         guard touched, !lifted else { return }
         lifted = true
         endFollow()  // CLA-370: at the real lift
-        if letters { input(.wheelThumb(.lifted)) }  // #1491
+        if letters { send(.wheelThumb(.lifted)) }  // #1491
         hold.release()  // CLA-278: a lift before the time is a short press
         liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
@@ -663,9 +677,9 @@ struct ClickWheel: View {
         holdTimer = nil
         holdStarted = false
         endFollow()  // CLA-370: when UIKit's lift did not come
-        if letters { input(.wheelThumb(.lifted)) }  // #1491: also after a step that came after UIKit's lift
+        if letters { send(.wheelThumb(.lifted)) }  // #1491: also after a step that came after UIKit's lift
         let held = hold.lift()  // the lift after a fired hold sends nothing (CLA-278, #809)
-        if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
+        if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { send(key.action) }
         turn = nil
         pressed = nil
         touched = false

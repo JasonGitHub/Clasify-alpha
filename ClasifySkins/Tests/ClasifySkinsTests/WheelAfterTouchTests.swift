@@ -1,0 +1,36 @@
+import ClasifyCore
+import Dispatch
+import Testing
+
+@testable import ClasifySkins
+
+/// CLA-414: on the iPhone the wheel's inputs reach the store just after the touch event, in the
+/// drag's own order: a press or a lift never comes before a step of the same touch.
+@Suite @MainActor struct WheelAfterTouchTests {
+    @MainActor final class Got { var actions: [Action] = [] }
+
+    /// One event with a turn of 3 steps, the lift and a press: nothing goes out inside the event.
+    @Test func aTurnThenAPressInOneEventKeepTheirOrder() async {
+        let got = Got()
+        let sent: [Action] = [.wheelThumb(.moved), .wheel(1), .wheel(1), .wheel(1), .wheelThumb(.lifted), .select]
+        for action in sent { ClickWheel.afterTouch(action) { got.actions.append($0) } }
+        #expect(got.actions.isEmpty)
+        await Self.nextTurn()
+        #expect(got.actions == sent)
+    }
+
+    /// Cover Flow's follow: its end comes after its last angle and before the next event's step.
+    @Test func aFollowEndsBeforeTheNextEventsSteps() async {
+        let got = Got()
+        for action in [Action.wheelFollow(turned: 10), .wheelFollow(turned: 30), .wheelFollowEnd] {
+            ClickWheel.afterTouch(action) { got.actions.append($0) }
+        }
+        ClickWheel.afterTouch(.wheel(-1)) { got.actions.append($0) }  // a second event, before the first one's inputs ran
+        await Self.nextTurn()
+        #expect(got.actions == [.wheelFollow(turned: 10), .wheelFollow(turned: 30), .wheelFollowEnd, .wheel(-1)])
+    }
+
+    private static func nextTurn() async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    }
+}
