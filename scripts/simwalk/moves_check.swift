@@ -208,7 +208,7 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
     // The Simulator may drop a step of the slow turn: a frame that selects that song is not read.
     func known(_ shot: Shot) -> Bool { chosen.indices.contains(shot.sel) && !chosen[shot.sel].isEmpty }
     let turned = all.filter { $0.part == turnPart.rawValue }, fast = turned.filter(known)
-    if fast.count < turned.count { r.say("\(turned.count - fast.count) frames are not read: their selected song has no rest picture") }
+    if fast.count < turned.count { r.say("\(turned.count - fast.count) frames are not read: their selected song has no rest picture (songs \(chosen.indices.filter { chosen[$0].isEmpty }.map(String.init).joined(separator: " ")))") }
     var asked = 0, was = (-1, -1), states: [(t: Double, sel: Int, off: Int)] = [], worst: [Double] = [], drawn = Set<Int>()
     var late = 0
     /// A step may be drawn one frame before the strip has it: a place on the way to the strip's next one.

@@ -153,7 +153,11 @@ extension SimWalkRun {
         await wait(1)
         SimWalkMoves.mark(slow, s)
         await wait(0.4)  // the first row at rest
-        for d in Array(repeating: 1, count: 77) + Array(repeating: -1, count: 8) { send(.wheel(d)); SimWalkMoves.mark(slow, s); await wait(0.14) }
+        for d in Array(repeating: 1, count: 77) + Array(repeating: -1, count: 8) {
+            send(.wheel(d)); SimWalkMoves.mark(slow, s)
+            // The fast turns end at the last row, so its picture must not be a dropped one.
+            await wait(s.top.sel == 77 ? 0.4 : 0.14)
+        }
         for (degrees, frames, swipes) in [(-18.0, 110, 1), (18, 110, 1), (-40, 50, 1), (40, 50, 1), (-22, 8, 14), (22, 8, 14)] {
             await finger(turn, degrees: degrees, frames: frames, swipes: swipes)
             SimWalkMoves.mark(.none, s)
