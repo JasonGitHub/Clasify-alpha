@@ -12,7 +12,7 @@ import Testing
     /// The iPhone with the switch on and `screen` open, each of `names` an artist, an album and a song.
     func state(_ screen: Screen, _ names: [String] = names, on: Bool = true, platform: Platform = .phone) -> AppState {
         var s = AlbumsFromAllTests().state(allRead: false, platform: platform)
-        s.letterListsOn = on
+        s.newFastSpinOn = on
         fill(&s, names)
         s.stack.append(Frame(screen: screen))
         return s
@@ -141,10 +141,10 @@ import Testing
         }
         var s = lettered(.artists)
         send(&s, .reset)
-        #expect(s.letterUntil == 0 && s.letterListsOn)
-        s.letterListsOn = false
+        #expect(s.letterUntil == 0 && s.newFastSpinOn)
+        s.newFastSpinOn = false
         send(&s, .reset)
-        #expect(!s.letterListsOn)
+        #expect(!s.newFastSpinOn)
     }
 
     /// A quiet read lands under the letter: fewer rows, then none.
