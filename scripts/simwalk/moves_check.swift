@@ -31,7 +31,9 @@ enum Limit {
     static let row = 0.03           // the part of a row's cells that may differ
     static let screenSame = 0.01, screenOther = 0.05
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
-    static let startShots = 60, turnShots = 100, turnStates = 0.4, doorShots = 8
+    static let startShots = 60, turnShots = 100, doorShots = 8
+    static let turnStates = 0.4     // the part of the list's states that the film must have
+    static let late = 0.25          // seconds that the list may be behind the store
 }
 
 struct Report {
@@ -122,7 +124,8 @@ func checkStart(_ all: [Shot]) -> Report {
 
 // MARK: Songs
 
-func checkSongs(_ all: [Shot], count: Int = 78, shown: Int = 6) -> Report {
+/// `moved`: how many steps of the fast turns moved the list, from the walk's log. The film may miss some.
+func checkSongs(_ all: [Shot], moved: Int, count: Int = 78, shown: Int = 6) -> Report {
     var r = Report()
     // Rest pictures: the last frame of each state of the slow turn that held for 0.08 s.
     var plain: [[[UInt8]]] = Array(repeating: [], count: count), chosen = plain
@@ -144,6 +147,9 @@ func checkSongs(_ all: [Shot], count: Int = 78, shown: Int = 6) -> Report {
     let own = plain.flatMap { pics in pics.dropFirst().map { differs($0, pics[0]) } }.sorted()
     r.say("slow turn: \(slow.count) frames, rest pictures of \(have) songs and \(haveChosen) selected; one song differs from itself by "
         + "\(f((own.isEmpty ? 0 : own[own.count / 2]) * 100, 1)) % (middle), \(f((own.last ?? 0) * 100, 1)) % (most)")
+    let firsts = plain.compactMap(\.first)
+    let apart = firsts.indices.flatMap { i in firsts[(i + 1)...].map { differs(firsts[i], $0) } }.min() ?? 0
+    r.say("the two songs that look most alike differ by \(f(apart * 100, 1)) %")
     guard have >= count - 3, haveChosen >= count - 3 else { r.skip("too few rest pictures"); return r }
 
     // A row's nearest rest picture, for each song: plain and selected.
@@ -166,13 +172,19 @@ func checkSongs(_ all: [Shot], count: Int = 78, shown: Int = 6) -> Report {
         return (best.off, best.bad, best.most, best.selected)
     }
     let fast = all.filter { $0.part == Part.turn.rawValue }
-    var asked = 0, was = (-1, -1), worst: [Double] = [], drawn = Set<Int>()
+    var asked = 0, was = (-1, -1), states: [(t: Double, off: Int)] = [], worst: [Double] = [], drawn = Set<Int>()
     var late = 0
     for shot in fast {
-        if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off) }
+        if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.off)) }
         let c = check(shot)
         worst.append(c.most); drawn.insert(c.off)
         if c.off != shot.off { late += 1 }
+        // The list may draw a state a little late, but not stand still: its place is one the store
+        // had in the last `Limit.late` seconds.
+        let last = states.lastIndex { $0.t <= shot.t - Limit.late } ?? 0
+        if c.bad.isEmpty, !states[last...].contains(where: { $0.off == c.off }) {
+            r.fault("\(f(shot.t)) s: the list shows first row \(c.off), more than \(Limit.late) s after it left there (now \(shot.off))")
+        }
         if !c.bad.isEmpty {
             r.fault("\(f(shot.t)) s, first row \(shot.off), selected \(shot.sel): rows \(c.bad.map { String($0 + 1) }.joined(separator: " ")) are not one song at rest (\(f(c.most * 100, 0)) % of a row differs)")
             if r.faults <= 2 { r.lines += picture(shot.rows[c.bad[0]]) }
@@ -182,8 +194,9 @@ func checkSongs(_ all: [Shot], count: Int = 78, shown: Int = 6) -> Report {
     }
     worst.sort()
     func at(_ p: Double) -> String { worst.isEmpty ? "-" : f(worst[min(worst.count - 1, Int(Double(worst.count) * p))] * 100, 1) }
-    r.say("fast turns: \(fast.count) frames, \(asked) list states, longest gap \(f(longestGap(fast))) s, \(late) frames show the state before; the worst row of a frame differs by \(at(0.5)) % (middle), \(at(0.95)) % (95 of 100), \(at(1)) % (most)")
+    r.say("fast turns: \(fast.count) frames, \(asked) of \(moved) list states (\(max(moved - asked, 0)) dropped), \(late) frames show the state before; the worst row of a frame differs by \(at(0.5)) % (middle), \(at(0.95)) % (95 of 100), \(at(1)) % (most)")
     if fast.count < Limit.turnShots { r.skip("only \(fast.count) frames of the fast turns") }
+    if moved == 0 || Double(asked) < Double(moved) * Limit.turnStates { r.skip("the film has too few of the list's states") }
     // After each turn the list is at the store's place.
     let rest = all.filter { $0.part == Part.rest.rawValue }
     for shot in rest {
@@ -223,6 +236,7 @@ func checkFlow(_ all: [Shot]) -> Report {
             if there == nil, shot.t - start > Limit.arrive { r.fault("\(name): at \(at) s the screen is not in place (\(f(b * 100, 0)) %)"); break }
         }
         r.say("\(name): \(shots.count) frames, \(seen) between the two screens, in place at \(there.map { f($0 - start) } ?? "-") s, longest gap \(f(longestGap(shots))) s")
+        if there == nil { r.skip("\(name): no frame shows the screen in place") }
         if seen < Limit.doorShots { r.skip("\(name): only \(seen) frames of the move") }
     }
     // The parts in order: menu, opening, flow, closing, menuAgain, twice.
@@ -250,9 +264,9 @@ func checkFlow(_ all: [Shot]) -> Report {
 }
 
 /// The whole report and the exit code. `gate` false: it only reports.
-func checkAll(_ shots: [Shot], gate: Bool) -> (lines: [String], code: Int32) {
+func checkAll(_ shots: [Shot], moved: Int, gate: Bool) -> (lines: [String], code: Int32) {
     var lines: [String] = [], ok = true
-    for (name, r) in [("main menu at the start", checkStart(shots)), ("Songs, fast turns", checkSongs(shots)), ("Cover Flow", checkFlow(shots))] {
+    for (name, r) in [("main menu at the start", checkStart(shots)), ("Songs, fast turns", checkSongs(shots, moved: moved)), ("Cover Flow", checkFlow(shots))] {
         lines.append("moving screen, \(name): \(r.word)")
         lines += r.lines
         ok = ok && r.ok

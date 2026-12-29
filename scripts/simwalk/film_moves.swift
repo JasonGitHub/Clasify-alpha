@@ -1,5 +1,5 @@
 // Reads a film (`simctl io recordVideo`) of `-SimWalkMoves run` and checks it (moves_check.swift).
-// Usage: film_moves <film.mov> gate|report. AVFoundation only. It prints numbers, never pictures.
+// Usage: film_moves <film.mov> gate|report <steps of the fast turns that moved the list>. AVFoundation only. It prints numbers, never pictures.
 import AVFoundation
 import Foundation
 
@@ -59,7 +59,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Sho
 
     static func main() async throws {
         let arguments = CommandLine.arguments
-        guard arguments.count == 3 else { stop("usage: film_moves <film.mov> gate|report") }
+        guard arguments.count == 4, let moved = Int(arguments[3]) else { stop("usage: film_moves <film.mov> gate|report <list steps>") }
         let asset = AVURLAsset(url: URL(fileURLWithPath: arguments[1]))
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { stop("no video track") }
         let reader = try AVAssetReader(asset: asset)
@@ -82,7 +82,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double) -> Sho
         }
         guard reader.status == .completed else { stop("the read ended early: \(String(describing: reader.error))") }
         print("moving screen: \(shots.count) marked frames and \(unmarked) others, read in \(Int(Date().timeIntervalSince(began))) s")
-        let (lines, code) = checkAll(shots, gate: arguments[2] == "gate")
+        let (lines, code) = checkAll(shots, moved: moved, gate: arguments[2] == "gate")
         print(lines.joined(separator: "\n"))
         exit(code)
     }

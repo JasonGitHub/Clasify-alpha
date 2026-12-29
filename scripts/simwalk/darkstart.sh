@@ -82,7 +82,10 @@ set +e
 GATE=report  # "gate" once its limits are set (at most 3 runs with "report")
 ( set -e; moves ); moving=$?
 [ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
-if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then "$work/film_moves" "$work/moves.mov" "$GATE" || moving=1; fi
+if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then
+  moved=$(sed -nE 's/.*simwalk moves turn: .* apart, ([0-9]+) moved.*/\1/p' "$work/moves-run.txt" | awk '{ n += $1 } END { print n + 0 }')
+  "$work/film_moves" "$work/moves.mov" "$GATE" "$moved" || moving=1
+fi
 [ "$GATE" = gate ] || moving=0
 xcrun simctl ui "$device" appearance light
 xcrun simctl shutdown "$device"
