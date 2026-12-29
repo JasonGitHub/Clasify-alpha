@@ -1,5 +1,6 @@
 #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
 import ClasifyCore
+import ClasifySkins
 import SwiftUI
 import UIKit
 
