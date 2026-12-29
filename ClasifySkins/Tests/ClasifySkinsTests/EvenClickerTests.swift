@@ -25,7 +25,7 @@ import Testing
         while left.count < Int(1.3 * rate) {
             // The steps that came while the last buffer was rendered.
             while let step = steps.first, step < Double(left.count) / rate {
-                #expect(clicks.play(at: step + delay), "step at \(step) s")
+                #expect(clicks.play(at: step + delay) == .taken, "step at \(step) s")
                 steps.removeFirst()
             }
             #expect(try audio.renderOffline(block, to: part) == .success)
@@ -57,9 +57,9 @@ import Testing
         let audio = AVAudioEngine()
         try audio.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 441)
         let clicks = ClickEngine(engine: audio)
-        #expect(!clicks.play(at: 0.030))  // not started: the phone makes today's click
+        #expect(clicks.play(at: 0.030) == .notRunning)  // not started: the phone makes today's click
         #expect(try #require(clicks.start()) == 0.010)
-        #expect(clicks.play(at: 0.030))
+        #expect(clicks.play(at: 0.030) == .taken)
         let part = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 441))
         var left: [Float] = []
         for _ in 0..<6 {
@@ -67,7 +67,7 @@ import Testing
             left += UnsafeBufferPointer(start: try #require(part.floatChannelData)[0], count: Int(part.frameLength))
         }
         clicks.stop()
-        #expect(!clicks.play(at: 1))
+        #expect(clicks.play(at: 1) == .notRunning)
         let click = Clicker.samples.map { Float($0) / 32768 }
         let off = click.indices.map { abs(left[1323 + $0] - click[$0]) }.max() ?? 1
         #expect(off < 0.001 && clicks.takeLate() == 0, "the first click is another sound: \(off)")
@@ -88,17 +88,18 @@ import Testing
 
     /// An output that the test holds in its start.
     final class FakeOutput: ClickOutput {
-        struct Calls { var starts = 0, stops = 0, played: [Double] = [], runs = true, buffer: Double? = 0.010 }
+        struct Calls { var starts = 0, stops = 0, played: [Double] = [], runs = true, full = false, buffer: Double? = 0.010 }
         let calls = Mutex(Calls())
         let gate = DispatchSemaphore(value: 0)
         func start() -> Double? {
             gate.wait()
             return calls.withLock { $0.starts += 1; $0.runs = $0.buffer != nil; return $0.buffer }
         }
-        func play(at start: Double) -> Bool {
+        func play(at start: Double) -> ClickResult {
             calls.withLock { c in
-                if c.runs { c.played.append(start) }
-                return c.runs
+                guard c.runs else { return .notRunning }
+                if !c.full { c.played.append(start) }
+                return c.full ? .full : .taken
             }
         }
         func takeLate() -> Int { 0 }
@@ -159,6 +160,24 @@ import Testing
         try await Self.until { phone.oldClicks == before + 1 }
         phone.output.gate.signal()
         try await Self.until { phone.starts == 2 }
+    }
+
+    /// Too many clicks wait: this step makes today's click. The engine runs on, so the waiting clicks
+    /// stay, and the next step goes through it.
+    @Test func aFullEngineIsNotStartedAgain() async throws {
+        let phone = Phone(), clicker = phone.clicker()
+        clicker.touchDown(clicker: true)
+        phone.output.gate.signal()
+        try await Self.until { clicker.step(clicker: true) > 0 }
+        try await Self.until { !phone.played.isEmpty }
+        let before = phone.oldClicks, played = phone.played.count
+        phone.output.calls.withLock { $0.full = true }
+        #expect(clicker.step(clicker: true) == 0.030)
+        try await Self.until { phone.oldClicks == before + 1 }
+        phone.output.calls.withLock { $0.full = false }
+        #expect(clicker.step(clicker: true) == 0.030)
+        try await Self.until { phone.played.count == played + 1 }
+        #expect(phone.oldClicks == before + 1 && phone.starts == 1)
     }
 
     /// An engine that cannot start: every step makes today's click.

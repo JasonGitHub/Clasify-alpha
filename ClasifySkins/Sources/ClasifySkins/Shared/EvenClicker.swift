@@ -7,13 +7,15 @@ import Synchronization
 protocol ClickOutput: Sendable {
     /// Starts the sound output. The real buffer length in seconds, or nil when it does not run.
     func start() -> Double?
-    /// One click that starts at `start` (seconds, the clock of `EvenClicker.now`). False: it does
-    /// not run, so it takes no click.
-    func play(at start: Double) -> Bool
+    /// One click that starts at `start` (seconds, the clock of `EvenClicker.now`).
+    func play(at start: Double) -> ClickResult
     /// The clicks that started late since the last ask (from any thread).
     func takeLate() -> Int
     func stop()
 }
+
+/// `full`: too many clicks wait, so this one is not taken. The output runs on.
+enum ClickResult { case taken, full, notRunning }
 
 /// #1492, the iPhone only (the Mac keeps `Clicker`): the clicks of the wheel's steps, each one
 /// fixed delay after its own step (`ClickTiming`). The engine starts at a touch on the wheel, off
@@ -77,11 +79,15 @@ public final class EvenClicker: Sendable {
     }
 
     private func play(at start: Double) {
-        guard !output.play(at: start) else { return }
-        // A call or a new route stopped it.
-        state.withLock { $0.delay = nil; $0.touch.old += 1 }
+        let result = output.play(at: start)
+        guard result != .taken else { return }
+        state.withLock { s in
+            s.touch.old += 1
+            if result == .notRunning { s.delay = nil }
+        }
         old()
-        wake()
+        // A call or a new route stopped it. A full output keeps its waiting clicks: no restart.
+        if result == .notRunning { wake() }
     }
 
     private func wake() {
@@ -200,9 +206,9 @@ final class ClickEngine: ClickOutput, @unchecked Sendable {
         }
     }
 
-    func play(at start: Double) -> Bool {
-        guard let engine, engine.isRunning, let mixer else { return false }
-        return mixer.add(at: start)
+    func play(at start: Double) -> ClickResult {
+        guard let engine, engine.isRunning, let mixer else { return .notRunning }
+        return mixer.add(at: start) ? .taken : .full
     }
 
     func takeLate() -> Int { late.take() }
