@@ -570,6 +570,9 @@ final class PhoneModel {
         // apps mixes with your audio"). The default, soloAmbient, is nonmixable. A failure keeps
         // the default; the click is not worth a crash.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // #1492: a wish only, before the session starts: shorter sound buffers, so a wheel click can
+        // come 30 ms after its step (`EvenClicker` logs what iOS gives).
+        try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(ClickTiming.bufferHint)
         // The wheel's volume: the hidden volume view goes in the window, and the session starts.
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
