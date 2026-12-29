@@ -357,7 +357,7 @@ struct InnerSongRows: View {
 /// with Reduce Motion: still, at 70 %.
 struct InnerPlayingBars: View {
     let playing: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     static let pace: [(duration: Double, delay: Double)] = [(0.62, 0), (0.86, -0.4), (0.7, -0.25)]
 
     var body: some View {
@@ -392,7 +392,7 @@ struct InnerSongsWait: View {
     var shownUntil: Double?
     /// #1259: each shape row's fade out as its real row arrives (0 = the shape shows).
     var gone: (Int) -> Double = { _ in 0 }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     static let names: [CGFloat] = [172, 128, 206, 150, 190, 118, 164, 140]
 
     var body: some View {

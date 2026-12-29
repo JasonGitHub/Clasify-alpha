@@ -2,7 +2,8 @@
 # Films a start of the iPhone app in the Simulator with the iPhone in Dark Mode, and looks for a
 # light frame (darkstart.py). Usage: darkstart.sh <device> <app id> <app path>
 # Fake music only (-SimWalk: made-up names, drawn covers). The film stays in the runner's temp
-# folder and is never uploaded: the log gets numbers.
+# folder and is never uploaded: the log gets numbers. Only a red check saves two frames of it (the
+# first light one, the first after the light part) in phone-walk/, which the job keeps (#1474).
 # Then the moving-screen check (film_moves.swift, SimWalkMoves.swift): the next start with its covers
 # on the phone, fast turns in Songs, and Cover Flow open and closed, also filmed in Dark Mode.
 set -euo pipefail
@@ -89,5 +90,15 @@ fi
 [ "$GATE" = gate ] || moving=0
 xcrun simctl ui "$device" appearance light
 xcrun simctl shutdown "$device"
-python3 "$here/darkstart.py" < "$work/frames.bin"; dark=$?
-[ $dark -eq 0 ] && [ $moving -eq 0 ]
+# #1474: the covers that the main menu took, as places in the walk's drawn library (no names, no IDs).
+[ -f "$work/log.txt" ] && tr -d '\r' < "$work/log.txt" | sed -n 's/.*\(main art: set .*\)/dark start: \1/p'
+python3 "$here/darkstart.py" "$work/save.txt" < "$work/frames.bin"
+status=$?
+# Built in each run, so an error in it shows before a red check needs it. It never changes the result.
+xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/save_frames" "$here/save_frames.swift" \
+  || echo "dark start: save_frames did not build"
+if [ -s "$work/save.txt" ]; then
+  mkdir -p phone-walk
+  "$work/save_frames" "$work/film.mov" phone-walk < "$work/save.txt" || echo "dark start: the frames were not saved"
+fi
+[ $status -eq 0 ] && [ $moving -eq 0 ]

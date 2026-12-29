@@ -255,9 +255,21 @@ extension EnvironmentValues {
     @Entry public var moveDriver: MoveDriver? = nil
     /// Move-120 plan 3: the move clock's value now (`MoveClockEnvironment`); nil without a driver.
     @Entry var moveClock: MoveClock? = nil
-    /// CLA-394 (tests only): Reduce Motion for `PocketScreen`'s moves in place of the system's.
+    /// CLA-394 (tests only): Reduce Motion for the skins' views in place of the system's.
     /// Nil (the app, always): the system's value.
     @Entry var reduceMotionOverride: Bool? = nil
+}
+
+/// The system's Reduce Motion, unless a test sets `reduceMotionOverride`. The CI Mac has Reduce Motion
+/// on, and SwiftUI's own value is read-only, so a view that reads that value alone draws its still
+/// version in every window test there. The skins' views read this one (`MotionSeamTests` checks it).
+@propertyWrapper struct ReduceMotion: DynamicProperty {
+    @Environment(\.accessibilityReduceMotion) private var system
+    @Environment(\.reduceMotionOverride) private var given
+
+    init() {}
+
+    var wrappedValue: Bool { PocketScreen.reduceMotion(system: system, override: given) }
 }
 
 /// Move-120 plan 3: how a screen move is drawn. `.today` (no driver: the Mac, previews, tests, the
