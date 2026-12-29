@@ -10,7 +10,7 @@ import UIKit
 @MainActor enum SimHunt {
     static let on = SimWalk.on && CommandLine.arguments.contains("-SimWalkFilm")
     /// Which film this run makes.
-    static let part = 1
+    static let part = 2
 }
 
 /// A library whose size, speed and answers the walk sets.
@@ -204,6 +204,8 @@ import UIKit
         showLabel()
         guard await film("start") else { return run.step("hunt film", false) }
         filmStart = Date()
+        // Film 1 lost its first 12 s: the recording starts that late.
+        for i in 1...13 { label?.text = "film starts \(i)"; await wait(1) }
         switch SimHunt.part {
         case 1: await lists()
         case 2: await moves()
@@ -257,7 +259,7 @@ import UIKit
             for (name, target) in [("cover flow", Row.coverFlow), ("playlists", .playlists), ("songs", .songs), ("settings", .settings)] {
                 await row(target)
                 mark("\(look) \(name) open and back"); await press(.select, 1.5); await press(.menu, 1.2)
-                for gap in [0.08, 0.2, 0.35] {
+                for gap in [0.08, 0.25] {
                     mark("\(look) \(name) back after \(gap)"); await press(.select, gap); await press(.menu, 1.1)
                     mark("\(look) \(name) twice after \(gap)"); await press(.select, 1.2); await press(.menu, gap); await press(.select, 1.1)
                     await home()
