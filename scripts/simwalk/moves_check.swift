@@ -29,6 +29,7 @@ enum Limit {
     static let offLine = 25.0       // how far a fade's color may be from the line between its two covers
     static let cut = 0.25           // a fade shorter than this is a cut (the real one takes 0.6 s)
     static let lineJump = 14.0      // film pixels; the pan moves about 26 a second
+    static let panTime = 1.5, panLeast = 10.0  // in each 1.5 s the line moves at least so many pixels
     static let cell = 40            // grey levels that make a cell different
     static let row = 0.03           // the part of a row's cells that may differ
     static let screenSame = 0.01, screenOther = 0.05
@@ -131,7 +132,23 @@ func checkStart(_ all: [Shot]) -> Report {
             }
         }
     }
+    // It also has to move: a cover that stands still is no pan.
+    var least = Double.infinity, still: (x: Double, shot: Shot)?
+    for c in covers {
+        let seen = shots[c.from...c.to].filter { $0.line != nil }
+        var k = 0
+        for a in seen {
+            while k < seen.count, seen[k].t - a.t < Limit.panTime { k += 1 }
+            guard k < seen.count else { break }
+            let far = abs((seen[k].line ?? 0) - (a.line ?? 0))
+            if far < least { least = far; still = (a.t - first.t, a) }
+        }
+    }
     r.say("the pan was read in \(lines) steps, \(jumps) jumps")
+    if let still {
+        r.say("in \(Limit.panTime) s it moves \(f(least, 0)) pixels or more")
+        if least < Limit.panLeast { r.fault("the cover stands still at \(f(still.x)) s: \(f(least, 0)) pixels in \(Limit.panTime) s", still.shot) }
+    } else { r.skip("no cover shows for \(Limit.panTime) s with its line") }
     if lines < Limit.startShots / 2 { r.skip("the cover's line shows in too few frames") }
     return r
 }

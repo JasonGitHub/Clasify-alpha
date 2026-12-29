@@ -69,6 +69,8 @@ import Foundation
         expect("a third cover", checkStart(start { mix(mix(red, green, ($0 - 1) / 0.6), blue, ($0 - 1.2) / 0.6) }), ok: false, says: "third cover")
         expect("no fade", checkStart(start { $0 < 1 ? red : blue }), ok: false, says: "no fade")
         expect("the pan starts again", checkStart(start({ _ in red }, line: { 900 + 26 * ($0 < 2 ? $0 : $0 - 2) })), ok: false, says: "jumps")
+        expect("the pan stands still", checkStart(start({ _ in red }, line: { _ in 900 })), ok: false, says: "stands still at 0.000")
+        expect("the pan stops", checkStart(start({ _ in red }, line: { 900 + 26 * min($0, 3) })), ok: false, says: "stands still")
         expect("few frames", checkStart(start({ _ in red }, every: 0.5)), ok: false, says: "NOT CHECKED")
 
         let good = songs().enumerated().map { i, s in var s = s; s.n = i; return s }
