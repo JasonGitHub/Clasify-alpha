@@ -2,6 +2,7 @@
 // TestFlight archives Release and the store build has STORE, not DEBUG: compiled out there.
 #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
 import ClasifyCore
+import ClasifySkins
 import ClasifyShell
 import CoreGraphics
 import Foundation
@@ -247,7 +248,11 @@ actor SimWalkCovers {
         watchUtility()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
-        await turnFilm()
+        for asMain in [true, false] {
+            WheelAsMain.on = asMain
+            PlayLog.shared.add("simwalk turn: the check, inputs " + (asMain ? "as on main" : "with the fix"))
+            await turns()
+        }
         if elapsed > 0 { return }  // check only: the rest of the walk does not run here
         await sideways()
 
