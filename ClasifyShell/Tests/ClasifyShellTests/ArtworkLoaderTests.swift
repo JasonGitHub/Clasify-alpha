@@ -218,6 +218,20 @@ import ClasifyShell
         #expect(loader.image(for: Self.a) == nil && loader.isLoading(Self.a))
     }
 
+    /// A good file that the end mark check does not know (2 KB after the JPEG's end) is not lost: the
+    /// start leaves it to the normal load, which draws it from the same file, with no network.
+    @Test func aGoodFileThatTheStartSkipsComesFromTheNormalLoad() async throws {
+        let folder = try await Self.folder([]), net = FakeNet()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = DiskCoverStore(folder: folder)
+        await store.store(Self.jpeg() + Data(repeating: 0, count: 2048), for: Self.a)
+        let loader = ArtworkLoader(disk: store, preload: 3, fetch: net.fetch)
+        loader.appStarted(in: Self.state(.main))
+        #expect(loader.image(for: Self.a) == nil && loader.isLoading(Self.a))
+        await Self.settle(loader, [Self.a])
+        #expect(loader.image(for: Self.a)?.width == 640 && net.count(Self.a) == 0)
+    }
+
     /// A start that does not open the main menu (Hello, the login) reads nothing.
     @Test func aStartOnAnotherScreenReadsNothing() async throws {
         let folder = try await Self.folder([Self.a]), net = FakeNet()
