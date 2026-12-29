@@ -153,12 +153,17 @@ import Testing
     @Test(arguments: [ScreenGlass.white, .dark])
     func theCoversStayAndThePaneIsNeverEmpty(look: ScreenGlass) async throws {
         let art = try ArtistAlbumsSnapshotTests().covers(), (artists, albums) = Self.screens(look)
-        let rig = Rig(artists, art, push: Self.pushTime)
-        defer { rig.close() }
-        try await rig.run(0.6)
-        let start = try Read(try rig.image(), look)
-        for (name, next) in [("press", Self.after(artists, albums, forward: true)),
-                             ("menu", Self.after(Self.after(artists, albums, forward: true), artists, forward: false))] {
+        let there = Self.after(artists, albums, forward: true), back = Self.after(there, artists, forward: false)
+        var atRest: [UInt8] = []
+        // A window for each way: the stepped clock is ten hours ahead after a move, and the driver's
+        // time never goes back, so a second move there would begin at its end.
+        for (name, from, next) in [("press", artists, there), ("menu", there, back)] {
+            let rig = Rig(from, art, push: Self.pushTime)
+            defer { rig.close() }
+            try await rig.run(0.6)
+            let start = try Read(try rig.image(), look)
+            if atRest.isEmpty { atRest = start.covers }
+            #expect(PixelDiff.worst(start.covers, atRest) <= 3, "\(look) \(name): other covers at rest")
             let reads = try await rig.move(to: next)
             print("artist albums \(look) \(name): edge:covers:text:light " + reads.map {
                 ($0.marker.map { String(format: "%.0f", $0) } ?? "-") + ":\(PixelDiff.worst($0.covers, start.covers))"
@@ -175,7 +180,7 @@ import Testing
         defer { other.close() }
         try await other.run(0.6)
         let changed = try Read(try other.image(), look)
-        #expect(PixelDiff.worst(changed.covers, start.covers) > 40, "the reads do not see another cover")
+        #expect(PixelDiff.worst(changed.covers, atRest) > 40, "the reads do not see another cover")
     }
 
     /// When the move is over, nothing of the old list is left: the window is the one of a phone that
