@@ -11,7 +11,9 @@ import SwiftUI
 struct MainArt: View {
     let tracks: [ClasifyCore.Track]  // not the skin's Track view
     @Environment(\.artwork) private var artwork
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (as CLA-394)
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     /// Build 308 (the 3D front showed a yellow box with a red "no" sign for the cover): the 3D
