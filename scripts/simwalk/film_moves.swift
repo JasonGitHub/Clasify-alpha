@@ -20,7 +20,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: I
     let bits = on[1...20], good = on[0] == 1 && on[21] == bits.reduce(0, +) % 2 && on[22] == 0 && on[23] == 1
     func number(_ r: Range<Int>) -> Int { on[r].reduce(0) { $0 * 2 + $1 } }
     // The cover: the mean color and the brightest column.
-    var sum = [0, 0, 0], columns: [Double] = [], n = 0
+    var sum = [0, 0, 0], columns: [Double] = [], samples = 0
     for x in stride(from: Place.cover.x.lowerBound, to: Place.cover.x.upperBound, by: 4) {
         var column = 0, m = 0
         for y in stride(from: Place.cover.y.lowerBound, to: Place.cover.y.upperBound, by: 10) {
@@ -28,7 +28,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: I
             sum[0] += Int(p[2]); sum[1] += Int(p[1]); sum[2] += Int(p[0])
             column += grey(x, y); m += 1
         }
-        columns.append(Double(column) / Double(m)); n += m
+        columns.append(Double(column) / Double(m)); samples += m
     }
     let mean = columns.reduce(0, +) / Double(columns.count)
     var line: Double?
@@ -52,7 +52,7 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: I
         stride(from: Place.screen.x.lowerBound, to: Place.screen.x.upperBound - 31, by: 32).map { x in cell(x, y, 32) }
     }
     return Shot(n: n, t: t, part: good ? number(1..<5) : 0, sel: number(5..<13), off: number(13..<21),
-                cover: sum.map { Double($0) / Double(n) }, line: line, rows: rows, screen: screen)
+                cover: sum.map { Double($0) / Double(samples) }, line: line, rows: rows, screen: screen)
 }
 
 @main struct FilmMoves {
