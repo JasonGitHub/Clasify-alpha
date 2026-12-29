@@ -91,14 +91,19 @@ actor SimWalkCovers {
 /// ones 1320 px (both seen in Jason's 153 log); the small cover is 300 px, as the app asks (a
 /// 640 px small cover went to the large cache, which a real small cover never does).
 @MainActor final class SimWalkLibrary: Library {
-    static let albums = 80, perAlbum = 12, playlistCount = 12, perPlaylist = 25
+    static let albums = 334, perAlbum = 12, playlistCount = 12, perPlaylist = 25
     static let songs: [Track] = (0..<albums).flatMap { a in
         let album = Album(id: "applemusic:album:sw\(a)", name: "Walk Album \(a)", artist: "Walk Artist \(a % 20)")
         return (0..<perAlbum).map { n in
-            Track(id: "applemusic:song:sw\(a * perAlbum + n)", title: "Walk Song \(a)-\(n + 1)", artist: "Walk Artist \(a % 20)",
+            Track(id: "applemusic:song:sw\(a * perAlbum + n)", title: title(a * perAlbum + n), artist: "Walk Artist \(a % 20)",
                   duration: 200, coverID: SimWalk.cover(a, 300), album: album, disc: 1, number: n + 1,
                   largeCoverID: SimWalk.cover(a, a % 2 == 0 ? 1200 : 1320))
         }
+    }
+    /// CLA-414, check only: the titles of the turn check (`SimWalkLarge`) on the later code.
+    private static func title(_ n: Int) -> String {
+        let start = n < 60 ? String(format: "%02d", n) : String(UnicodeScalar(65 + UInt8(min(n / 400, 25))))
+        return start + String(format: " Song %05d", n) + (n % 3 == 0 ? " with a long name that does not fit the row" : "")
     }
     static let lists: [Playlist] = (0..<playlistCount).map {
         Playlist(id: "applemusic:playlist:sw\($0)", name: "Walk List \($0 + 1)", tracks: [], trackCount: perPlaylist)
@@ -206,7 +211,9 @@ actor SimWalkCovers {
     private let store: Store
     /// #1228: a finger on the skin: the skin's click, the phone's tap, then the store.
     private let finger: @MainActor (Action) -> Void
-    private var s: AppState { store.state }
+    var s: AppState { store.state }
+    private let started = Date()
+    var elapsed: Double { Date().timeIntervalSince(started) }
 
     init(store: Store, finger: @escaping @MainActor (Action) -> Void) {
         self.store = store
@@ -228,6 +235,8 @@ actor SimWalkCovers {
         await probe()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
+        await listTurns()
+        if elapsed > 0 { return }  // check only: the rest of the walk does not run here
         await sideways()
 
         // Lists: push and Back.
@@ -585,13 +594,13 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in 30 s"))
     }
 
-    private func step(_ name: String, _ ok: Bool) {
+    func step(_ name: String, _ ok: Bool) {
         PlayLog.shared.add("simwalk step \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)"))
     }
 
-    private func send(_ action: Action) { store.send(action) }
+    func send(_ action: Action) { store.send(action) }
 
-    private func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+    func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
 
     /// A still screen for `seconds`: no press, no move (check.py counts cover reloads here).
     private func still(_ seconds: Double) async {
@@ -600,7 +609,7 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk still: end")
     }
 
-    private func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
+    func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
         for _ in 0..<Int(seconds * 20) {
             if ok() { return true }
             await wait(0.05)
@@ -621,7 +630,7 @@ actor SimWalkCovers {
 
     /// The first row that `row` matches comes under the selection, one wheel step at a time
     /// (no quick steps), then Center; true when the screen `screen` matches shows within 3 s.
-    private func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
+    func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
         let before = s.stack.count
         for _ in 0..<5 {  // the list may still be loading
             if s.rows(for: s.top).contains(where: row) { break }
@@ -642,7 +651,7 @@ actor SimWalkCovers {
         return await until(3) { screen(self.s.top.screen) }
     }
 
-    private func backToMain() async -> Bool {
+    func backToMain() async -> Bool {
         for _ in 0..<6 where s.top.screen != .main {
             send(.menu)
             await wait(0.8)
