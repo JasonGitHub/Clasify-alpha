@@ -14,6 +14,7 @@ extension SimWalkRun {
         // The window is dark, as with the iPhone's Dark Mode: the app sends `.systemLook` itself.
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.overrideUserInterfaceStyle = .dark
         step("turn library", first)
+        PlayLog.shared.add("simwalk turn: Reduce Motion \(UIAccessibility.isReduceMotionEnabled ? "ON, the still version" : "off")")
         let on = Array(repeating: 1, count: 24)
         let turns = [
             Turn(name: "slow", gap: 0.12, steps: on, thumb: false),
