@@ -208,7 +208,7 @@ extension SimWalkRun {
 
     /// The phone's Apple Account changes, and `library` (nil: the small one) is the new account's.
     /// True when the main menu shows and its albums are in.
-    private func account(_ library: SimWalkLarge?) async -> Bool {
+    func account(_ library: SimWalkLarge?) async -> Bool {
         library?.listFirst.isOn = s.features.listFirst
         library?.listFirst.wanted = { [weak store] in store?.state.coversWantedFirst ?? [] }
         library?.listFirst.land = { [weak store] in store?.land($0) }
