@@ -120,6 +120,57 @@ import ClasifyShell
         #expect(loader.image(for: Self.a) != nil)
     }
 
+    // MARK: - CLA-416: the main menu's cover at the app start
+
+    /// A cover folder with the picture of each of `covers`, as an earlier run left it.
+    static func folder(_ covers: [String]) async throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("covers-\(UUID().uuidString)", isDirectory: true)
+        let store = DiskCoverStore(folder: folder)
+        for cover in covers { await store.store(FakeNet.png, for: cover) }
+        for cover in covers {
+            let there = await store.has(cover)
+            try #require(there)
+        }
+        return folder
+    }
+
+    /// The first draw after the start finds the last run's cover, with no wait. Without the start's
+    /// read (the app before), the first ask gives nothing and starts no load: the blank moment.
+    @Test func theLastRunsCoverIsThereAtTheFirstDraw() async throws {
+        let folder = try await Self.folder([Self.a]), net = FakeNet(), main = Self.state(.main)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let before = ArtworkLoader(disk: DiskCoverStore(folder: folder), preload: 3, fetch: net.fetch)
+        #expect(before.image(for: Self.a) == nil && !before.isLoading(Self.a))
+        let loader = ArtworkLoader(disk: DiskCoverStore(folder: folder), preload: 3, fetch: net.fetch)
+        loader.appStarted(in: main)
+        #expect(loader.image(for: Self.a) != nil && !loader.isLoading(Self.a))
+        #expect(net.count(Self.a) == 0)
+    }
+
+    /// The phone draws the large covers. One that is not on disk loads at once, and the next one that is there shows.
+    @Test func aCoverThatIsNotOnDiskLoadsAtOnceAndTheNextOneShows() async throws {
+        let folder = try await Self.folder([Self.b]), net = FakeNet()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var main = Self.state(.main)
+        main.mainArt = [Track(id: "1", title: "Song", artist: "Artist", duration: 1, coverID: Self.cover("s"), largeCoverID: Self.a),
+                        Track(id: "2", title: "Song", artist: "Artist", duration: 1, coverID: Self.cover("t"), largeCoverID: Self.b)]
+        let loader = ArtworkLoader(largeCovers: true, disk: DiskCoverStore(folder: folder), preload: 3, fetch: net.fetch)
+        loader.appStarted(in: main)
+        #expect(loader.image(for: Self.b) != nil)
+        #expect(loader.image(for: Self.a) == nil && loader.isLoading(Self.a))
+        await Self.settle(loader, [Self.a, Self.b])
+        #expect(loader.image(for: Self.a) != nil && net.count(Self.a) == 1 && net.count(Self.b) == 0)
+    }
+
+    /// A start that does not open the main menu (Hello, the login) reads nothing.
+    @Test func aStartOnAnotherScreenReadsNothing() async throws {
+        let folder = try await Self.folder([Self.a]), net = FakeNet()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let loader = ArtworkLoader(disk: DiskCoverStore(folder: folder), preload: 3, fetch: net.fetch)
+        loader.appStarted(in: Self.state(.hello))
+        #expect(loader.image(for: Self.a) == nil && !loader.isLoading(Self.a))
+    }
+
     // MARK: - #1453: the picture stored with a song
 
     /// The phone's library with drawn pictures: counts each ask, and has none for item 2.
