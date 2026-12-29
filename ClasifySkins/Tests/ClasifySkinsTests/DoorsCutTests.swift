@@ -216,17 +216,20 @@ import Testing
     }
 
     /// Cover Flow's glass after a second press: it stays under the song panel and under Now Playing
-    /// that the cover flew to, only while the doors are there and only on the move clock. It goes
+    /// that the cover flew to, only while the doors or the old main menu under it are there (its
+    /// removal can end after the doors' time) and only on the move clock. It goes
     /// after MENU, and never stays under Now Playing opened from another place.
     @Test func theGlassStaysOnlyWhileTheDoorsAreThere() {
-        func stays(_ s: AppState, gone: Bool = false, clocked: Bool = true) -> Bool {
-            PocketScreen.glassStays(s, opened: gone ? s.wholeSeq : s.wholeSeq - 1, clocked: clocked)
+        func stays(_ s: AppState, gone: Bool = false, menuGone: Bool = true, clocked: Bool = true) -> Bool {
+            PocketScreen.glassStays(s, opened: gone ? s.wholeSeq : s.wholeSeq - 1,
+                                    gone: menuGone ? s.wholeSeq - 1 : s.wholeSeq - 2, under: s.wholeSeq - 1, clocked: clocked)
         }
         var s = PocketSnapshotTests().swipeLibrary().0
         s.stack = [Frame(screen: .main)]
         s = Move.go(s, to: [.main, .coverFlow])
         for cut in [Self.panel(s), Self.now(s)] {
             #expect(stays(cut) && !stays(cut, gone: true) && !stays(cut, clocked: false))
+            #expect(stays(cut, gone: true, menuGone: false), "the old main menu shows for a frame")
         }
         #expect(!stays(Move.go(s, to: [.main])))  // MENU
         #expect(!stays(Move.go(Self.now(s), to: [.main, .now])))  // from the main menu
