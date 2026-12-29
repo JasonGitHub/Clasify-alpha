@@ -74,8 +74,8 @@ public struct Features: Equatable, Sendable {
     /// `AppState.artistAlbumsOff`.
     public var artistAlbums: Bool
     /// #1473 (Jason "ok build it" 22:37 JST 12-28): a fast wheel turn jumps by letter in Artists,
-    /// Albums and Songs, by Cover Flow's rule. The phone only. Off again (Jason 15:42 JST 12-29: the fast
-    /// spin needs work); tests turn it on with `AppState.letterListsOn`.
+    /// Albums and Songs, by Cover Flow's rule. The phone only. Tests turn it off with
+    /// `AppState.letterListsOff`.
     public var letterLists: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
@@ -202,7 +202,7 @@ public struct Features: Equatable, Sendable {
         audioBadge = !mac
         darkMode = !mac
         artistAlbums = !mac
-        letterLists = false
+        letterLists = !mac
         bodyBuild = false
         keepScreenOn = !mac
         youreInScreen = mac
@@ -264,7 +264,7 @@ extension AppState {
         var features = Features(platform)
         if artistAlbumsOff { features.artistAlbums = false }
         if platform == .phone && bodyBuildTest { features.bodyBuild = true }
-        if platform == .phone && letterListsOn { features.letterLists = true }
+        if letterListsOff { features.letterLists = false }
         if listFirstOff { features.listFirst = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
