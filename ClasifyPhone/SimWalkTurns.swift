@@ -4,8 +4,9 @@ import SwiftUI
 import UIKit
 
 /// CLA-414: rows of the last step stayed over the new ones on a fast turn of the wheel. A made finger
-/// (`WalkFinger`) turns the wheel in Songs, through UIKit and the wheel's own drag. After every drawing
-/// the check compares the texts at each height with the list at rest: a row that did not leave adds its texts.
+/// (`WalkFinger`) turns the wheel in Songs of the large library, through UIKit and the wheel's own drag.
+/// After every drawing the check compares the texts at each height with the list at rest: a row that did
+/// not leave adds its texts.
 /// Steps "turn …" fail when one drawing differs. The log line gives the time from the finger's
 /// move to the wheel's click, which the store asks for with the step.
 extension SimWalkRun {
@@ -18,6 +19,9 @@ extension SimWalkRun {
         }
         PlayLog.shared.add("simwalk turn: Reduce Motion \(UIAccessibility.isReduceMotionEnabled ? "on" : "off"), "
                            + "letters in lists \(s.features.letterLists ? "on" : "off")")
+        SimWalkLibrary.own = nil
+        step("turn library", await account(SimWalkLarge()))  // the other libraries' lists are too short for a fast turn
+        SimWalkLibrary.large?.catalog.open()
         for (look, style) in [("dark", UIUserInterfaceStyle.dark), ("light", .light)] {
             Self.keyWindow?.overrideUserInterfaceStyle = style  // the app sends `.systemLook` itself
             for (name, degrees, frames, swipes) in [("quick", 18.0, 80, 1), ("swipes", 22, 8, 10)] {
@@ -28,7 +32,7 @@ extension SimWalkRun {
             }
         }
         Self.keyWindow?.overrideUserInterfaceStyle = .unspecified
-        await wait(0.5)
+        step("turn library back", await account(nil))
     }
 
     /// The finger turns the wheel on the screen that shows: `degrees` for each of `frames` moves, then a
@@ -75,7 +79,7 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn \(name): sel \(from) to \(s.top.sel), \(drawings.count) drawings, at rest \(Self.count(rest)) layers, most \(drawings.most), "
                            + "move to click \(late.count) times, median \(Self.ms(late.isEmpty ? 0 : late[late.count / 2])) ms, "
                            + "longest \(Self.ms(late.last ?? 0)) ms, missing \(missing)")
-        let ok = drawings.faults == 0 && drawings.count > 20 && s.top.sel > from + 5
+        let ok = drawings.faults == 0 && drawings.count > 20 && s.top.sel > from + 25
         step("turn \(name) (\(drawings.faults) drawings with wrong rows)", ok)
         return ok
     }
