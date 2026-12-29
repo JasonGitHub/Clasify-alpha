@@ -65,6 +65,19 @@ import Testing
         #expect((frame.sel, frame.off) == (12, 4))
     }
 
+    @Test func eachScreenHasItsOwnRowCountWhateverIsOnTop() {
+        var s = phone()
+        let screens: [(Screen, Int)] = [(.playlists, visibleRows), (.artists, visibleRows), (.albums, s.features.twoLineRows),
+                                        (.tracks(playlist: Self.list), s.features.twoLineRows), (.albumPanel(album: "a"), panelRows),
+                                        (.search, searchRows), (.activation, trackRows)]
+        for (screen, rows) in screens {
+            s.stack = [Frame(screen: .main), Frame(screen: screen)]
+            #expect(s.shownRows == rows && s.shownRows(on: screen) == rows, "\(screen) on top")
+            s.stack.append(Frame(screen: .now))
+            #expect(s.shownRows(on: screen) == rows, "\(screen) under Now Playing")
+        }
+    }
+
     // MARK: the same song twice
 
     static func song(_ i: Int) -> Track { Track(id: "applemusic:song:\(i)", title: "S\(i)", artist: "A", duration: 100) }

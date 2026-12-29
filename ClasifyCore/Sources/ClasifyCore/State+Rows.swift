@@ -16,8 +16,11 @@ extension AppState {
 
     /// The list rows that show at once: `visibleRows`, or `Features.twoLineRows` for the taller
     /// two-line song and album rows (`trackRows` for Activation's).
-    public var shownRows: Int {
-        switch top.screen {
+    public var shownRows: Int { shownRows(on: top.screen) }
+
+    /// `shownRows` of `screen`, also when another screen is over it.
+    func shownRows(on screen: Screen) -> Int {
+        switch screen {
         case .tracks, .albums: return features.twoLineRows  // two-line rows: 5 on the Mac, 6 on the iPhone
         case .activation: return trackRows  // card BF.2: Activation's row
         case .search: return searchRows  // card CS

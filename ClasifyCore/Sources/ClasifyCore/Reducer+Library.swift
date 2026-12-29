@@ -131,17 +131,31 @@ extension ReducerRun {
         if s.playlistsLoaded { refreshIfStale(.playlists, after: activationStaleAfter) }
     }
     /// After new rows came in, each frame on `screen` keeps its selected row by ID. A row that
-    /// left keeps the index, clamped. The scroll offset moves with the selection.
+    /// left keeps the index, clamped. The scroll offset moves with the selection, inside the rows
+    /// that `screen` shows, which can be under another screen.
     mutating func keepSelection(on screen: Screen, old: [Row]) {
         for f in s.stack.indices where s.stack[f].screen == screen {
             let new = s.rows(for: s.stack[f])
             var frame = s.stack[f]
-            let picked = old.indices.contains(frame.sel) ? new.firstIndex(of: old[frame.sel]) : nil
-            let sel = picked ?? clamp(frame.sel, 0, max(new.count - 1, 0))
-            frame.off = clamp(frame.off + sel - frame.sel, max(0, sel - s.shownRows + 1), sel)
+            let sel = Self.place(of: frame.sel, in: old, now: new) ?? clamp(frame.sel, 0, max(new.count - 1, 0))
+            frame.off = clamp(frame.off + sel - frame.sel, max(0, sel - s.shownRows(on: screen) + 1), sel)
             frame.sel = sel
             s.stack[f] = frame
         }
+    }
+    /// The place in `new` of row `sel` of `old`. A playlist can hold a song more than once: its
+    /// second copy stays the second copy, or the last one there is. Nil: the row left.
+    @inline(never) private static func place(of sel: Int, in old: [Row], now new: [Row]) -> Int? {
+        guard old.indices.contains(sel) else { return nil }
+        let row = old[sel]
+        var copies = 0, place: Int?
+        for i in 0..<sel where old[i] == row { copies += 1 }
+        for i in new.indices where new[i] == row {
+            place = i
+            if copies == 0 { break }
+            copies -= 1
+        }
+        return place
     }
     /// CLA-406: the open artist's albums (`Screen.artistAlbums`) and its rows before a read, nil
     /// when none is open. The screen opens from Artists only, so at most one is in the stack.
