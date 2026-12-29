@@ -56,7 +56,7 @@ import Testing
         /// The share of the pane under the title that is text, and that is as light as the White glass.
         let text: Double, light: Double
 
-        init(_ image: CGImage, _ look: ScreenGlass) throws {
+        @MainActor init(_ image: CGImage, _ look: ScreenGlass) throws {
             let bytes = try #require(K3DRimTests.rgba(image, image.width, image.height))
             let k = Double(image.width) / ArtistAlbumsMoveTests.size.width, width = image.width
             var marker: Double?
