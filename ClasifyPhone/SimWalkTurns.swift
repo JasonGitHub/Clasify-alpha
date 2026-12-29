@@ -21,6 +21,7 @@ extension SimWalkRun {
             Turn(name: "quicker", gap: 0.03, steps: on, thumb: false),
             Turn(name: "and-back", gap: 0.04, steps: on + [-1, -1, 1, 1], thumb: false),
             Turn(name: "letters", gap: 0.04, steps: on + on, thumb: true),
+            Turn(name: "letters-back", gap: 0.04, steps: on + on + (on + on).map { -$0 }, thumb: true),
         ]
         let films = await film("start")
         for turn in turns { await run(turn) }
