@@ -99,7 +99,7 @@ import Testing
         let before = phone.oldClicks
         phone.time.withLock { $0 = 101 }
         #expect(clicker.step(clicker: true) == 0.030)
-        try await Self.until { phone.played.last == 101.030 }
+        try await Self.until { phone.played.last == 101 + 0.030 }
         #expect(phone.oldClicks == before && phone.starts == 1)
         clicker.touchDown(clicker: true)
         try await Self.until { !phone.lines.withLock { $0.isEmpty } }
@@ -112,6 +112,7 @@ import Testing
         clicker.touchDown(clicker: true)
         phone.output.gate.signal()
         try await Self.until { clicker.step(clicker: true) > 0 }
+        try await Self.until { !phone.played.isEmpty }
         let before = phone.oldClicks
         phone.output.calls.withLock { $0.runs = false }
         #expect(clicker.step(clicker: true) > 0)

@@ -43,7 +43,10 @@ public final class EvenClicker: Sendable {
     init(output: any ClickOutput, old: @escaping @Sendable () -> Void,
          now: @escaping @Sendable () -> Double = { AVAudioTime.seconds(forHostTime: mach_absolute_time()) },
          log: @escaping @Sendable (String) -> Void = { PlayLog.shared.add($0) }) {
-        (self.output, self.old, self.now, self.log) = (output, old, now, log)
+        self.output = output
+        self.old = old
+        self.now = now
+        self.log = log
     }
 
     /// A finger touches the wheel: the engine starts, so it runs at the first step.
@@ -107,7 +110,8 @@ public final class EvenClicker: Sendable {
     }
 
     private func stopLater(_ run: Int, after seconds: Double) {
-        queue.asyncAfter(deadline: .now() + seconds) {
+        queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self else { return }
             let left: Double? = self.state.withLock { s in
                 guard s.run == run, s.delay != nil else { return nil }
                 let left = Self.idle - (self.now() - s.used)
@@ -150,9 +154,9 @@ final class ClickEngine: ClickOutput, @unchecked Sendable {
     }
 
     /// The click in both channels at its own level.
-    private static let click: AVAudioPCMBuffer? = {
+    private lazy var click: AVAudioPCMBuffer? = {
         let samples = Clicker.samples
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Self.rate, channels: 2),
               let click = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
               let channels = click.floatChannelData else { return nil }
         click.frameLength = click.frameCapacity
@@ -163,7 +167,7 @@ final class ClickEngine: ClickOutput, @unchecked Sendable {
     }()
 
     func start() -> Double? {
-        guard let click = Self.click else { return nil }
+        guard let click else { return nil }
         stop()  // after a call or a new route, from the start
         if !attached {
             for node in nodes {
@@ -194,10 +198,10 @@ final class ClickEngine: ClickOutput, @unchecked Sendable {
 
     func play(at start: Double) -> ClickResult {
         let node = nodes[next]
-        guard engine.isRunning, let click = Self.click, let known = known(node) else { return .notRunning }
+        guard engine.isRunning, let click, let last = known(node) else { return .notRunning }
         next = (next + 1) % nodes.count
-        let sample = ClickTiming.sample(at: start, knownTime: known.time, knownSample: known.sample, rate: Self.rate)
-        let late = ClickTiming.late(sample: sample, lastRender: known.sample, buffer: buffer, rate: Self.rate)
+        let sample = ClickTiming.sample(at: start, knownTime: last.time, knownSample: last.sample, rate: Self.rate)
+        let late = ClickTiming.late(sample: sample, lastRender: last.sample, buffer: buffer, rate: Self.rate)
         // A late click starts as soon as it can. With its past time it could lose its first samples.
         node.scheduleBuffer(click, at: late ? nil : AVAudioTime(sampleTime: sample, atRate: Self.rate), options: [],
                             completionHandler: nil)
