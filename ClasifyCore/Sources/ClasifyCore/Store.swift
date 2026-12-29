@@ -277,6 +277,7 @@ public final class Store {
     @ObservationIgnored var halfCovers = HalfCoverClock.shared
     /// CLA-336: the play log line per Cover Flow finger gesture.
     @ObservationIgnored var flowLog = FlowGestureLog()
+    @ObservationIgnored private var listTurnLog = ListTurnLog()  // #1491
     /// Way A, PR 4: every write of `state` (each send, the library writer) and the case names of
     /// the last ones, so a prepared landing knows whether the state moved since its copy.
     @ObservationIgnored var writes = 0
@@ -704,6 +705,11 @@ public final class Store {
         }
         // #1240: the album screen's strip, as Cover Flow's finger (`innerFlowSound`).
         if action.isFlow, state.innerShows { innerFlowSound(action, from: before, now: now) }
+        if playLog.isOn {  // #1491: the wheel's steps in Artists, Albums and Songs
+            for line in listTurnLog.record(action, from: before, to: state, moved: wheelMoved(from: before, to: state), now: now) {
+                playLog.add(line)
+            }
+        }
         if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
             for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
                 playLog.add(line)
