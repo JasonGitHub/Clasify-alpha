@@ -70,6 +70,19 @@ struct RememberedCoversTests {
         #expect(s.coversToRemember.isEmpty)  // signed out: the app forgets them
     }
 
+    /// CLA-415: the next launch brings the song back with Now Playing on top, so its cover is the one
+    /// to keep, also when the song changed since the main menu last showed.
+    @Test func withASongOnScreenOnlyItsCoverIsKept() {
+        var s = mainMenu()
+        s.mainArt = [Track(id: "a", title: "A", artist: "x", duration: 1, coverID: Self.cover(1), largeCoverID: Self.large(1))]
+        s.extraTracks = [Track(id: "b", title: "B", artist: "x", duration: 1, coverID: Self.cover(2), largeCoverID: Self.large(2)),
+                         Track(id: "c", title: "C", artist: "x", duration: 1)]
+        s.current = TrackRef(playlist: "", track: "b")
+        #expect(s.coversToRemember == Self.remembered([2]))
+        s.current = TrackRef(playlist: "", track: "c")  // no cover: the shown ones, as before
+        #expect(s.coversToRemember == Self.remembered([1]))
+    }
+
     @Test func aSignOutForgetsTheRememberedCovers() {
         var s = mainMenu()
         send(&s, .coversRemembered(Self.remembered([1, 2])))
