@@ -77,7 +77,7 @@ When you reply to Jason or explain something, make readability the first priorit
 
 - One fix or feature per PR, ideally under 200 changed lines, with a description of what changed and why.
 - PR titles become CHANGELOG lines, so write each title as a one-line changelog entry.
-- CI must be green (build with zero warnings, all tests pass) on the set that carries the PR to main. A PR's own CI run is not a gate.
+- CI must be green (zero warnings, all tests pass) before a PR merges.
 
 ## Code review with Codex
 
@@ -92,14 +92,13 @@ When you push the final head of a PR, comment `@codex review` on it. Then work t
 
 ## Merging
 
-Changes reach main as sets. Workflow: https://claude.ai/artifact/4XTmW8KwF9MUJwq6cLhVTi
+Changes reach main in one of two modes: each PR alone (Mode 1, the default), or as a batch (Mode 2).
 
 - Before any CI run, build or merge, check that the repository is public (`gh api repos/JasonGitHub/Clasify-alpha -q .visibility`). If it is private, stop and ask Jason. Never change it.
-- A builder thread does not merge. It pushes one final head and reports "final head <sha>" to the CTO thread. It does not merge main into its PR unless GitHub shows a conflict.
-- The CTO thread reads each PR's diff in the turn its push is reported, at the same time as CI and Codex. It does not wait for the PR's own CI or Codex.
+- Every PR is fully reviewed alone before it merges or joins a batch: Codex has reviewed its last commit and every significant finding is handled, and the CTO thread has read the diff and the review result and approved that commit.
+- Mode 1 (default): a PR merges alone, after its own CI is green on the current main.
+- Mode 2 (batch, to save Mac check time): the CTO thread puts fully reviewed PRs on the newest main as one set, with one check run and one Codex review of the set. It merges the set when both are clean.
+- A builder thread does not merge. It pushes one final head and reports it to the CTO thread.
 - A PR is ready when the CTO thread has approved its latest commit, no question for Jason is open (a new dependency, a product choice, a step that needs his Mac), a look change has the designer's MATCH, and every PR it depends on is merged or in the same set.
-- The CTO thread builds a set as soon as the planned PRs are read: the newest main plus every ready head, one PR, one check run. Codex reviews the set.
-- When the set's CI is green and Codex has no significant finding, the CTO thread squash-merges the set, closes the member PRs with a note, and starts one TestFlight build for the set.
-- One PR may merge alone only when its CI ran on the current main.
 
 The CTO thread can escalate any PR to Jason. An escalated PR waits for Jason to merge it.
