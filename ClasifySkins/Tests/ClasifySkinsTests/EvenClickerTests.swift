@@ -147,6 +147,18 @@ import Testing
         #expect(phone.lines.withLock { $0[0] }.hasSuffix("\(before) at once, delay 30.0 ms, buffer 10.0 ms"))
     }
 
+    /// CLA-414: a step that reached the store late clicks at its own time; its tap waits as much less.
+    @Test func aStepThatWaitedClicksAtItsOwnTime() async throws {
+        let phone = Phone(), clicker = phone.clicker()
+        clicker.touchDown(clicker: true)
+        phone.output.gate.signal()
+        try await Self.until { clicker.step(clicker: true) > 0 }
+        phone.time.withLock { $0 = 101 }
+        #expect(abs(clicker.step(clicker: true, age: 0.012) - 0.018) < 1e-9)
+        try await Self.until { abs((phone.played.last ?? 0) - 101.018) < 1e-6 }
+        #expect(clicker.step(clicker: true, age: 0.050) == 0)  // its time is over: at once
+    }
+
     /// A call stops the engine: the step still clicks, today's way, and the engine starts again.
     @Test func aStoppedEngineLosesNoClick() async throws {
         let phone = Phone(), clicker = phone.clicker()
