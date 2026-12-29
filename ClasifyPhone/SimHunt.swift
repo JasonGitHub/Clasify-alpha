@@ -10,7 +10,7 @@ import UIKit
 @MainActor enum SimHunt {
     static let on = SimWalk.on && CommandLine.arguments.contains("-SimWalkFilm")
     /// Which film this run makes.
-    static let part = 3
+    static let part = 4
 }
 
 /// A library whose size, speed and answers the walk sets.
@@ -219,6 +219,7 @@ import UIKit
         switch SimHunt.part {
         case 1: await lists()
         case 2: await moves()
+        case 4: await cuts()
         default: await states()
         }
         mark("end")
@@ -299,6 +300,44 @@ import UIKit
             self.look(dark: dark); await wait(0.8)
             await home()
         }
+    }
+
+    /// Film 4 (fault D): a second press during a slide, sent two ways: straight to the store from a task,
+    /// as in films 1 to 3, and by a made finger, so the press reaches the store inside the touch event.
+    private func cuts() async {
+        await newLibrary(SimHuntLibrary.make(albums: 1_000))
+        await wait(3)
+        look(dark: false)
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows }).joined().first(where: { $0 !== self.window && !$0.isHidden }),
+              let wheel = Self.wheel(in: window) else { return run.step("hunt wheel", false) }
+        let box = wheel.convert(wheel.bounds, to: window)
+        for (name, target) in [("playlists", Row.playlists), ("artists", .artists), ("songs", .songs)] {
+            for gap in [0.1, 0.15, 0.25] {
+                for touch in [false, true] {
+                    let way = touch ? "touch" : "store"
+                    func tap(_ action: Action, _ then: Double) async {
+                        guard touch else { return await press(action, then) }
+                        let y = action == .menu ? box.minY + box.height * 0.09 : box.midY
+                        let made = WalkFinger(at: CGPoint(x: box.midX, y: y), in: window)
+                        await wait(0.03)
+                        made.lift()
+                        if !made.missing.isEmpty { PlayLog.shared.add("hunt finger missing \(made.missing)") }
+                        await wait(max(then - 0.03, 0.01))
+                    }
+                    await home()
+                    await row(target)
+                    mark("\(name) back \(gap) \(way)"); await tap(.select, gap); await tap(.menu, 1)
+                    run.step("hunt \(name) back \(gap) \(way)", s.top.screen == .main)
+                    mark("\(name) in \(gap) \(way)"); await tap(.select, 1.1); await tap(.menu, gap); await tap(.select, 1)
+                    run.step("hunt \(name) in \(gap) \(way)", s.top.screen != .main)
+                }
+            }
+        }
+    }
+
+    private static func wheel(in view: UIView) -> UIView? {
+        if String(describing: type(of: view)) == "TouchCatcherView" { return view }
+        return view.subviews.lazy.compactMap { wheel(in: $0) }.first
     }
 
     /// Film 3: the rare states: no songs, one song, slow reads, failed reads, offline, no access.
