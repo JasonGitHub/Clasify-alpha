@@ -706,7 +706,7 @@ final class PhoneModel {
         // them when the middle cover changes. A tap still does (on the middle cover it opens the panel).
         // CLA-370: nor on each move of the thumb's follow: `onFlowMoved` comes when the middle changes.
         let fingerMove = switch action {
-        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd: true
+        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd, .wheelThumb: true
         default: false
         }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
