@@ -37,7 +37,6 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn \(turn.name): at rest \(Self.text(rest))")
         var most: [Int: Int] = [:], faults = 0
         for (i, d) in turn.steps.enumerated() {
-            if turn.thumb, s.lettersFollowThumb { send(.wheelThumb(.moved)) }
             send(.wheel(d))
             await wait(turn.gap)
             let now = Self.layers()

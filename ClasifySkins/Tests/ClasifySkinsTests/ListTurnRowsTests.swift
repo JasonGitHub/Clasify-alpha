@@ -72,7 +72,6 @@ import Testing
         }
         for (i, d) in steps.enumerated() {
             let before = model.state, at = CACurrentMediaTime()
-            if model.state.lettersFollowThumb { send(.wheelThumb(.moved)) }
             send(.wheel(d))
             let after = model.state
             for part in 1...2 {
@@ -82,7 +81,6 @@ import Testing
                 }
             }
         }
-        send(.wheelThumb(.lifted))
         let last = model.state
         for _ in 0..<4 {
             try await tick(driver, 0.15)
