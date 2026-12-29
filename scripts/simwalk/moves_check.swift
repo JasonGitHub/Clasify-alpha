@@ -1,0 +1,262 @@
+// The moving-screen check: pure Swift, no Apple framework, so moves_test.swift runs it on made-up
+// frames. film_moves.swift gives it the frames of a film of `-SimWalkMoves run`.
+//
+// The rule: outside the moves we want, a frame shows what a fresh draw of its state shows.
+// Moves we want: the main cover's pan, its 0.6 s fade to one new cover, the letter box, the
+// scroll bar, the slide between screens, and the doors of Cover Flow.
+import Foundation
+
+/// What one film frame shows.
+struct Shot {
+    var t: Double
+    /// The strip above the device's screen (SimWalkMoves.mark): the part, the selected row, the first row.
+    var part: Int, sel: Int, off: Int
+    /// The main cover's mean color, and the place of its white line in film pixels.
+    var cover: [Double], line: Double?
+    /// The left part of the six list rows, and the whole screen under the title bar, as grey cells.
+    var rows: [[UInt8]], screen: [UInt8]
+}
+
+enum Part: Int { case none, start, slow, turn, rest, menu, opening, flow, closing, menuAgain }
+
+/// The limits. Why each has its value is in the pull request.
+enum Limit {
+    static let color = 7.0          // colors nearer than this are one cover
+    static let plateau = 0.15       // seconds a color holds to count as a cover that shows
+    static let back = 0.08          // how far a fade may turn back, of its whole way
+    static let offLine = 25.0       // how far a fade's color may be from the line between its two covers
+    static let cut = 0.25           // a fade shorter than this is a cut (the real one takes 0.6 s)
+    static let lineJump = 14.0      // film pixels; the pan moves about 26 a second
+    static let cell = 40            // grey levels that make a cell different
+    static let row = 0.03           // the part of a row's cells that may differ
+    static let screenSame = 0.01, screenOther = 0.05
+    static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
+    static let startShots = 60, turnShots = 100, turnStates = 0.4, doorShots = 8
+}
+
+struct Report {
+    var lines: [String] = [], faults = 0, notChecked = 0
+    mutating func fault(_ s: String) { faults += 1; if faults <= 25 { lines.append("  FAULT " + s) } }
+    mutating func skip(_ s: String) { notChecked += 1; lines.append("  NOT CHECKED " + s) }
+    mutating func say(_ s: String) { lines.append("  " + s) }
+    var ok: Bool { faults == 0 && notChecked == 0 }
+    var word: String { faults > 0 ? "RED, \(faults) faults" : notChecked > 0 ? "RED, not checked" : "ok" }
+}
+
+func f(_ x: Double, _ n: Int = 3) -> String { String(format: "%.\(n)f", x) }
+func distance(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + ($1.0 - $1.1) * ($1.0 - $1.1) }.squareRoot() }
+/// The part of the cells that differ.
+func differs(_ a: [UInt8], _ b: [UInt8]) -> Double {
+    guard a.count == b.count, !a.isEmpty else { return 1 }
+    var n = 0
+    a.withUnsafeBufferPointer { a in b.withUnsafeBufferPointer { b in
+        for i in 0..<a.count where abs(Int(a[i]) - Int(b[i])) > Limit.cell { n += 1 }
+    } }
+    return Double(n) / Double(a.count)
+}
+func longestGap(_ shots: [Shot]) -> Double { zip(shots, shots.dropFirst()).map { $1.t - $0.t }.max() ?? 0 }
+
+// MARK: Main menu at the app's start
+
+func checkStart(_ all: [Shot]) -> Report {
+    var r = Report()
+    let shots = all.filter { $0.part == Part.start.rawValue }
+    let gap = longestGap(shots)
+    r.say("\(shots.count) frames, longest gap \(f(gap)) s")
+    guard shots.count >= Limit.startShots, let first = shots.first, let last = shots.last, last.t - first.t > 4 else {
+        r.skip("fewer than \(Limit.startShots) frames, or under 4 s"); return r
+    }
+    // The covers that show: runs of frames with one color.
+    struct Cover { var from: Int, to: Int, color: [Double] }
+    var covers: [Cover] = [], i = 0
+    while i < shots.count {
+        var j = i
+        while j + 1 < shots.count, distance(shots[j + 1].cover, shots[i].cover) < Limit.color { j += 1 }
+        if shots[j].t - shots[i].t >= Limit.plateau || j == shots.count - 1 {
+            covers.append(Cover(from: i, to: j, color: shots[(i + j) / 2].cover)); i = j + 1
+        } else { i += 1 }
+    }
+    // Where a fade turns back the color stands still for a moment: that is no cover that shows.
+    for k in covers.indices.dropFirst().dropLast().reversed()
+    where shots[covers[k].to].t - shots[covers[k].from].t < 0.5 && distance(covers[k - 1].color, covers[k + 1].color) < Limit.color * 1.5 {
+        covers.remove(at: k)
+    }
+    for c in covers { r.say("cover \(c.color.map { f($0, 0) }.joined(separator: " ")) from \(f(shots[c.from].t - first.t)) to \(f(shots[c.to].t - first.t)) s") }
+    for (k, (p, q)) in zip(covers, covers.dropFirst()).enumerated() {
+        let way = shots[p.to...q.from], at = f(shots[p.to].t - first.t), length = distance(p.color, q.color)
+        if length < Limit.color * 1.5 {
+            let most = way.map { distance($0.cover, p.color) }.max() ?? 0
+            if most >= Limit.color { r.fault("at \(at) s another cover comes in and goes away again (color moves \(f(most, 0)) and back, in \(way.count) frames)") }
+            continue
+        }
+        if covers[...k].dropLast().contains(where: { distance($0.color, q.color) < Limit.color * 1.5 }) {
+            r.fault("at \(at) s the main menu fades back to a cover it showed before")
+        }
+        var far = 0.0, most = 0.0, off = 0.0
+        for shot in way {
+            let part = zip(zip(shot.cover, p.color), zip(q.color, p.color)).reduce(0.0) { $0 + ($1.0.0 - $1.0.1) * ($1.1.0 - $1.1.1) } / (length * length)
+            far = max(far, part); most = max(most, far - part)
+            off = max(off, distance(shot.cover, zip(p.color, q.color).map { $0 + part * ($1 - $0) }))
+        }
+        if most > Limit.back { r.fault("the fade at \(at) s turns back by \(f(most * 100, 0)) %") }
+        if off > Limit.offLine { r.fault("the fade at \(at) s shows a third cover (\(f(off, 0)) off the line)") }
+        let time = shots[q.from].t - shots[p.to].t
+        if time < Limit.cut { r.fault("the cover at \(at) s changes in \(f(time)) s, with no fade") }
+    }
+    // The pan: the white line of the cover that shows moves slowly, with no jump.
+    var jumps = 0, lines = 0
+    for c in covers {
+        for (a, b) in zip(shots[c.from...c.to], shots[c.from...c.to].dropFirst()) {
+            guard let x = a.line, let y = b.line else { continue }
+            lines += 1
+            if b.t - a.t < 0.2, abs(x - y) > Limit.lineJump {
+                jumps += 1
+                r.fault("the cover jumps \(f(y - x, 0)) pixels at \(f(b.t - first.t)) s")
+            }
+        }
+    }
+    r.say("the pan was read in \(lines) steps, \(jumps) jumps")
+    if lines < Limit.startShots / 2 { r.skip("the cover's line shows in too few frames") }
+    return r
+}
+
+// MARK: Songs
+
+func checkSongs(_ all: [Shot], count: Int = 78, shown: Int = 6) -> Report {
+    var r = Report()
+    // Rest pictures: the last frame of each state of the slow turn that held for 0.08 s.
+    var plain: [[[UInt8]]] = Array(repeating: [], count: count), chosen = plain
+    let slow = all.filter { $0.part == Part.slow.rawValue }
+    var from = 0
+    for i in slow.indices {
+        let ends = i + 1 == slow.count || slow[i + 1].sel != slow[i].sel || slow[i + 1].off != slow[i].off
+        guard ends else { continue }
+        let until = i + 1 < slow.count ? slow[i + 1].t : slow[i].t
+        if until - slow[from].t >= 0.08 {
+            for (k, row) in slow[i].rows.enumerated() where slow[i].off + k < count {
+                if slow[i].off + k == slow[i].sel { chosen[slow[i].sel].append(row) } else { plain[slow[i].off + k].append(row) }
+            }
+        }
+        from = i + 1
+    }
+    let have = plain.filter { !$0.isEmpty }.count, haveChosen = chosen.filter { !$0.isEmpty }.count
+    // The same row at rest in other places of the list: how much a true row differs from itself.
+    let own = plain.flatMap { pics in pics.dropFirst().map { differs($0, pics[0]) } }.sorted()
+    r.say("slow turn: \(slow.count) frames, rest pictures of \(have) songs and \(haveChosen) selected; one song differs from itself by "
+        + "\(f((own.isEmpty ? 0 : own[own.count / 2]) * 100, 1)) % (middle), \(f((own.last ?? 0) * 100, 1)) % (most)")
+    guard have >= count - 3, haveChosen >= count - 3 else { r.skip("too few rest pictures"); return r }
+
+    // A row's nearest rest picture, for each song: plain and selected.
+    func check(_ shot: Shot) -> (off: Int, bad: [Int], most: Double, selected: [Int]) {
+        var best = (off: 0, bad: Array(0..<shown), most: 1.0, selected: [Int](), sum: Double.infinity)
+        // The strip's state first; any other place of the list only when that one does not fit.
+        let places = 0...(count - shown), near = places.filter { $0 == shot.off } + places.filter { $0 != shot.off }
+        for off in near {
+            var bad: [Int] = [], most = 0.0, sum = 0.0, selected: [Int] = []
+            for (k, row) in shot.rows.enumerated() {
+                let p = plain[off + k].map { differs($0, row) }.min() ?? 1, c = chosen[off + k].map { differs($0, row) }.min() ?? 1
+                let d = min(p, c)
+                if c < p { selected.append(off + k) }
+                if d > Limit.row { bad.append(k) }
+                most = max(most, d); sum += d
+            }
+            if bad.count < best.bad.count || (bad.count == best.bad.count && sum < best.sum) { best = (off, bad, most, selected, sum) }
+            if bad.isEmpty { break }
+        }
+        return (best.off, best.bad, best.most, best.selected)
+    }
+    let fast = all.filter { $0.part == Part.turn.rawValue }
+    var asked = 0, was = (-1, -1), worst: [Double] = [], drawn = Set<Int>()
+    var late = 0
+    for shot in fast {
+        if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off) }
+        let c = check(shot)
+        worst.append(c.most); drawn.insert(c.off)
+        if c.off != shot.off { late += 1 }
+        if !c.bad.isEmpty {
+            r.fault("\(f(shot.t)) s, first row \(shot.off), selected \(shot.sel): rows \(c.bad.map { String($0 + 1) }.joined(separator: " ")) are not one song at rest (\(f(c.most * 100, 0)) % of a row differs)")
+            if r.faults <= 2 { r.lines += picture(shot.rows[c.bad[0]]) }
+        } else if c.selected.count != 1 {
+            r.fault("\(f(shot.t)) s, first row \(shot.off): \(c.selected.count) rows are selected")
+        }
+    }
+    worst.sort()
+    func at(_ p: Double) -> String { worst.isEmpty ? "-" : f(worst[min(worst.count - 1, Int(Double(worst.count) * p))] * 100, 1) }
+    r.say("fast turns: \(fast.count) frames, \(asked) list states, longest gap \(f(longestGap(fast))) s, \(late) frames show the state before; the worst row of a frame differs by \(at(0.5)) % (middle), \(at(0.95)) % (95 of 100), \(at(1)) % (most)")
+    if fast.count < Limit.turnShots { r.skip("only \(fast.count) frames of the fast turns") }
+    // After each turn the list is at the store's place.
+    let rest = all.filter { $0.part == Part.rest.rawValue }
+    for shot in rest {
+        let c = check(shot)
+        if !c.bad.isEmpty || c.off != shot.off || c.selected != [shot.sel] {
+            r.fault("at rest \(f(shot.t)) s: first row \(c.off), selected \(c.selected), not \(shot.off) and \(shot.sel); \(c.bad.count) rows wrong (\(f(c.most * 100, 0)) %)")
+        }
+    }
+    r.say("at rest after the turns: \(rest.count) frames")
+    if rest.count < 6 { r.skip("too few frames at rest") }
+    return r
+}
+
+/// A row as text, for the log: the film itself is never uploaded.
+func picture(_ row: [UInt8], width: Int = 56) -> [String] {
+    let low = Int(row.min() ?? 0), high = max(Int(row.max() ?? 255), low + 1), marks = Array(" .:-=+*#%@")
+    return stride(from: 0, to: row.count, by: width).map { y in
+        "    |" + String(row[y..<min(y + width, row.count)].map { marks[(Int($0) - low) * 9 / (high - low)] }) + "|"
+    }
+}
+
+// MARK: Cover Flow
+
+func checkFlow(_ all: [Shot]) -> Report {
+    var r = Report()
+    /// One move: its frames, the picture before it and the one it must end on.
+    func move(_ name: String, _ shots: [Shot], before: [UInt8], after: [UInt8], see: (Shot) -> [UInt8]) {
+        guard let start = shots.first?.t else { return r.skip("\(name): no frame") }
+        var left: Double?, there: Double?, seen = 0
+        for shot in shots {
+            let a = differs(see(shot), before), b = differs(see(shot), after), at = f(shot.t - start)
+            if left == nil, a > Limit.screenOther { left = shot.t }
+            if left != nil, there == nil { seen += 1 }
+            if left != nil, a < Limit.screenSame { r.fault("\(name): at \(at) s the screen before the move is back"); left = nil }
+            if there == nil, b < Limit.screenSame { there = shot.t }
+            if there != nil, b > Limit.screenOther { r.fault("\(name): at \(at) s the screen changes after it was in place (\(f(b * 100, 0)) %)"); there = nil }
+            if there == nil, shot.t - start > Limit.arrive { r.fault("\(name): at \(at) s the screen is not in place (\(f(b * 100, 0)) %)"); break }
+        }
+        r.say("\(name): \(shots.count) frames, \(seen) between the two screens, in place at \(there.map { f($0 - start) } ?? "-") s, longest gap \(f(longestGap(shots))) s")
+        if seen < Limit.doorShots { r.skip("\(name): only \(seen) frames of the move") }
+    }
+    // The parts in order: menu, opening, flow, closing, menuAgain, twice.
+    var runs: [(Int, [Shot])] = []
+    for shot in all where shot.part >= Part.menu.rawValue {
+        if runs.last?.0 == shot.part { runs[runs.count - 1].1.append(shot) } else { runs.append((shot.part, [shot])) }
+    }
+    var rounds = 0
+    for (k, run) in runs.enumerated() where run.0 == Part.menu.rawValue && k + 4 < runs.count && runs[k..<k + 5].map(\.0) == [5, 6, 7, 8, 9] {
+        rounds += 1
+        // The menu's left half: the covers on its right pan.
+        func list(_ s: Shot) -> [UInt8] { s.rows.flatMap { $0 } }
+        guard let menu = run.1.last, let flow = runs[k + 2].1.last else { continue }
+        move("opening \(rounds)", runs[k + 1].1, before: list(menu), after: list(flow), see: list)
+        for shot in runs[k + 2].1 where differs(shot.screen, flow.screen) > Limit.screenOther {
+            r.fault("Cover Flow at rest changes (\(f(differs(shot.screen, flow.screen) * 100, 0)) %)"); break
+        }
+        move("closing \(rounds)", runs[k + 3].1, before: list(flow), after: list(menu), see: list)
+        for shot in runs[k + 4].1 where differs(list(shot), list(menu)) > Limit.screenSame {
+            r.fault("the main menu after Cover Flow is not the one before it (\(f(differs(list(shot), list(menu)) * 100, 0)) %)"); break
+        }
+    }
+    if rounds < 2 { r.skip("\(rounds) of 2 rounds in the film") }
+    return r
+}
+
+/// The whole report and the exit code. `gate` false: it only reports.
+func checkAll(_ shots: [Shot], gate: Bool) -> (lines: [String], code: Int32) {
+    var lines: [String] = [], ok = true
+    for (name, r) in [("main menu at the start", checkStart(shots)), ("Songs, fast turns", checkSongs(shots)), ("Cover Flow", checkFlow(shots))] {
+        lines.append("moving screen, \(name): \(r.word)")
+        lines += r.lines
+        ok = ok && r.ok
+    }
+    if !ok && !gate { lines.append("moving screen: report only (GATE in darkstart.sh)") }
+    return (lines, ok || !gate ? 0 : 1)
+}

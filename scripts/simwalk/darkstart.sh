@@ -3,6 +3,8 @@
 # light frame (darkstart.py). Usage: darkstart.sh <device> <app id> <app path>
 # Fake music only (-SimWalk: made-up names, drawn covers). The film stays in the runner's temp
 # folder and is never uploaded: the log gets numbers.
+# Then the moving-screen check (film_moves.swift, SimWalkMoves.swift): the next start with its covers
+# on the phone, fast turns in Songs, and Cover Flow open and closed, also filmed in Dark Mode.
 set -euo pipefail
 device=$1 app_id=$2 app=$3
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,11 +37,54 @@ film() {
   "$work/film_frames" "$work/film.mov" > "$work/frames.bin"
 }
 
+moves() {
+  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/moves_test" "$here/moves_check.swift" "$here/moves_test.swift"
+  "$work/moves_test"
+  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/film_moves" "$here/moves_check.swift" "$here/film_moves.swift"
+  # A motion check with Reduce Motion on proves nothing. The app's own answer is in its log below.
+  motion=$(xcrun simctl spawn "$device" defaults read com.apple.Accessibility ReduceMotionEnabled 2>/dev/null || echo "not set")
+  echo "Simulator Reduce Motion setting: $motion"
+  if [ "$motion" = 1 ]; then
+    xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false
+    echo "Simulator Reduce Motion setting: set to off"
+  fi
+  moves_launch seed
+  moves_wait seed 90
+  xcrun simctl terminate "$device" "$app_id" || true
+  wait "$launched" || true
+  xcrun simctl io "$device" recordVideo --codec=h264 --force "$work/moves.mov" > "$work/record.log" 2>&1 & recorder=$!
+  for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
+  grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
+  moves_launch run
+  ended=0; moves_wait run 120 || ended=1
+  kill -INT "$recorder"
+  wait "$recorder" || true
+  xcrun simctl terminate "$device" "$app_id" || true
+  wait "$launched" || true
+  [ $ended -eq 0 ]
+  grep -q "simwalk reduce motion: off" "$work/moves-run.txt" || { echo "the app runs with Reduce Motion on"; return 1; }
+  if grep "simwalk step .*: fail" "$work/moves-seed.txt" "$work/moves-run.txt"; then return 1; fi
+}
+moves_launch() {
+  xcrun simctl launch --console-pty "$device" "$app_id" -SimWalk -SimWalkMoves "$1" -setup.done true > "$work/moves-$1.txt" 2>&1 & launched=$!
+}
+moves_wait() {
+  for _ in $(seq $(($2 * 5))); do grep -q "simwalk moves $1: done" "$work/moves-$1.txt" && break; sleep 0.2; done
+  tr -d '\r' < "$work/moves-$1.txt" | grep -E "simwalk (step|moves|reduce)|main menu covers|art:" || true
+  grep -q "simwalk moves $1: done" "$work/moves-$1.txt" || { echo "the $1 walk did not end in $2 s"; return 1; }
+}
+
 # A subshell with its own -e: a failed command ends the film, and darkstart.py then gets no
 # frames and decides (GATE).
 set +e
 ( set -e; film )
 [ $? -eq 0 ] || : > "$work/frames.bin"
+GATE=report  # "gate" once its limits are set (at most 3 runs with "report")
+( set -e; moves ); moving=$?
+[ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
+if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then "$work/film_moves" "$work/moves.mov" "$GATE" || moving=1; fi
+[ "$GATE" = gate ] || moving=0
 xcrun simctl ui "$device" appearance light
 xcrun simctl shutdown "$device"
-python3 "$here/darkstart.py" < "$work/frames.bin"
+python3 "$here/darkstart.py" < "$work/frames.bin"; dark=$?
+[ $dark -eq 0 ] && [ $moving -eq 0 ]

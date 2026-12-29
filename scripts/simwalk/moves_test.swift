@@ -1,0 +1,95 @@
+// Tests of moves_check.swift on made-up frames: the good screen is ok, and each fault is red.
+// Runs on any machine: swiftc moves_check.swift moves_test.swift && ./main
+import Foundation
+
+@main enum MovesTest {
+    static var failed = 0
+    static func expect(_ name: String, _ r: Report, ok: Bool, says: String = "") {
+        let good = r.ok == ok && (says.isEmpty || r.lines.contains { $0.contains(says) })
+        if !good { failed += 1; print("FAILED \(name): \(r.word)\n" + r.lines.prefix(12).joined(separator: "\n")) }
+    }
+
+    static let red = [215.0, 55, 55], blue = [65.0, 75, 225], green = [55.0, 185, 65], hz = 1.0 / 30
+    static let blank = [[UInt8]](repeating: [UInt8](repeating: 0, count: 1176), count: 6)
+    static func mix(_ a: [Double], _ b: [Double], _ p: Double) -> [Double] { zip(a, b).map { $0 + ($1 - $0) * min(max(p, 0), 1) } }
+
+    static func start(_ color: (Double) -> [Double], line: (Double) -> Double = { 900 + 26 * $0 }, every: Double = hz) -> [Shot] {
+        stride(from: 0, to: 6, by: every).map { Shot(t: $0, part: 1, sel: 0, off: 0, cover: color($0), line: line($0), rows: blank, screen: []) }
+    }
+
+    /// Song `n`'s row at rest: its own pattern, light text on dark, or on the selection.
+    static func row(_ n: Int, _ selected: Bool, shift: Int = 0) -> [UInt8] {
+        (0..<1176).map { i in
+            let ink = i % 56 < 40 && i / 56 > 5 && i / 56 < 14 && (i &* 2_654_435_761 &+ n &* 40_503) >> 7 & 3 == 0
+            return ink ? 230 : UInt8((selected ? 110 : 20) + (i + shift) % 3)
+        }
+    }
+    static func list(_ t: Double, _ part: Int, sel: Int, off: Int) -> Shot {
+        Shot(t: t, part: part, sel: sel, off: off, cover: red, line: nil, rows: (0..<6).map { row(off + $0, off + $0 == sel, shift: $0) }, screen: [])
+    }
+    static func songs() -> [Shot] {
+        var out: [Shot] = [], t = 0.0, sel = 0, off = 0
+        func go(_ d: Int) { sel = min(max(sel + d, 0), 77); off = min(max(off, sel - 5), sel) }
+        for d in Array(repeating: 1, count: 78) + Array(repeating: -1, count: 8) { for _ in 0..<4 { out.append(list(t, 2, sel: sel, off: off)); t += hz }; go(d) }
+        for d in Array(repeating: -3, count: 60) + Array(repeating: 2, count: 60) { out.append(list(t, 3, sel: sel, off: off)); t += hz; go(d) }
+        for _ in 0..<8 { out.append(list(t, 4, sel: sel, off: off)); t += hz }
+        return out
+    }
+
+    static func flow(_ see: (_ part: Int, _ at: Double) -> Double, every: Double = hz) -> [Shot] {
+        // Each picture is a part of the way from the menu (0) to Cover Flow (1): that many cells of it.
+        var out: [Shot] = [], t = 0.0
+        for _ in 0..<2 {
+            for (part, time) in [(5, 0.6), (6, 1.4), (7, 0.8), (8, 1.2), (9, 0.8)] {
+                for at in stride(from: 0, to: time, by: every) {
+                    let n = Int(see(part, at) * 1176)
+                    let cells = (0..<1176).map { UInt8($0 < n ? 200 : 20) }
+                    out.append(Shot(t: t + at, part: part, sel: 0, off: 0, cover: red, line: nil, rows: [cells], screen: cells))
+                }
+                t += time
+            }
+        }
+        return out
+    }
+    static func doors(_ part: Int, _ at: Double) -> Double {
+        switch part { case 6: min(at / 0.5, 1); case 7: 1; case 8: max(1 - at / 0.35, 0); default: 0 }
+    }
+
+    static func main() {
+        expect("one cover", checkStart(start { _ in red }), ok: true)
+        expect("one fade", checkStart(start { mix(red, blue, ($0 - 1) / 0.6) }), ok: true)
+        // #1512: two whole fades that start 0.08 s apart, the first cover again on top.
+        expect("a cover comes and goes", checkStart(start { mix(mix(red, blue, ($0 - 1) / 0.6), red, ($0 - 1.08) / 0.6) }), ok: false, says: "goes away again")
+        expect("back to the first cover", checkStart(start { $0 < 3 ? mix(red, blue, ($0 - 1) / 0.6) : mix(blue, red, ($0 - 3) / 0.6) }), ok: false, says: "fades back")
+        expect("a third cover", checkStart(start { mix(mix(red, green, ($0 - 1) / 0.6), blue, ($0 - 1.2) / 0.6) }), ok: false, says: "third cover")
+        expect("no fade", checkStart(start { $0 < 1 ? red : blue }), ok: false, says: "no fade")
+        expect("the pan starts again", checkStart(start({ _ in red }, line: { 900 + 26 * ($0 < 2 ? $0 : $0 - 2) })), ok: false, says: "jumps")
+        expect("few frames", checkStart(start({ _ in red }, every: 0.5)), ok: false, says: "NOT CHECKED")
+
+        let good = songs()
+        expect("songs", checkSongs(good), ok: true)
+        func broken(_ change: (inout Shot) -> Void) -> [Shot] {
+            var shots = good
+            for i in shots.indices where shots[i].part == 3 && i % 10 == 0 { change(&shots[i]) }
+            return shots
+        }
+        // #1510: a row that stays under another one.
+        expect("two songs in one row", checkSongs(broken { s in s.rows[2] = zip(s.rows[2], row((s.off + 30) % 78, false)).map { max($0, $1) } }), ok: false, says: "rows 3 are not")
+        expect("a row of another place", checkSongs(broken { s in s.rows[4] = row((s.off + 30) % 78, false) }), ok: false, says: "rows 5 are not")
+        expect("an empty row", checkSongs(broken { s in s.rows[0] = [UInt8](repeating: 20, count: 1176) }), ok: false, says: "rows 1 are not")
+        expect("two selected rows", checkSongs(broken { s in let k = s.sel == s.off ? 1 : 0; s.rows[k] = row(s.off + k, true) }), ok: false, says: "selected")
+        expect("the state before", checkSongs(good.indices.map { i in
+            var s = good[i]; if s.part == 3, good[i - 1].part == 3 { s.rows = good[i - 1].rows }; return s }), ok: true)
+        expect("wrong place at rest", checkSongs(good.map { var s = $0; if s.part == 4 { s.off += 1 }; return s }), ok: false, says: "at rest")
+        expect("no slow turn", checkSongs(good.filter { $0.part != 2 }), ok: false, says: "NOT CHECKED")
+
+        expect("doors", checkFlow(flow(doors)), ok: true)
+        expect("the menu flashes", checkFlow(flow { $0 == 6 && abs($1 - 0.3) < 0.02 ? 0 : doors($0, $1) }), ok: false, says: "is back")
+        expect("a jump after the doors", checkFlow(flow { $0 == 6 && abs($1 - 0.8) < 0.02 ? 0.6 : doors($0, $1) }), ok: false, says: "after it was in place")
+        expect("never in place", checkFlow(flow { $0 == 8 ? max(doors($0, $1), 0.2) : doors($0, $1) }), ok: false, says: "not in place")
+        expect("few frames of the doors", checkFlow(flow(doors, every: 0.2)), ok: false, says: "NOT CHECKED")
+        expect("another menu after", checkFlow(flow { $0 == 9 ? 0.1 : doors($0, $1) }), ok: false, says: "not the one before")
+        print(failed == 0 ? "moves_test: ok" : "moves_test: \(failed) FAILED")
+        exit(failed == 0 ? 0 : 1)
+    }
+}
