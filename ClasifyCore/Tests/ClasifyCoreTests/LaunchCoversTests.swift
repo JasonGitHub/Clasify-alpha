@@ -17,12 +17,14 @@ import Testing
     static let song = track("Last"), own = (1...12).map { track("Own\($0)") }
     static let playlists = [Playlist(id: "applemusic:playlist:A", name: "A", tracks: [])]
 
-    /// Each set that the panel gets from the start on, true for the last song's cover, and the row it is for.
-    static func sets(_ steps: [Step], end: Double = 3) -> [(song: Bool, count: Int, at: Double)] {
+    /// Each set that the panel gets from the start on, true for the last song's cover. `saved`: the covers
+    /// kept from the last run. `resume`: the service of the last song (nil: none).
+    static func sets(_ steps: [Step], saved: [Track] = [song], resume: MusicService? = .appleMusic, albums: [Track] = own,
+                     end: Double = 3) -> [(song: Bool, count: Int, at: Double)] {
         var s = AppState(platform: .phone)
         s.setupDone = true; s.service = .appleMusic; s.words = .appleMusic
-        s.resumeWaiting = ResumeSpot(service: .appleMusic, list: playlists[0].id, track: song.id, t: 5)
-        send(&s, .coversRemembered([RememberedCover(coverID: song.coverID!, largeCoverID: song.largeCoverID)]), .launch, now: 1000)
+        if let resume { s.resumeWaiting = ResumeSpot(service: resume, list: playlists[0].id, track: song.id, t: 5) }
+        send(&s, .coversRemembered(saved.map { RememberedCover(coverID: $0.coverID!, largeCoverID: $0.largeCoverID) }), .launch, now: 1000)
         send(&s, .restored(token: s.authAttempt, ok: true), now: 1000)
         var sets: [(song: Bool, count: Int, at: Double)] = [], last: [String?] = []
         func look(_ at: Double) {
@@ -41,8 +43,8 @@ import Testing
             while let next = left.first, next.at <= at {
                 left.removeFirst()
                 switch next.answer {
-                case .albums: read(Playlist.libraryID, own, now)
-                case .all: read(Playlist.allSongsID, own + [track("Outside")], now)
+                case .albums: read(Playlist.libraryID, albums, now)
+                case .all: read(Playlist.allSongsID, albums + [track("Outside")], now)
                 case .lists: send(&s, .playlistsRefreshed(playlists), now: now)
                 case .song: send(&s, .resumeRead(list: playlists[0].id, track: song.id, tracks: [song]), now: now)
                 case .songGone: send(&s, .resumeRead(list: playlists[0].id, track: song.id, tracks: []), now: now)
@@ -84,5 +86,49 @@ import Testing
         let sets = Self.sets([(1, .albums), (1.4, answer)])
         #expect(sets.map(\.song) == [true, false] && sets.last?.count == mainArtCount, "\(sets)")
         #expect(sets.last?.at == 1.4)
+    }
+
+    // MARK: - Starts with other saved covers, or with no last song
+
+    /// The lists in three orders just after the start, and late (their covers not known yet).
+    static let landings: [[Step]] = [
+        [(0.4, .albums), (0.6, .lists), (0.7, .all)], [(0.4, .all), (0.5, .albums), (0.6, .lists)],
+        [(0.4, .lists), (0.5, .albums), (0.6, .all)], [(3.2, .albums), (3.3, .lists), (3.4, .all)],
+    ]
+    /// Eight covers that the library no longer has, and a mix of three that it has and two that it has not.
+    static let gone = (1...mainArtCount).map { track("Old\($0)") }, mixed = Array(own.suffix(3)) + gone.prefix(2)
+
+    /// No last song, or one of the other service: the saved covers, then the library's, once.
+    @Test(arguments: [nil, MusicService.spotify]) func withNoSongToComeTheLibrarysCoversTakeOverOnce(resume: MusicService?) {
+        for steps in Self.landings {
+            for saved in [[Self.song], Self.gone, Self.mixed] {
+                let sets = Self.sets(steps, saved: saved, resume: resume, end: 5)
+                #expect(sets.map(\.count) == [saved.count, mainArtCount], "\(sets)")
+            }
+            #expect(Self.sets(steps, saved: [], resume: resume, end: 5).map(\.count) == [mainArtCount])  // nothing saved
+        }
+    }
+
+    /// The first start after an update from build 210 or before: several main menu covers are saved, and
+    /// the last song comes back. One switch, to the song's cover, and none back.
+    @Test(arguments: [0.2, 0.45, 1.6]) func afterAnUpdateTheSavedCoversChangeOnceToTheSongs(song: Double) {
+        for lists in Self.landings {
+            let steps = (lists + [(song, .song)]).sorted { $0.at < $1.at }
+            for saved in [Self.gone, Self.mixed] {
+                let sets = Self.sets(steps, saved: saved, end: 5)
+                #expect(sets.map(\.count) == [saved.count, 1] && sets.last?.song == true, "\(sets)")
+            }
+        }
+    }
+
+    /// Open: a library with fewer than 8 covers. Its set is not full, so the next list that brings a cover
+    /// gives another set, here 0.1 to 0.3 s after the one before: inside its 0.6 s fade.
+    @Test func aSmallLibrarysSetsDoNotChangeInsideAFade() {
+        withKnownIssue("Not fixed: a set with room takes each new cover at once") {
+            for steps in Self.landings {
+                let sets = Self.sets(steps, resume: nil, albums: Array(Self.own.prefix(2)), end: 5)
+                for (a, b) in zip(sets, sets.dropFirst()) { #expect(b.at - a.at >= 0.7 || a.at == 0, "\(sets)") }
+            }
+        }
     }
 }
