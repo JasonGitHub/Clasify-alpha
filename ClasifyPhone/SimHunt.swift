@@ -173,6 +173,16 @@ import UIKit
 
     private func press(_ action: Action, _ then: Double) async { finger(action); await wait(then) }
 
+    /// `steps` wheel steps with `each` of them in one go, as when the phone drops frames in a hard spin.
+    private func burst(_ steps: Int, each: Int) async {
+        for n in 0..<abs(steps) {
+            if s.lettersFollowThumb { finger(.wheelThumb(.moved)) }
+            finger(.wheel(steps.signum()))
+            if n % each == each - 1 { await wait(0.016) }
+        }
+        if s.lettersFollowThumb { finger(.wheelThumb(.lifted)) }
+    }
+
     /// Row `row` of the main menu under the selection, in one jump of quick steps.
     private func row(_ row: Row) async {
         guard let i = s.rows(for: s.top).firstIndex(of: row) else { return mark("NO ROW \(row)") }
@@ -299,18 +309,27 @@ import UIKit
             await wait(0.5)
             for (name, songs, lists) in [("no songs", [Track](), 0), ("one song", SimHuntLibrary.make(albums: 1, perAlbum: 1), 1), ("small", SimHuntLibrary.make(albums: 3), 2)] {
                 mark("\(look) \(name) account"); await newLibrary(songs, lists: lists); await wait(2.5)
-                for target in [Row.coverFlow, .playlists, .artists, .albums, .songs] {
+                for target in name == "small" || !dark ? [Row.coverFlow, .songs] : [Row.coverFlow, .playlists, .artists, .albums, .songs] {
                     await row(target)
                     mark("\(look) \(name) \(target)"); await press(.select, 1.2); await turn(4, 0.06); await wait(0.3); await turn(-4, 0.06)
                     await press(.select, 1); await home()
                 }
                 mark("\(look) \(name) shuffle songs"); await row(.shuffleSongs); await press(.select, 1.5); await home()
             }
+            mark("\(look) hard spin"); await newLibrary(SimHuntLibrary.make(albums: 1_000)); await wait(2)
+            await row(.songs); await press(.select, 1)
+            for each in [2, 5] {
+                mark("\(look) hard spin \(each) down"); await burst(80, each: each); await wait(0.7)
+                mark("\(look) hard spin \(each) up"); await burst(-60, each: each); await wait(0.7)
+            }
+            await home()
             mark("\(look) slow reads"); await newLibrary(SimHuntLibrary.make(albums: 1_000), slow: 1_500); await wait(1)
             for target in [Row.songs, .coverFlow, .artists, .playlists] {
                 await row(target)
                 mark("\(look) slow \(target)"); await press(.select, 2.4); await press(.menu, 0.8); await home()
             }
+            mark("\(look) offline"); finger(.networkPath(satisfied: false)); await wait(1)
+            await row(.playlists); await press(.select, 1); await press(.menu, 1); finger(.networkPath(satisfied: true)); await wait(0.6)
             mark("\(look) shuffle while it reads"); await newLibrary(SimHuntLibrary.make(albums: 1_000), slow: 1_500); await wait(0.3)
             await row(.shuffleSongs); await press(.select, 3); await home()
             mark("\(look) failed reads"); await newLibrary(SimHuntLibrary.make(albums: 1_000), fails: true); await wait(1)
@@ -318,12 +337,13 @@ import UIKit
                 await row(target)
                 mark("\(look) failed \(target)"); await press(.select, 1.5); await press(.select, 0.8); await home()
             }
-            mark("\(look) no access"); await newLibrary([], lists: 0, login: .denied); await wait(2)
-            await turn(3, 0.1)
-            mark("\(look) access back"); await newLibrary(SimHuntLibrary.make(albums: 1_000)); await wait(2)
-            // The next look starts from a signed-in main menu.
-            for _ in 0..<4 where !s.signedIn { finger(.select); await wait(1.5) }
         }
+        // Last, because the walk cannot turn the real switch back: access is off, then on at a return to the app.
+        mark("no access, light"); await newLibrary([], lists: 0, login: .denied); await wait(2)
+        await turn(3, 0.1); await press(.menu, 0.8)
+        look(dark: true); mark("no access, dark"); await wait(1.2)
+        mark("access back"); (SimHuntLibrary.songs, SimHuntLibrary.lists, SimHuntLibrary.login) = (SimHuntLibrary.make(albums: 1_000), SimHuntLibrary.names(12), .ok)
+        finger(.activated); await wait(3)
     }
 }
 #endif
