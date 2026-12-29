@@ -12,7 +12,7 @@ import Testing
         private var degrees = 0.0, detent = 0.0
 
         init(_ screen: Screen, clicker: Bool = true, on: Bool = true) {
-            var s = LetterListsTests().state(screen, on: on)
+            var s = LetterListsTests().state(screen, ListTurnTests.names, on: on)
             s.clicker = clicker
             let clock = clock, library = FakeLibrary()
             library.words = .appleMusic
@@ -53,6 +53,8 @@ import Testing
             }.joined()
         }
     }
+    /// 30 names for each of A to L, so two circles of the wheel do not reach the end.
+    nonisolated static let names = "ABCDEFGHIJKL".flatMap { c in (10..<40).map { "\(c)name \($0)" } }
     static let lists: [Screen] = [.artists, .albums, .tracks(playlist: Playlist.songsID)]
 
     /// Every step that moves clicks once, in each phase of a turn.
@@ -60,24 +62,23 @@ import Testing
         for screen in Self.lists {
             let r = Rig(screen)
             #expect(r.steps(5, gap: 0.3) == "ccccc", "\(screen): slow")
-            #expect(r.steps(15) == "ccccccccccccccc" && r.letter, "\(screen): the full circle, its last step too")
-            #expect(r.steps(3) == "ccc", "\(screen): letters")
-            #expect(r.steps(2, by: -1) == "cc" && r.letter, "\(screen): a turn back under the letter")
-            #expect(r.steps(2, gap: 0.8) == "cc" && r.letter, "\(screen): slow under the letter")
-            #expect(r.steps(2, by: -1, gap: 1.2) == "cc" && !r.letter, "\(screen): after the letter")
+            #expect(r.steps(29) == String(repeating: "c", count: 29) && r.letter, "\(screen): the two circles (30 steps with the last slow one), the last step too")
+            #expect(r.steps(6) == "-c-c-c", "\(screen): letters")
+            #expect(r.steps(4, by: -1) == "-c-c" && r.letter, "\(screen): a turn back under the letter")
+            #expect(r.steps(4, gap: 0.4) == "-c-c" && r.letter, "\(screen): slow under the letter")
+            #expect(r.steps(3, by: -1, gap: 0.6) == "ccc" && !r.letter, "\(screen): after the letter")
         }
     }
 
-    /// The silence of #1491: at the last letter, and then at the first, the thumb turns on and
-    /// nothing moves. Under the letter a list is as long as its letters: 13 here, some 26 in a
-    /// large library, under two turns of the wheel.
+    /// Under the letter: a click on each second step, on every step through the last letter's
+    /// items, and silence only on the last item and on the first.
     @Test func atTheEndsOfTheListTheStepsAreSilent() {
         for screen in Self.lists {
             let r = Rig(screen)
-            _ = r.steps(15)
-            let on = r.steps(20), back = r.steps(20, by: -1)
-            #expect(on.hasPrefix("ccc") && on.hasSuffix("--------") && !on.contains("-c"), "\(screen) \(on)")
-            #expect(back.hasPrefix("ccc") && back.hasSuffix("------") && !back.contains("-c"), "\(screen) \(back)")
+            _ = r.steps(30)
+            let on = r.steps(40), back = r.steps(40, by: -1)
+            #expect(on.wholeMatch(of: /(-c)+cc+-----+/) != nil, "\(screen) \(on)")
+            #expect(back.wholeMatch(of: /(-c)+-----+/) != nil, "\(screen) \(back)")
         }
     }
 
@@ -87,8 +88,8 @@ import Testing
         #expect(r.store.state.wheelFollows)
         _ = r.steps(16)
         #expect(r.letter)
-        let on = r.steps(20)
-        #expect(on.hasPrefix("ccc") && on.hasSuffix("----") && !on.contains("-c"), "\(on)")
+        let on = r.steps(70)
+        #expect(on.wholeMatch(of: /c?(-c)+cc+-----+/) != nil, "\(on)")
     }
 
     // MARK: the play log
@@ -96,18 +97,17 @@ import Testing
     @Test func theLineTellsWhatEachStepDid() {
         let r = Rig(.artists)
         _ = r.steps(1, gap: 0.4)
-        _ = r.steps(14)
+        _ = r.steps(29)
         r.clock.now += 0.01
         for _ in 0..<2 { r.store.send(.wheel(1)) }  // two steps in one touch sample
-        for _ in 0..<20 { _ = r.steps(1) }
+        _ = r.steps(5)
         #expect(r.lines.isEmpty)
         r.clock.now += 1.1
         r.store.send(.tick)
         let line = r.lines.first ?? ""
-        #expect(line.hasPrefix("list turn: steps 37, moved ") && line.contains(", +new +50 +50 "), "\(line)")
-        #expect(line.contains(" +50 L+50 L+10 L+0 L+50 ") && line.hasSuffix(" L+50! L+50!"), "\(line)")
-        let moved = 37 - line.filter { $0 == "!" }.count
-        #expect(line.contains("moved \(moved), clicks \(moved), ") && r.clicks == moved)
+        #expect(line.hasPrefix("list turn: steps 37, moved 33, clicks 33, ") && line.contains(", +new +50 +50 "), "\(line)")
+        #expect(line.hasSuffix(" +50 L+50 L+10. L+0 L+50. L+50 L+50. L+50 L+50."), "\(line)")
+        #expect(r.clicks == 33)
         r.clock.now += 1.1
         r.store.send(.tick)
         #expect(r.lines.count == 1)
@@ -116,7 +116,7 @@ import Testing
     @Test func aLongTurnGivesALinePerFortySteps() {
         let r = Rig(.albums, clicker: false)
         _ = r.steps(100, by: -1)
-        #expect(r.lines.count == 2 && r.lines.allSatisfy { $0.hasPrefix("list turn: steps 40, moved 0, clicks 0, ") })
+        #expect(r.lines.count == 2 && r.lines.allSatisfy { $0.hasPrefix("list turn: steps 40, moved 0, clicks 0, ") && $0.hasSuffix("!") })
         r.store.send(.menu)  // another screen ends it
         #expect(r.lines.count == 3 && r.lines.last?.hasPrefix("list turn: steps 20, ") == true)
     }

@@ -436,6 +436,7 @@ extension ReducerRun {
         case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp, .openSettings: applyInnerAlbum()
         case .lineDrag, .lineLift, .lineCancel: applyLineDrag()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
+        case .wheelThumb(let touch): applyWheelThumb(touch)  // #1491
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
         case .wake, .touchDown, .appInactive, .appActive, .appFirstGot: break  // CLA-226, #1360: `reduce` takes them

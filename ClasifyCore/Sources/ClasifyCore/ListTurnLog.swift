@@ -6,6 +6,7 @@ import Foundation
 /// "list turn: steps 5, moved 4, clicks 4, +new +52 L+48 L+50! L-61".
 /// - a step: its direction and the milliseconds since the last step ("new": more than `pause`).
 /// - L: the letter shows after the step. "!": the step moved nothing, so it made no click.
+///   ".": the silent step between two letters (`LetterThumb.stepsPerLetter`), as designed.
 /// - clicks: the steps that moved with the Clicker setting on.
 /// Steps that the wheel's own lines count ("wheel up", "haptics turn") and that are not here did
 /// not reach the list. Numbers and fixed words only. In memory only, as the play log.
@@ -29,7 +30,7 @@ struct ListTurnLog: Sendable {
         let gap = last.map { now - $0 } ?? .infinity
         if gap > Self.pause || parts.count == Self.most { out = end() }
         let time = gap > Self.pause ? "new" : "\(Int((gap * 1000).rounded()))"
-        parts.append((after.letterUntil > 0 ? "L" : "") + (d < 0 ? "-" : "+") + time + (didMove ? "" : "!"))
+        parts.append((after.letterUntil > 0 ? "L" : "") + (d < 0 ? "-" : "+") + time + (didMove ? "" : after.letterUntil > 0 && after.letterSteps != 0 ? "." : "!"))
         moved += didMove ? 1 : 0
         clicks += didMove && after.clicker ? 1 : 0
         last = now
