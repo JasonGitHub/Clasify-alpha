@@ -33,6 +33,7 @@ enum Limit {
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
     static let startShots = 60, turnShots = 100, doorShots = 6
     static let turnStates = 0.3     // the part of the list's states that the film must have
+    static let columns = 36         // of the whole screen's cells
     static let rounds = 6           // Cover Flow opens and closes
     static let late = 0.25          // seconds that the list may be behind the store
 }
@@ -174,21 +175,24 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
         return (best.off, best.bad, best.most, best.selected)
     }
     let fast = all.filter { $0.part == turnPart.rawValue }
-    var asked = 0, was = (-1, -1), states: [(t: Double, off: Int)] = [], worst: [Double] = [], drawn = Set<Int>()
+    var asked = 0, was = (-1, -1), states: [(t: Double, sel: Int, off: Int)] = [], worst: [Double] = [], drawn = Set<Int>()
     var late = 0
-    /// The list's next place: a step may be drawn one frame before the strip has it.
-    func after(_ shot: Shot) -> Int? { fast.first { $0.t > shot.t && $0.off != shot.off && $0.t < shot.t + 0.1 }?.off }
+    /// A step may be drawn one frame before the strip has it: a place on the way to the strip's next one.
+    func ahead(_ shot: Shot, _ sel: Int, _ off: Int) -> Bool {
+        guard let next = fast.first(where: { $0.t > shot.t && ($0.sel, $0.off) != (shot.sel, shot.off) }), next.t < shot.t + 0.1 else { return false }
+        return (min(shot.sel, next.sel)...max(shot.sel, next.sel)).contains(sel) && (min(shot.off, next.off)...max(shot.off, next.off)).contains(off)
+    }
     for shot in fast {
-        if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.off)) }
+        if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.sel, shot.off)) }
         let c = check(shot)
         worst.append(c.most); drawn.insert(c.off)
         if c.off != shot.off { late += 1 }
         // The list may draw a state a little late, but not stand still: its place is one the store
         // had in the last `Limit.late` seconds.
         let last = states.lastIndex { $0.t <= shot.t - Limit.late } ?? 0
-        let next = after(shot)
-        if c.bad.isEmpty, c.off != next, !states[last...].contains(where: { $0.off == c.off }) {
-            r.fault("\(f(shot.t)) s: the list shows first row \(c.off), more than \(Limit.late) s after it left there (now \(shot.off))")
+        if c.bad.isEmpty, c.selected.count == 1, !states[last...].contains(where: { $0.off == c.off && $0.sel == c.selected[0] }),
+           !ahead(shot, c.selected[0], c.off) {
+            r.fault("\(f(shot.t)) s: the list shows first row \(c.off), selected \(c.selected[0]): not a state of the last \(Limit.late) s (now \(shot.off) and \(shot.sel))")
         }
         if !c.bad.isEmpty {
             r.fault("\(f(shot.t)) s, first row \(shot.off), selected \(shot.sel): rows \(c.bad.map { String($0 + 1) }.joined(separator: " ")) are not one song at rest (\(f(c.most * 100, 0)) % of a row differs)")
@@ -228,12 +232,12 @@ func picture(_ row: [UInt8], width: Int = 56) -> [String] {
 func checkFlow(_ all: [Shot]) -> Report {
     var r = Report()
     var between = ["opening": 0, "closing": 0]
-    /// One move: its frames, the picture before it and the one it must end on.
-    func move(_ name: String, _ shots: [Shot], before: [UInt8], after: [UInt8], see: (Shot) -> [UInt8]) {
+    /// One move: its frames, and how far each is from the screen before it and from the one it ends on.
+    func move(_ name: String, _ shots: [Shot], fromStart: (Shot) -> Double, toEnd: (Shot) -> Double) {
         guard let start = shots.first?.t else { return r.skip("\(name): no frame") }
         var left: Double?, there: Double?, seen = 0
         for shot in shots {
-            let a = differs(see(shot), before), b = differs(see(shot), after), at = f(shot.t - start)
+            let a = fromStart(shot), b = toEnd(shot), at = f(shot.t - start)
             if left == nil, a > Limit.screenOther { left = shot.t }
             if left != nil, a < Limit.screenSame { r.fault("\(name): at \(at) s the screen before the move is back"); left = nil }
             if there == nil, b < Limit.screenSame { there = shot.t }
@@ -255,12 +259,18 @@ func checkFlow(_ all: [Shot]) -> Report {
         rounds += 1
         // The menu's left half: the covers on its right pan.
         func list(_ s: Shot) -> [UInt8] { s.rows.flatMap { $0 } }
-        guard let menu = run.1.last, let flow = runs[k + 2].1.last else { continue }
-        move("opening \(rounds)", runs[k + 1].1, before: list(menu), after: list(flow), see: list)
+        // The menu's cover pans, so its half has no rest picture: it must be as far from Cover Flow's as at the end.
+        func right(_ s: Shot) -> [UInt8] { s.screen.indices.filter { $0 % Limit.columns > Limit.columns / 2 }.map { s.screen[$0] } }
+        guard let menu = run.1.last, let flow = runs[k + 2].1.last, let end = runs[k + 4].1.last else { continue }
+        move("opening \(rounds)", runs[k + 1].1, fromStart: { differs(list($0), list(menu)) },
+             toEnd: { max(differs(list($0), list(flow)), differs($0.screen, flow.screen)) })
         for shot in runs[k + 2].1 where differs(shot.screen, flow.screen) > Limit.screenOther {
             r.fault("Cover Flow at rest changes (\(f(differs(shot.screen, flow.screen) * 100, 0)) %)"); break
         }
-        move("closing \(rounds)", runs[k + 3].1, before: list(flow), after: list(menu), see: list)
+        let far = differs(right(end), right(flow))
+        r.say("round \(rounds): the right half differs by \(f(far * 100, 0)) % between Cover Flow and the menu")
+        move("closing \(rounds)", runs[k + 3].1, fromStart: { differs(list($0), list(flow)) },
+             toEnd: { differs(right($0), right(flow)) < far / 2 ? 1 : differs(list($0), list(menu)) })
         for shot in runs[k + 4].1 where differs(list(shot), list(menu)) > Limit.screenSame {
             r.fault("the main menu after Cover Flow is not the one before it (\(f(differs(list(shot), list(menu)) * 100, 0)) %)"); break
         }
