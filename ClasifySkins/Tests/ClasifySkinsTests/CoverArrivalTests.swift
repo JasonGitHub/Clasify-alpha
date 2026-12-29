@@ -16,6 +16,8 @@ import Testing
     final class Model: ObservableObject {
         @Published var state: AppState
         @Published var there = false
+        /// The large picture came too (the default one stands in before it).
+        @Published var large = false
         init(_ state: AppState) { self.state = state }
     }
 
@@ -23,12 +25,16 @@ import Testing
         @ObservedObject var model: Model
         let driver: MoveDriver
         let image: CGImage
+        var largeImage: CGImage?
         var body: some View {
-            let there = model.there
+            let there = model.there, large = model.large
             PocketScreen(state: model.state, bezel: false)
                 .environment(\.pocketMeasures, .phone)
                 .environment(\.moveDriver, driver)
-                .environment(\.artwork, Artwork { _ in there ? image : nil })
+                .environment(\.artwork, Artwork { id in
+                    guard let largeImage, id.hasPrefix("large") else { return there ? image : nil }
+                    return large ? largeImage : nil
+                })
                 .environment(\.reduceMotionOverride, false)
                 .frame(width: Pocket.screenWidth, height: MenuSquareTests.Move.size.height, alignment: .topLeading)
                 .clipped()
@@ -38,10 +44,12 @@ import Testing
     /// The window, and its pictures from an arrival on.
     @MainActor final class Rig {
         let model: Model, driver = MoveDriver(), window: NSWindow
-        init(_ state: AppState) throws {
+        init(_ state: AppState, twoPictures: Bool = false) throws {
             let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0.8, blue: 0.2))
             model = Model(state)
-            window = TestWindow.open(size: MenuSquareTests.Move.size, Scene(model: model, driver: driver, image: green))
+            window = TestWindow.open(size: MenuSquareTests.Move.size, Scene(
+                model: model, driver: driver, image: green,
+                largeImage: twoPictures ? try #require(PocketSnapshotTests.solidImage(red: 0, green: 0.8, blue: 0.2)) : nil))
         }
         func close() { window.orderOut(nil); window.close() }
         func beat() async throws {
@@ -159,6 +167,110 @@ import Testing
             }
         }
         print("cover arrival flow, busy \(busy): back in \(back) of \(Self.tries) tries, worst fall \(Int(worst)) %")
+        #expect(back == 0, "covers go back to the square in \(back) of \(Self.tries) tries, worst fall \(Int(worst)) %")
+    }
+
+    /// As the film: the empty Now Playing (Shuffle Songs waits for its list) gets its song, and the
+    /// cover comes `delay` seconds later, some of them while the empty form still fades out.
+    /// Returns the covered part by time after the song, in percent of the square before it.
+    static func songComes(coverAfter delay: Double?) async throws -> [(ms: Int, part: Double, image: CGImage)] {
+        var s = MenuSquareTests.library()
+        s.stack = [Frame(screen: .main), Frame(screen: .nowLoading(list: Playlist.likedSongsID), loading: true)]
+        let rig = try Rig(s)
+        defer { rig.close() }
+        try await rig.rest(0.8)
+        let square = covered(try #require(CoverEdgeTests.windowImage(rig.window)))
+        try #require(square > 15, "the square is not there: \(square)")
+        let begun = CACurrentMediaTime()
+        s.top.screen = .now
+        s.top.loading = false
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "applemusic:song:7")
+        rig.model.state = s
+        var reads: [(ms: Int, part: Double, image: CGImage)] = []
+        while CACurrentMediaTime() - begun < (delay ?? 0.4) + 0.6 {
+            if let delay, !rig.model.there, CACurrentMediaTime() - begun >= delay { rig.model.there = true }
+            try await rig.beat()
+            if let image = CoverEdgeTests.windowImage(rig.window) {
+                reads.append((Int((CACurrentMediaTime() - begun) * 1000), covered(image) / square * 100, image))
+            }
+        }
+        return reads
+    }
+
+    @Test func nowPlayingsPlaceIsNeverEmptyAsItsSongComes() async throws {
+        var empty: [String] = [], least = 100.0
+        for delay in [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.45] {
+            for n in 0..<3 {
+                let reads = try await Self.songComes(coverAfter: delay)
+                let ms = Int(delay * 1000)
+                print("cover arrival song, cover after \(ms) ms, try \(n): " + reads.map { "\($0.ms):\(Int($0.part))" }.joined(separator: " "))
+                #expect((reads.last?.part ?? 0) > 100, "the cover came")
+                guard let at = reads.indices.min(by: { reads[$0].part < reads[$1].part }) else { continue }
+                least = min(least, reads[at].part)
+                if reads[at].part < 50 {
+                    empty.append("\(ms) ms")
+                    if empty.count <= 3 {
+                        for i in max(0, at - 1)...min(reads.count - 1, at + 1) { Self.save(reads[i].image, "song-\(ms)-\(n)-\(String(format: "%04d", reads[i].ms))") }
+                    }
+                }
+            }
+        }
+        print("cover arrival song: empty in \(empty.count) of 27 tries, least \(Int(least)) %, cover after \(empty)")
+        #expect(empty.isEmpty, "the cover's place is empty in \(empty.count) of 27 tries: cover after \(empty)")
+    }
+
+    /// Control: a song whose cover does not come keeps the square, so the reading above is not the sweep's.
+    @Test func withNoCoverTheSquareStaysAsTheSongComes() async throws {
+        for _ in 0..<3 {
+            let reads = try await Self.songComes(coverAfter: nil)
+            #expect(reads.count > 3)
+            #expect(reads.allSatisfy { $0.part > 50 }, "least \(Int(reads.map(\.part).min() ?? 0)) %")
+        }
+    }
+
+    /// As the film (this code has no Dark Mode): the covers come while the strip moves; the default picture comes first and
+    /// the large one just after it (`gap` seconds), as two loads do. Control, `gap` -1: every cover is there
+    /// from the start, so the reading does not take the moving strip itself for a cover that goes.
+    @Test(arguments: [-1, 0, 0.03, 0.08]) func aCoverInAMovingCoverFlowNeverGoesBack(gap: Double) async throws {
+        var s = MenuSquareTests.library()
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        s.top.sel = 100
+        let rig = try Rig(s, twoPictures: true)
+        defer { rig.close() }
+        var back = 0, worst = 0.0
+        for n in 0..<Self.tries {
+            rig.model.there = gap < 0
+            rig.model.large = gap < 0
+            rig.model.state.top.sel = 100 + n * 20
+            try await rig.rest(1.2)
+            let begun = CACurrentMediaTime()
+            var step = 0, reads: [(ms: Int, green: Double, image: CGImage)] = []
+            while CACurrentMediaTime() - begun < 1.2 {
+                let time = CACurrentMediaTime() - begun
+                // Four steps of the wheel, 80 ms apart; the covers come after the second.
+                if step < 4, time >= Double(step) * 0.08 { step += 1; rig.model.state.top.sel += 1 }
+                if !rig.model.there, time >= 0.12 { rig.model.there = true }
+                if !rig.model.large, time >= 0.12 + gap { rig.model.large = true }
+                try await rig.beat()
+                if let image = CoverEdgeTests.windowImage(rig.window) { reads.append((Int((CACurrentMediaTime() - begun) * 1000), Self.green(image), image)) }
+            }
+            let full = try #require(reads.last).green
+            try #require(full > 40, "the covers came: \(full)")
+            if n < 4 { print("cover arrival moving, gap \(gap), try \(n): " + reads.map { "\($0.ms):\(Int($0.green / full * 100))" }.joined(separator: " ")) }
+            var top = 0.0, fall = 0.0, at = 0
+            for (i, r) in reads.enumerated() {
+                top = max(top, r.green)
+                if (top - r.green) / full * 100 > fall { fall = (top - r.green) / full * 100; at = i }
+            }
+            worst = max(worst, fall)
+            if fall > 25 {
+                back += 1
+                if back <= 2 {
+                    for i in max(0, at - 1)...min(reads.count - 1, at + 1) { Self.save(reads[i].image, "moving-\(Int(gap * 1000))-\(n)-\(String(format: "%04d", reads[i].ms))") }
+                }
+            }
+        }
+        print("cover arrival moving, gap \(gap): back in \(back) of \(Self.tries) tries, worst fall \(Int(worst)) %")
         #expect(back == 0, "covers go back to the square in \(back) of \(Self.tries) tries, worst fall \(Int(worst)) %")
     }
 }
