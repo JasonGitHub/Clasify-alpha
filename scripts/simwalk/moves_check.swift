@@ -46,12 +46,12 @@ enum Limit {
 
 struct Report {
     var lines: [String] = [], faults = 0, notChecked = 0
-    /// Frames to look at: the first faults' (film_moves.swift gives them to save_frames).
+    /// Frames to look at: each fault names one, the first three are kept (film_moves.swift gives them to save_frames).
     var frames: [Int] = []
-    mutating func fault(_ s: String, _ shot: Shot? = nil) {
+    mutating func fault(_ s: String, _ shot: Shot) {
         faults += 1
         if faults <= 25 { lines.append("  FAULT " + s) }
-        if let shot, frames.count < 3, !frames.contains(shot.n) { frames.append(shot.n) }
+        if frames.count < 3, !frames.contains(shot.n) { frames.append(shot.n) }
     }
     mutating func skip(_ s: String) { notChecked += 1; lines.append("  NOT CHECKED " + s) }
     mutating func say(_ s: String) { lines.append("  " + s) }
@@ -103,22 +103,24 @@ func checkStart(_ all: [Shot]) -> Report {
         if length < Limit.color * 1.5 {
             let most = way.map { distance($0.cover, p.color) }.max() ?? 0
             if most >= Limit.color { r.fault("at \(at) s another cover comes in and goes away again (color moves \(f(most, 0)) and back, in \(way.count) frames)",
-                        way.max { distance($0.cover, p.color) < distance($1.cover, p.color) }) }
+                        way.max { distance($0.cover, p.color) < distance($1.cover, p.color) } ?? shots[p.to]) }
             continue
         }
         if covers[...k].dropLast().contains(where: { distance($0.color, q.color) < Limit.color * 1.5 }) {
-            r.fault("at \(at) s the main menu fades back to a cover it showed before")
+            r.fault("at \(at) s the main menu fades back to a cover it showed before", shots[q.from])
         }
-        var far = 0.0, most = 0.0, off = 0.0
+        var far = 0.0, most = 0.0, off = 0.0, back = shots[p.to], third = back
         for shot in way {
             let part = zip(zip(shot.cover, p.color), zip(q.color, p.color)).reduce(0.0) { $0 + ($1.0.0 - $1.0.1) * ($1.1.0 - $1.1.1) } / (length * length)
-            far = max(far, part); most = max(most, far - part)
-            off = max(off, distance(shot.cover, zip(p.color, q.color).map { $0 + part * ($1 - $0) }))
+            let beside = distance(shot.cover, zip(p.color, q.color).map { $0 + part * ($1 - $0) })
+            far = max(far, part)
+            if far - part > most { most = far - part; back = shot }
+            if beside > off { off = beside; third = shot }
         }
-        if most > Limit.back { r.fault("the fade at \(at) s turns back by \(f(most * 100, 0)) %") }
-        if off > Limit.offLine { r.fault("the fade at \(at) s shows a third cover (\(f(off, 0)) off the line)") }
+        if most > Limit.back { r.fault("the fade at \(at) s turns back by \(f(most * 100, 0)) %", back) }
+        if off > Limit.offLine { r.fault("the fade at \(at) s shows a third cover (\(f(off, 0)) off the line)", third) }
         let time = shots[q.from].t - shots[p.to].t
-        if time < Limit.cut { r.fault("the cover at \(at) s changes in \(f(time)) s, with no fade") }
+        if time < Limit.cut { r.fault("the cover at \(at) s changes in \(f(time)) s, with no fade", shots[q.from]) }
     }
     // The pan: the white line of the cover that shows moves slowly, with no jump.
     var jumps = 0, lines = 0
@@ -128,7 +130,7 @@ func checkStart(_ all: [Shot]) -> Report {
             lines += 1
             if b.t - a.t < 0.2, abs(x - y) > Limit.lineJump {
                 jumps += 1
-                r.fault("the cover jumps \(f(y - x, 0)) pixels at \(f(b.t - first.t)) s")
+                r.fault("the cover jumps \(f(y - x, 0)) pixels at \(f(b.t - first.t)) s", b)
             }
         }
     }
@@ -297,16 +299,16 @@ func checkFlow(_ all: [Shot]) -> Report {
         move("opening \(rounds)", runs[k + 1].1, fromStart: { differs(list($0), list(menu)) },
              toEnd: { max(differs(list($0), list(flow)), differs($0.screen, flow.screen)) })
         for shot in runs[k + 2].1 where differs(shot.screen, flow.screen) > Limit.screenOther {
-            r.fault("Cover Flow at rest changes (\(f(differs(shot.screen, flow.screen) * 100, 0)) %)"); break
+            r.fault("Cover Flow at rest changes (\(f(differs(shot.screen, flow.screen) * 100, 0)) %)", shot); break
         }
         let far = differs(right(menu), right(flow))
         r.say("round \(rounds): the right half differs by \(f(far * 100, 0)) % between the menu and Cover Flow")
         if far < Limit.halves { r.skip("round \(rounds): the right halves are too alike") }
         move("closing \(rounds)", runs[k + 3].1, fromStart: { differs(list($0), list(flow)) },
              toEnd: { differs(right($0), right(flow)) < far / 2 ? 1 : differs(list($0), list(menu)) })
-        if runs[k + 4].1.contains(where: { differs(right($0), right(flow)) < far / 2 }) { r.fault("the right half of Cover Flow is on the main menu after it") }
+        if let shot = runs[k + 4].1.first(where: { differs(right($0), right(flow)) < far / 2 }) { r.fault("the right half of Cover Flow is on the main menu after it", shot) }
         for shot in runs[k + 4].1 where differs(list(shot), list(menu)) > Limit.screenSame {
-            r.fault("the main menu after Cover Flow is not the one before it (\(f(differs(list(shot), list(menu)) * 100, 0)) %)"); break
+            r.fault("the main menu after Cover Flow is not the one before it (\(f(differs(list(shot), list(menu)) * 100, 0)) %)", shot); break
         }
     }
     if rounds < Limit.rounds { r.skip("\(rounds) of \(Limit.rounds) rounds in the film") }
