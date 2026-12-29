@@ -19,7 +19,7 @@ import Testing
     /// 60 names, 5 for each of 12 letters, each an artist, an album and a song.
     func library() -> AppState {
         var s = PocketSnapshotTests().phoneLibrary()
-        s.setupDone = true; s.songsScope = .libraryOnly
+        s.setupDone = true; s.newFastSpinOn = true; s.songsScope = .libraryOnly
         let words = ["Amber", "Beacon", "Copper", "Drift", "Ember", "Falcon", "Garden", "Harbor", "Island", "Juniper", "Kite", "Lantern"]
         let names = words.flatMap { w in ["Avenue", "Hours", "Lights", "Rooms", "Weather"].map { "\(w) \($0)" } }
         let songs = names.enumerated().map { i, name in
@@ -109,7 +109,7 @@ import Testing
                 var gone = s
                 gone.letterUntil = 0
                 var off = gone
-                off.letterListsOff = true
+                off.newFastSpinOn = false
                 for (look, scheme) in [("white", ColorScheme.light), ("dark", .dark)] {
                     let picture = try shots.shot(s, phone, scheme, art), after = try shots.shot(gone, phone, scheme, art)
                     try save(picture, "\(phone.name)-\(name)-\(look)")
@@ -126,13 +126,14 @@ import Testing
         }
     }
 
-    /// #1491: the iPhone's box fades in over 0.3 s and out over 0.35 s, soft at both ends. The Mac's as before.
+    /// The box fades in over 0.15 s and out over 0.3 s, also on the iPhone (as in the store). #1491's soft
+    /// fade, 0.3 s and 0.35 s, comes with `newFastSpinOn` only.
     @Test func theFadeOfTheBox() {
         #expect(LetterBox.fade(shows: true, soft: true) == .easeInOut(duration: 0.3))
         #expect(LetterBox.fade(shows: false, soft: true) == .easeInOut(duration: 0.35))
         #expect(LetterBox.fade(shows: true, soft: false) == .linear(duration: 0.15))
         #expect(LetterBox.fade(shows: false, soft: false) == .linear(duration: 0.3))
-        #expect(Features(.phone).letterThumb != nil && Features(.mac).letterThumb == nil && Features(.macStore).letterThumb == nil)
+        #expect(library().features.letterThumb != nil && Features(.phone).letterThumb == nil && Features(.mac).letterThumb == nil && Features(.macStore).letterThumb == nil)
     }
 
     /// Cover Flow's box stays in its place, over the middle cover, 62 units, with the look's color.

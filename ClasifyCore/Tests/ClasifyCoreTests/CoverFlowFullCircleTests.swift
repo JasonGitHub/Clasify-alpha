@@ -72,12 +72,12 @@ import Testing
         #expect(t.letterUntil > 0)
     }
 
-    /// Once the letter shows on the phone, each step keeps it.
+    /// Once the letter shows on the phone, each step keeps it, as today.
     @Test func onceShownEachStepKeepsIt() {
         var s = phoneFlow()
         spin(&s, 15, from: 200, gap: 0.05)
         #expect(s.letterUntil > 0)
-        send(&s, .wheel(-1), now: 201)
-        #expect(s.letterUntil == 201.5, "0.5 s on the phone (#1491)")
+        send(&s, .wheel(-1), now: 201.5)
+        #expect(s.letterUntil == 201.5 + letterTime)
     }
 }
