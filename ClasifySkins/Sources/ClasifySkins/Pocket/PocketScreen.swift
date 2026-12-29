@@ -629,7 +629,8 @@ struct PocketScreen: View {
             // CLA-375: with the probe, the move waits for SwiftUI's first frame (`MoveProbe`), so
             // the slide and the parts SwiftUI animates (the list box width) start and end together.
             moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime(),
-                             pending: moveFrames != nil, forward: state.navForward, doors: state.navMove == .doors)
+                             pending: moveFrames != nil, forward: state.navForward, doors: state.navMove == .doors,
+                             whole: state.wholeCame == state.navSeq, slides: state.navMove == .push)
         }
         .onChange(of: state.navSeq) {
             // CLA-375 (log only): trace each push and pop, on the clock or not. CLA-394: the doors

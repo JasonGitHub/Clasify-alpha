@@ -24,13 +24,9 @@ import Testing
             }
             d.tick(at: t)
             // A screen that leaves is there until the slide that took it away is over.
-            let there = (0...begun).filter { $0 == begun || t < presses[$0] + length }
-            let places = there.map { seq in
-                let entering = seq == begun
-                let p = ClockedSide.place(clock: d.clock, moving: 0.5, entering: entering, seq: seq, came: seq,
-                                          from: entering ? 1 : 0, to: entering ? 0 : -1, forward: forward)
-                return Push.offset(side: p.side, forward: p.forward)
-            }.sorted()
+            // One whose place a newer screen has is not drawn.
+            let there = (0...begun).filter { $0 == begun || (t < presses[$0] + length && !d.clock.replaced($0, .push)) }
+            let places = there.map { MoveDriverTests.drawn(d.clock, screen: $0, leaves: $0 < begun, forward: forward) }.sorted()
             for (a, b) in zip(places, places.dropFirst()) { most = max(most, 1 - (b - a)) }
             t += 1.0 / 240
         }

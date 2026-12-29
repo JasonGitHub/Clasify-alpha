@@ -68,10 +68,12 @@ import SwiftUI
     /// CLA-375 part 2: `forward` is the move's way (`AppState.navForward`), so a screen still
     /// coming in keeps its own way when the next move goes the other way.
     /// #1459: `doors` is the move's kind (`AppState.navMove` is `.doors`), kept the same way.
+    /// `whole`: it moves the whole screen, not the list alone. `slides`: it is a push or a pop, so it
+    /// moves the screens beside it too (`MoveClock.rest`, `gone`).
     public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false,
-                      forward: Bool = true, doors: Bool = false) {
+                      forward: Bool = true, doors: Bool = false, whole: Bool = false, slides: Bool = true) {
         clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending, forward: forward,
-                    doors: doors)
+                    doors: doors, whole: whole, slides: slides && !doors)
         if doors && forward { doorsOpening = seq }
         heard = at
         onBegin?()
@@ -141,6 +143,12 @@ public struct MoveClock: Sendable {
         var forward = true
         /// #1459: the doors between the main menu and Cover Flow, not a push.
         var doors = false
+        /// It moves the whole screen, not the list alone.
+        var whole = false
+        /// A push or a pop: not the doors, nor the cover that turns or flies.
+        var slides = true
+        /// 1 to the left (forward), -1 to the right.
+        var way: Double { forward ? 1 : -1 }
     }
 
     /// The moves begun last, oldest first (a few: a move ends in at most half a second).
@@ -155,10 +163,10 @@ public struct MoveClock: Sendable {
     var seqs: [Int] { moves.map(\.seq) }
 
     mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false,
-                        forward: Bool = true, doors: Bool = false) {
+                        forward: Bool = true, doors: Bool = false, whole: Bool = false, slides: Bool = true) {
         moves.removeAll { $0.seq == seq }
         moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve, pending: pending,
-                          forward: forward, doors: doors))
+                          forward: forward, doors: doors, whole: whole, slides: slides))
         if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
         now = max(now, at)
     }
@@ -228,6 +236,55 @@ public struct MoveClock: Sendable {
     /// #1459: whether a screen last shown at `seq` leaves with the doors that open: the main menu
     /// under Cover Flow.
     func opensDoors(leaving seq: Int) -> Bool { move(leaving: seq).map { $0.doors && $0.forward } ?? false }
+
+    // MARK: One strip
+    // The screens of one layer lie side by side, as one strip, and each slide moves the whole strip.
+    // So a press during a slide never puts two screens at one place. There are two layers: the whole
+    // screens, and the lists inside one whole screen.
+
+    /// The slides of `layer` begun before `seq`: for the lists, only those since the last whole move.
+    private func before(_ seq: Int, _ layer: ClockedKind) -> [Move] {
+        let older = moves.filter { $0.seq < seq }
+        switch layer {
+        case .screen: return older.filter { $0.whole && $0.slides }
+        case .push: return older.reversed().prefix { !$0.whole }.filter(\.slides)
+        }
+    }
+
+    /// The moves of `layer` begun after `seq`, oldest first: for the lists, only those before the next
+    /// whole move (it takes the whole screen away, with its lists as they are).
+    private func after(_ seq: Int, _ layer: ClockedKind) -> [Move] {
+        let newer = moves.filter { $0.seq > seq }
+        switch layer {
+        case .screen: return newer.filter(\.whole)
+        case .push: return Array(newer.prefix { !$0.whole })
+        }
+    }
+
+    /// What is left of the slides before the move `came`, in screen widths (+ is to the right): the
+    /// new screen comes in beside the one that was still coming in.
+    func rest(before came: Int, _ layer: ClockedKind) -> Double {
+        before(came, layer).reduce(0) { $0 + $1.way * (1 - progress(of: $1)) }
+    }
+
+    /// How far the slides after its own leaving move carry a screen last shown at `seq`.
+    func carried(after seq: Int, _ layer: ClockedKind) -> Double {
+        after(seq, layer).dropFirst().filter(\.slides).reduce(0) { $0 - $1.way * progress(of: $1) }
+    }
+
+    /// The first move of `layer` after `seq`: the one its screen leaves with.
+    func leaves(_ seq: Int, _ layer: ClockedKind) -> (forward: Bool, doors: Bool, progress: Double)? {
+        after(seq, layer).first.map { ($0.forward, $0.doors, progress(of: $0)) }
+    }
+
+    /// Whether a newer screen has the place of the one last shown at `seq` (a list, then MENU: the
+    /// menu that comes back lies where the old one is). Then the old one is not drawn.
+    func replaced(_ seq: Int, _ layer: ClockedKind) -> Bool {
+        let moves = after(seq, layer)
+        guard moves.first?.slides == true else { return false }
+        var place = 0.0
+        return moves.filter(\.slides).contains { place += $0.way; return place == 0 }
+    }
 
     private func progress(of move: Move) -> Double {
         if move.done { return 1 }
@@ -307,8 +364,6 @@ struct ClockedSide: ViewModifier, Animatable {
     let entering: Bool
     let from: Double
     let to: Double
-    /// CLA-375 part 2: where a leaving screen's own insertion started (1 for `transition`).
-    var comeFrom: Double = 1
     @Environment(\.moveClock) private var clock
     @Environment(\.navForward) private var forward
     @Environment(\.navDoors) private var navDoors
@@ -326,25 +381,33 @@ struct ClockedSide: ViewModifier, Animatable {
 
     /// The side to draw now, and the way it is drawn in.
     /// CLA-375 part 2 (build 150): a screen coming in takes the place of the move it came with
-    /// (`came`), in that move's way. A screen that leaves starts from where it is drawn: the part
-    /// of its own coming in still left, plus the leaving move's part. Each part only goes one way,
-    /// so no place passes its end or turns back. For a single move it is the place as before.
+    /// (`came`), in that move's way. A leaving screen has both sides, one inside the other: its
+    /// `entering` side still draws what is left of its coming in, and this one adds the way out. So
+    /// neither counts the other's part, and both keep the way of their own move.
+    /// One strip: a slide moves all screens of its layer (`MoveClock.rest`, `carried`). For a single
+    /// move it is the place as before. The doors, and the copy that opens them, move alone.
     static func place(clock: MoveClock?, moving: Double, entering: Bool, seq: Int, came: Int,
-                                  from: Double, to: Double, comeFrom: Double = 1,
-                                  forward: Bool) -> (side: Double, forward: Bool) {
+                      from: Double, to: Double, forward: Bool, kind: ClockedKind = .push,
+                      doors: Bool = false) -> (side: Double, forward: Bool) {
         if moving <= 0 { return (entering ? to : from, forward) }  // at rest: in place before it leaves, home once it came
         guard let clock else { return (to, forward) }
-        let cameForward = clock.forward(of: came) ?? forward
-        if entering { return (side(progress: clock.progress(entering: came), from: from, to: to), cameForward) }
-        let leave = clock.progress(leaving: seq)
-        // The coming in that is left, never behind the leaving move: at its end both are done.
-        let left = side(progress: max(clock.progress(entering: came), leave), from: comeFrom, to: from) - from
-        return (side(progress: leave, from: from, to: to) + (cameForward == forward ? left : -left), forward)
+        if entering {
+            let way = clock.forward(of: came) ?? forward
+            let own = side(progress: clock.progress(entering: came), from: from, to: to)
+            guard !doors, from == 1, to == 0 else { return (own, way) }
+            let rest = clock.rest(before: came, kind)
+            return (own + (way ? rest : -rest), way)
+        }
+        guard let leaves = clock.leaves(seq, kind) else { return (from, forward) }
+        let own = side(progress: leaves.progress, from: from, to: to)
+        guard !leaves.doors else { return (own, leaves.forward) }
+        let carried = clock.carried(after: seq, kind)
+        return (own + (leaves.forward ? carried : -carried), leaves.forward)
     }
 
     private var place: (side: Double, forward: Bool) {
         Self.place(clock: clock, moving: moving, entering: entering, seq: seq, came: came, from: from, to: to,
-                   comeFrom: comeFrom, forward: forward)
+                   forward: forward, kind: kind, doors: doors)
     }
 
     /// #1459: a side is drawn as its own move's kind until that move ends. A press during the doors
@@ -358,10 +421,14 @@ struct ClockedSide: ViewModifier, Animatable {
         // #1459: under Cover Flow, the old main menu is not drawn: its copy opens the doors
         // (`PocketScreen.doorsMenu`). At side -1 its halves are out of the screen.
         let under = !entering && clock?.opensDoors(leaving: seq) == true
+        let hidden = !entering && moving > 0 && clock?.replaced(seq, kind) == true
         switch kind {
-        case .push: content.modifier(Push(side: place.side)).environment(\.navForward, place.forward)
+        case .push:
+            content.opacity(hidden ? 0 : 1).animation(nil, value: hidden)
+                .modifier(Push(side: place.side)).environment(\.navForward, place.forward)
         case .screen:
-            content.modifier(Self.screenMove(side: under ? -1 : place.side))
+            content.opacity(hidden ? 0 : 1).animation(nil, value: hidden)
+                .modifier(Self.screenMove(side: under ? -1 : place.side))
                 .environment(\.navForward, under || place.forward)
                 .environment(\.navDoors, doors)
                 .environment(\.moveTraceName, trace == nil ? "" : "screen \(entering ? "in" : "out") \(entering ? came : seq)")  // CLA-393: log only

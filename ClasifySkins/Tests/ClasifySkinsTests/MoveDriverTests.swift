@@ -341,6 +341,16 @@ extension MoveDriverTests {
     /// The offset in screen widths, as `Push` and `ScreenMove` draw it.
     func offset(_ p: (side: Double, forward: Bool)) -> Double { Push.offset(side: p.side, forward: p.forward) }
 
+    /// Where a screen that came with move `screen` is drawn, in screen widths: its side that comes in
+    /// and, once it leaves, its side that goes out, one inside the other.
+    static func drawn(_ clock: MoveClock, screen: Int, leaves: Bool, forward: Bool, kind: ClockedKind = .push) -> Double {
+        let into = ClockedSide.place(clock: clock, moving: screen > 0 ? 0.5 : 0, entering: true, seq: screen, came: screen,
+                                     from: 1, to: 0, forward: forward, kind: kind)
+        let out = ClockedSide.place(clock: clock, moving: 0.5, entering: false, seq: screen, came: screen,
+                                    from: 0, to: -1, forward: forward, kind: kind)
+        return Push.offset(side: into.side, forward: into.forward) + (leaves ? Push.offset(side: out.side, forward: out.forward) : 0)
+    }
+
     /// SwiftUI's `moving` of a side that came in with a move begun at `start`: in motion until its end.
     func moving(_ t: Double, start: Double) -> Double { t < start + length ? 1 - (t - start) / length * 0.999 : 0 }
 
@@ -390,8 +400,7 @@ extension MoveDriverTests {
         while t < 0.6 {
             if t >= 0.104 { d.started(seq: 5, at: 0.104) }
             d.tick(at: t)
-            let now = offset(ClockedSide.place(clock: d.clock, moving: t < 0.1 + length ? 0.5 : 0.0001, entering: false,
-                                               seq: 4, came: 4, from: 0, to: -1, forward: true))
+            let now = Self.drawn(d.clock, screen: 4, leaves: true, forward: true)
             if first { #expect(abs(now - cut) < 1e-9, "leaves from \(now), drawn at \(cut)"); first = false }
             #expect(now <= last + 1e-9, "t \(t): \(now) went back from \(last)")
             #expect(now >= -1 - 1e-9, "t \(t): \(now) is past the end")
@@ -416,12 +425,60 @@ extension MoveDriverTests {
                                         from: 1, to: 0, forward: true)
         #expect(!staying.forward && abs(offset(staying) - drawn) < 1e-9)
         // Leaving (list content): from where it is drawn, then to the push's end (-1).
-        let leaving = ClockedSide.place(clock: d.clock, moving: 1, entering: false, seq: 5, came: 5,
-                                        from: 0, to: -1, forward: true)
-        #expect(abs(offset(leaving) - drawn) < 1e-9)
+        #expect(abs(Self.drawn(d.clock, screen: 5, leaves: true, forward: true) - drawn) < 1e-9)
         d.tick(at: 0.5)
-        #expect(abs(offset(ClockedSide.place(clock: d.clock, moving: 1, entering: false, seq: 5, came: 5,
-                                             from: 0, to: -1, forward: true)) + 1) < 1e-9)
+        #expect(abs(Self.drawn(d.clock, screen: 5, leaves: true, forward: true) + 1) < 1e-9)
+    }
+
+    /// One strip: whatever the ways and the times of three presses, the screens lie side by side, a
+    /// screen that a newer one has replaced is hidden from its place, none jumps at a press, and the
+    /// newest ends in place.
+    @Test(arguments: [0.03, 0.08, 0.15, 0.25]) func threePressesMoveOneStrip(after: Double) {
+        for ways in [[true, true, true], [true, false, true], [false, true, true], [true, true, false], [false, false, true]] {
+            for kind in [ClockedKind.push, .screen] {
+                let d = MoveDriver()
+                var was: [Double] = [], t = 0.0
+                while t < 2 * after + length + 0.05 {
+                    let begun = min(Int((t + 1e-9) / after) + 1, 3)
+                    if d.moves.count < begun {
+                        d.begin(seq: begun, length: length, curve: curve, at: t, pending: begun > 1, forward: ways[begun - 1],
+                                whole: kind == .screen)
+                    }
+                    if d.moves.last?.pending == true, t > Double(begun - 1) * after + 0.004 { d.started(seq: begun, at: t) }
+                    d.tick(at: t)
+                    let places = (0...begun).map { Self.drawn(d.clock, screen: $0, leaves: $0 < begun, forward: ways[begun - 1], kind: kind) }
+                    for i in 1...begun {  // each screen lies beside the one before it
+                        #expect(abs(places[i] - places[i - 1] - (ways[i - 1] ? 1 : -1)) < 1e-9, "\(ways) \(kind) t \(t): \(places)")
+                    }
+                    for i in 0..<begun {
+                        let covered = (i + 1...begun).contains { abs(places[$0] - places[i]) < 1e-9 }
+                        #expect(d.clock.replaced(i, kind) == covered, "\(ways) \(kind) t \(t): screen \(i) of \(places)")
+                    }
+                    for (a, b) in zip(was, places) { #expect(abs(a - b) < 0.12, "\(ways) \(kind) t \(t): a jump from \(a) to \(b)") }
+                    was = places
+                    t += 1.0 / 240
+                }
+                #expect(abs(was[3]) < 1e-9)
+            }
+        }
+    }
+
+    /// A list slide inside a whole screen that still comes in moves only the lists, and the other way
+    /// round: each layer is a strip of its own. The doors move alone.
+    @Test func theTwoLayersAndTheDoorsDoNotMoveEachOther() {
+        let d = MoveDriver()
+        d.begin(seq: 1, length: length, curve: curve, at: 0, whole: true)
+        d.begin(seq: 2, length: length, curve: curve, at: 0.05)
+        d.tick(at: 0.12)
+        let whole = d.progress(entering: 1), list = d.progress(entering: 2)
+        #expect(whole > list && list > 0)
+        #expect(abs(Self.drawn(d.clock, screen: 0, leaves: true, forward: true, kind: .screen) + whole) < 1e-9)
+        #expect(abs(Self.drawn(d.clock, screen: 1, leaves: false, forward: true, kind: .screen) - (1 - whole)) < 1e-9)
+        #expect(abs(Self.drawn(d.clock, screen: 2, leaves: false, forward: true) - (1 - list)) < 1e-9)
+        let before = Self.drawn(d.clock, screen: 2, leaves: false, forward: true)
+        d.begin(seq: 3, length: length, curve: nil, at: 0.12, doors: true, whole: true)
+        #expect(abs(Self.drawn(d.clock, screen: 2, leaves: false, forward: true) - before) < 1e-9)
+        #expect(!d.clock.replaced(2, .screen))
     }
 
     /// #1459: a side keeps the kind (doors or push) of its own move while the next move runs, for
