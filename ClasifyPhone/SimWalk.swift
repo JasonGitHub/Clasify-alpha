@@ -247,6 +247,8 @@ actor SimWalkCovers {
         watchUtility()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
+        await turnFilm()
+        if elapsed > 0 { return }  // check only: the rest of the walk does not run here
         await sideways()
 
         // Lists: push and Back.

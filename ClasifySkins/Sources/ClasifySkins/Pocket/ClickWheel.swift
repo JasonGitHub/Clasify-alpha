@@ -500,7 +500,7 @@ struct ClickWheel: View {
     /// CLA-414: an input of the drag. On the iPhone it goes out just after the touch event
     /// (`afterTouch`); on the Mac it goes at once, as before.
     private func send(_ action: Action) {
-        if flat != nil { Self.afterTouch(action, input) } else { input(action) }
+        if flat != nil, !WheelAsMain.on { Self.afterTouch(action, input) } else { input(action) }
     }
 
     /// CLA-414: steps that reached the store inside the drag's own event left rows of the last step
@@ -758,3 +758,6 @@ extension View {
         if let tint { colorMultiply(tint) } else { self }
     }
 }
+
+/// CLA-414, check only, never to merge: the drag sends its inputs inside the touch event, as on main.
+public enum WheelAsMain { @MainActor public static var on = false }

@@ -225,7 +225,7 @@ public struct LibraryWords: Equatable, Sendable {
 /// Holds all app state. Only `send` changes it, and only through `reduce`.
 @MainActor @Observable
 public final class Store {
-    public private(set) var state: AppState
+    public var state: AppState  // check only: the walk turns the fast spin on
     @ObservationIgnored private let player: any Player
     @ObservationIgnored private let library: any Library
     @ObservationIgnored let env: Dependencies  // internal: the prepared landing copies it (way A, PR 4)
