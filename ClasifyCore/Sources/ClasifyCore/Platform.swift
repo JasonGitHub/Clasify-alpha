@@ -206,7 +206,7 @@ public struct Features: Equatable, Sendable {
         audioBadge = !mac
         darkMode = !mac
         artistAlbums = !mac
-        letterLists = !mac
+        letterLists = false
         bodyBuild = false
         keepScreenOn = !mac
         youreInScreen = mac
