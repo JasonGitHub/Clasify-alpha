@@ -38,9 +38,13 @@ import Testing
         let model: Model
         let window: NSWindow
 
-        init(_ state: AppState, _ art: Artwork) {
+        /// `place` 0, 1, 2: side by side. A window under another one may stop drawing (`TestWindow`),
+        /// and its picture would then stay at an earlier step.
+        init(_ state: AppState, _ art: Artwork, place: Int) {
             model = Model(state)
-            window = TestWindow.open(size: CoversLandInFlowTests.size, Scene(model: model, art: art))
+            window = TestWindow.make(size: CoversLandInFlowTests.size)
+            window.setFrameOrigin(NSPoint(x: 4 + Double(place) * (CoversLandInFlowTests.size.width + 4), y: 100))
+            TestWindow.show(window, Scene(model: model, art: art))
         }
 
         func close() { window.orderOut(nil); window.close() }
@@ -85,10 +89,13 @@ import Testing
             s.phoneLook = look
             return s
         }
-        let empty = Rig(states[0], art), full = Rig(states[Self.waves], art), live = Rig(states[0], art)
+        let empty = Rig(states[0], art, place: 0), full = Rig(states[Self.waves], art, place: 1), live = Rig(states[0], art, place: 2)
         defer { empty.close(); full.close(); live.close() }
         for rig in [empty, full, live] { rig.show(rig.model.state, at: Double(Self.start)) }
         try await BrightnessFadeTests.wait(0.6)
+        for (name, rig) in [("empty", empty), ("full", full), ("live", live)] {
+            #expect(TestWindow.shown(rig.window), "the \(name) window shows nowhere, so its picture may be old")
+        }
 
         var part = 0, line: [String] = [], last = (outside: 0, between: 0)
         for step in 0...Self.steps {

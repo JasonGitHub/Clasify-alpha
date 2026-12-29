@@ -197,6 +197,7 @@ import Testing
             try await rig.run(1.5)
             #expect(!rig.driver.running, "\(look) \(name): the move is not over")
             let fresh = Rig(state, art, push: 0.5)
+            fresh.window.setFrameOrigin(NSPoint(x: 104 + Self.size.width, y: 100))  // not over the other one
             defer { fresh.close() }
             try await fresh.run(0.6)
             let a = try rig.image(), b = try fresh.image()
