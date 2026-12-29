@@ -33,6 +33,7 @@ enum Limit {
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
     static let startShots = 60, turnShots = 100, doorShots = 6
     static let turnStates = 0.3     // the part of the list's states that the film must have
+    static let halves = 0.2         // how much the menu's right half and Cover Flow's must differ
     static let columns = 36         // of the whole screen's cells
     static let rounds = 6           // Cover Flow opens and closes
     static let late = 0.25          // seconds that the list may be behind the store
@@ -259,18 +260,20 @@ func checkFlow(_ all: [Shot]) -> Report {
         rounds += 1
         // The menu's left half: the covers on its right pan.
         func list(_ s: Shot) -> [UInt8] { s.rows.flatMap { $0 } }
-        // The menu's cover pans, so its half has no rest picture: it must be as far from Cover Flow's as at the end.
+        // The menu's cover pans, so its half has no rest picture: it must be about as far from Cover Flow's as before the opening.
         func right(_ s: Shot) -> [UInt8] { s.screen.indices.filter { $0 % Limit.columns > Limit.columns / 2 }.map { s.screen[$0] } }
-        guard let menu = run.1.last, let flow = runs[k + 2].1.last, let end = runs[k + 4].1.last else { continue }
+        guard let menu = run.1.last, let flow = runs[k + 2].1.last else { continue }
         move("opening \(rounds)", runs[k + 1].1, fromStart: { differs(list($0), list(menu)) },
              toEnd: { max(differs(list($0), list(flow)), differs($0.screen, flow.screen)) })
         for shot in runs[k + 2].1 where differs(shot.screen, flow.screen) > Limit.screenOther {
             r.fault("Cover Flow at rest changes (\(f(differs(shot.screen, flow.screen) * 100, 0)) %)"); break
         }
-        let far = differs(right(end), right(flow))
-        r.say("round \(rounds): the right half differs by \(f(far * 100, 0)) % between Cover Flow and the menu")
+        let far = differs(right(menu), right(flow))
+        r.say("round \(rounds): the right half differs by \(f(far * 100, 0)) % between the menu and Cover Flow")
+        if far < Limit.halves { r.skip("round \(rounds): the right halves are too alike") }
         move("closing \(rounds)", runs[k + 3].1, fromStart: { differs(list($0), list(flow)) },
              toEnd: { differs(right($0), right(flow)) < far / 2 ? 1 : differs(list($0), list(menu)) })
+        if runs[k + 4].1.contains(where: { differs(right($0), right(flow)) < far / 2 }) { r.fault("the right half of Cover Flow is on the main menu after it") }
         for shot in runs[k + 4].1 where differs(list(shot), list(menu)) > Limit.screenSame {
             r.fault("the main menu after Cover Flow is not the one before it (\(f(differs(list(shot), list(menu)) * 100, 0)) %)"); break
         }

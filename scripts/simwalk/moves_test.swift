@@ -118,6 +118,8 @@ import Foundation
         }), ok: false, says: "no frame shows")
         expect("the right half flashes late in the opening", checkFlow(flow(doors, right: { $0 == 6 && $1 > 0.8 && $1 < 0.9 ? 0 : doors($0, $1) })), ok: false, says: "after it was in place")
         expect("the right half stays in the closing", checkFlow(flow(doors, right: { $0 == 8 ? 1 : doors($0, $1) })), ok: false, says: "not in place")
+        expect("the right half stays for good", checkFlow(flow(doors, right: { $0 == 8 || $0 == 9 ? 1 : doors($0, $1) })), ok: false, says: "is on the main menu after it")
+        expect("no right half to compare", checkFlow(flow(doors, right: { _, _ in 1 })), ok: false, says: "too alike")
         expect("the right half of Cover Flow is back", checkFlow(flow(doors, right: { $0 == 8 && $1 > 0.8 && $1 < 0.9 ? 1 : doors($0, $1) })), ok: false, says: "after it was in place")
         expect("another menu after", checkFlow(flow { $0 == 9 ? 0.1 : doors($0, $1) }), ok: false, says: "not the one before")
         print(failed == 0 ? "moves_test: ok" : "moves_test: \(failed) FAILED")
