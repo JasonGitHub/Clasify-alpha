@@ -58,10 +58,11 @@ import Testing
         let model: Model, driver = MoveDriver(), window: NSWindow
         init(_ state: AppState, twoPictures: Bool = false) throws {
             let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0.8, blue: 0.2))
+            let second = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0.8, blue: 0.2))
             model = Model(state)
             window = TestWindow.open(size: MenuSquareTests.Move.size, Scene(
                 model: model, driver: driver, image: green,
-                largeImage: twoPictures ? try #require(PocketSnapshotTests.solidImage(red: 0, green: 0.8, blue: 0.2)) : nil))
+                largeImage: twoPictures ? second : nil))
         }
         func close() { window.orderOut(nil); window.close() }
         func beat() async throws {
