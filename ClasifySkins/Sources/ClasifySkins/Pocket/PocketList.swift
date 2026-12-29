@@ -80,7 +80,7 @@ struct PocketList: View {
             if scrolls { scrollBar(first: first, count: rows.count) }
         }
         // #1473: the big letter of a fast wheel turn, in the middle of the list.
-        .overlay { if state.features.letterLists { LetterBox(letter: state.listLetter, onList: true) } }
+        .overlay { if state.features.letterLists { LetterBox(letter: state.listLetter, onList: true, soft: state.features.letterThumb != nil) } }
     }
 
     /// CLA-337: the lists that show row shapes while they load: songs and albums (two lines),
