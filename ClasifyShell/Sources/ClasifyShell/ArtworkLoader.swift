@@ -427,7 +427,7 @@ public final class ArtworkLoader {
         startOpen = !first.isEmpty
         if let store = disk as? DiskCoverStore {
             for id in first where CoverDisk.keeps(id) {
-                guard let data = try? Data(contentsOf: store.fileURL(for: id)), let image = Self.decodeNow(data)?.image else { continue }
+                guard let data = try? Data(contentsOf: store.fileURL(for: id)), CoverDisk.isWhole(data), let image = Self.decodeNow(data)?.image else { continue }
                 caches.store(image, key: id, width: image.width, height: image.height,
                              cost: CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height))
                 arrivedAt[id] = Date.timeIntervalSinceReferenceDate

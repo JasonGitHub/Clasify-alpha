@@ -162,6 +162,62 @@ import ClasifyShell
         #expect(loader.image(for: Self.a) != nil && net.count(Self.a) == 1 && net.count(Self.b) == 0)
     }
 
+    /// A cover's file as Apple's image server sends it: a JPEG of 640 px with detail (about 100 KB).
+    static func jpeg(side: Int = 640) -> Data {
+        var seed: UInt32 = 7
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        for y in 0..<side {
+            for x in 0..<side {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let noise = Int(seed >> 28)  // 0 to 15
+                let i = (y * side + x) * 4
+                pixels[i] = UInt8(x * 200 / side + noise)
+                pixels[i + 1] = UInt8(y * 200 / side + noise)
+                pixels[i + 2] = UInt8((x / 40 + y / 40) % 2 * 120 + noise)
+            }
+        }
+        let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        let data = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }
+
+    /// The time that the start's read takes on the main actor, for one cover of 640 px. Printed; the
+    /// limit is wide, as the CI Mac is shared. The phone's own time is in its play log.
+    @Test func theStartsReadOfALargeCoverIsShort() async throws {
+        let folder = try await Self.folder([]), net = FakeNet(), main = Self.state(.main), cover = Self.jpeg()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await DiskCoverStore(folder: folder).store(cover, for: Self.a)
+        var times: [Double] = []
+        for _ in 0..<11 {  // a new loader each time, as at an app start
+            let loader = ArtworkLoader(disk: DiskCoverStore(folder: folder), preload: 3, fetch: net.fetch)
+            let start = ContinuousClock.now
+            loader.appStarted(in: main)
+            times.append((ContinuousClock.now - start).inSeconds * 1000)
+            #expect(loader.image(for: Self.a)?.width == 640)
+        }
+        let rest = times.dropFirst().sorted()
+        print("CLA-416: read and decode of a 640 px cover (\(cover.count) bytes) at the start: first "
+            + String(format: "%.1f ms, then median %.1f ms, longest %.1f ms", times[0], rest[rest.count / 2], rest.last!))
+        #expect(rest[rest.count / 2] < 100)
+    }
+
+    /// The start does not draw a file that is only half there: the cover then takes the normal load,
+    /// as before. (The store writes each file with `.atomic`, so its own write never leaves one.)
+    @Test func aHalfWrittenFileIsNotShown() async throws {
+        let folder = try await Self.folder([]), net = FakeNet(), cover = Self.jpeg()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = DiskCoverStore(folder: folder)
+        await store.store(cover, for: Self.a)
+        try cover.prefix(cover.count / 2).write(to: store.fileURL(for: Self.a))
+        let loader = ArtworkLoader(disk: DiskCoverStore(folder: folder), preload: 3, fetch: net.fetch)
+        loader.appStarted(in: Self.state(.main))
+        #expect(loader.image(for: Self.a) == nil && loader.isLoading(Self.a))
+    }
+
     /// A start that does not open the main menu (Hello, the login) reads nothing.
     @Test func aStartOnAnotherScreenReadsNothing() async throws {
         let folder = try await Self.folder([Self.a]), net = FakeNet()

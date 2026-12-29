@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ClasifyCore
 
@@ -12,6 +13,15 @@ struct FirstCoverDrawTests {
         #expect(draw.shown("x", at: 10.05) == nil)  // not one of the main menu's covers
         #expect(draw.shown("a", at: 10.084) == "main half: first cover drawn 84 ms after start, from disk at start (12 ms)")
         #expect(draw.shown("b", at: 10.2) == nil)  // once
+    }
+
+    @Test func aJPEGWithNoEndIsNotWhole() {
+        let start = Data([0xFF, 0xD8, 0xFF, 0xE0] + [UInt8](repeating: 7, count: 3000)), end = Data([0xFF, 0xD9])
+        #expect(CoverDisk.isWhole(start + end))
+        #expect(CoverDisk.isWhole(start + end + Data([0, 0, 0])))  // padding after the end
+        #expect(!CoverDisk.isWhole(start))
+        #expect(!CoverDisk.isWhole((start + end).prefix(1500)))
+        #expect(CoverDisk.isWhole(Data([0x89, 0x50, 0x4E, 0x47])))  // a PNG: the decode decides
     }
 
     @Test func aCoverThatLoadsLaterNamesItsSource() {
