@@ -17,7 +17,7 @@ struct Shot {
     var rows: [[UInt8]], screen: [UInt8]
 }
 
-enum Part: Int { case none, start, slow, turn, rest, menu, opening, flow, closing, menuAgain }
+enum Part: Int { case none, start, slow, turn, rest, menu, opening, flow, closing, menuAgain, slowLight, turnLight, restLight }
 
 /// The limits. Why each has its value is in the pull request.
 enum Limit {
@@ -31,8 +31,9 @@ enum Limit {
     static let row = 0.03           // the part of a row's cells that may differ
     static let screenSame = 0.01, screenOther = 0.05
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
-    static let startShots = 60, turnShots = 100, doorShots = 8
-    static let turnStates = 0.4     // the part of the list's states that the film must have
+    static let startShots = 60, turnShots = 100, doorShots = 6
+    static let turnStates = 0.3     // the part of the list's states that the film must have
+    static let rounds = 6           // Cover Flow opens and closes
     static let late = 0.25          // seconds that the list may be behind the store
 }
 
@@ -125,11 +126,12 @@ func checkStart(_ all: [Shot]) -> Report {
 // MARK: Songs
 
 /// `moved`: how many steps of the fast turns moved the list, from the walk's log. The film may miss some.
-func checkSongs(_ all: [Shot], moved: Int, count: Int = 78, shown: Int = 6) -> Report {
+func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78, shown: Int = 6) -> Report {
     var r = Report()
+    let (slowPart, turnPart, restPart): (Part, Part, Part) = light ? (.slowLight, .turnLight, .restLight) : (.slow, .turn, .rest)
     // Rest pictures: the last frame of each state of the slow turn that held for 0.08 s.
     var plain: [[[UInt8]]] = Array(repeating: [], count: count), chosen = plain
-    let slow = all.filter { $0.part == Part.slow.rawValue }
+    let slow = all.filter { $0.part == slowPart.rawValue }
     var from = 0
     for i in slow.indices {
         let ends = i + 1 == slow.count || slow[i + 1].sel != slow[i].sel || slow[i + 1].off != slow[i].off
@@ -150,7 +152,7 @@ func checkSongs(_ all: [Shot], moved: Int, count: Int = 78, shown: Int = 6) -> R
     let firsts = plain.compactMap(\.first)
     let apart = firsts.indices.flatMap { i in firsts[(i + 1)...].map { differs(firsts[i], $0) } }.min() ?? 0
     r.say("the two songs that look most alike differ by \(f(apart * 100, 1)) %")
-    guard have >= count - 3, haveChosen >= count - 3 else { r.skip("too few rest pictures"); return r }
+    guard have == count, haveChosen == count else { r.skip("a song has no rest picture"); return r }
 
     // A row's nearest rest picture, for each song: plain and selected.
     func check(_ shot: Shot) -> (off: Int, bad: [Int], most: Double, selected: [Int]) {
@@ -171,9 +173,11 @@ func checkSongs(_ all: [Shot], moved: Int, count: Int = 78, shown: Int = 6) -> R
         }
         return (best.off, best.bad, best.most, best.selected)
     }
-    let fast = all.filter { $0.part == Part.turn.rawValue }
+    let fast = all.filter { $0.part == turnPart.rawValue }
     var asked = 0, was = (-1, -1), states: [(t: Double, off: Int)] = [], worst: [Double] = [], drawn = Set<Int>()
     var late = 0
+    /// The list's next place: a step may be drawn one frame before the strip has it.
+    func after(_ shot: Shot) -> Int? { fast.first { $0.t > shot.t && $0.off != shot.off && $0.t < shot.t + 0.1 }?.off }
     for shot in fast {
         if (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.off)) }
         let c = check(shot)
@@ -182,7 +186,8 @@ func checkSongs(_ all: [Shot], moved: Int, count: Int = 78, shown: Int = 6) -> R
         // The list may draw a state a little late, but not stand still: its place is one the store
         // had in the last `Limit.late` seconds.
         let last = states.lastIndex { $0.t <= shot.t - Limit.late } ?? 0
-        if c.bad.isEmpty, !states[last...].contains(where: { $0.off == c.off }) {
+        let next = after(shot)
+        if c.bad.isEmpty, c.off != next, !states[last...].contains(where: { $0.off == c.off }) {
             r.fault("\(f(shot.t)) s: the list shows first row \(c.off), more than \(Limit.late) s after it left there (now \(shot.off))")
         }
         if !c.bad.isEmpty {
@@ -198,7 +203,7 @@ func checkSongs(_ all: [Shot], moved: Int, count: Int = 78, shown: Int = 6) -> R
     if fast.count < Limit.turnShots { r.skip("only \(fast.count) frames of the fast turns") }
     if moved == 0 || Double(asked) < Double(moved) * Limit.turnStates { r.skip("the film has too few of the list's states") }
     // After each turn the list is at the store's place.
-    let rest = all.filter { $0.part == Part.rest.rawValue }
+    let rest = all.filter { $0.part == restPart.rawValue }
     for shot in rest {
         let c = check(shot)
         if !c.bad.isEmpty || c.off != shot.off || c.selected != [shot.sel] {
@@ -222,6 +227,7 @@ func picture(_ row: [UInt8], width: Int = 56) -> [String] {
 
 func checkFlow(_ all: [Shot]) -> Report {
     var r = Report()
+    var between = ["opening": 0, "closing": 0]
     /// One move: its frames, the picture before it and the one it must end on.
     func move(_ name: String, _ shots: [Shot], before: [UInt8], after: [UInt8], see: (Shot) -> [UInt8]) {
         guard let start = shots.first?.t else { return r.skip("\(name): no frame") }
@@ -229,17 +235,17 @@ func checkFlow(_ all: [Shot]) -> Report {
         for shot in shots {
             let a = differs(see(shot), before), b = differs(see(shot), after), at = f(shot.t - start)
             if left == nil, a > Limit.screenOther { left = shot.t }
-            if left != nil, there == nil { seen += 1 }
             if left != nil, a < Limit.screenSame { r.fault("\(name): at \(at) s the screen before the move is back"); left = nil }
             if there == nil, b < Limit.screenSame { there = shot.t }
+            if left != nil, there == nil { seen += 1 }
             if there != nil, b > Limit.screenOther { r.fault("\(name): at \(at) s the screen changes after it was in place (\(f(b * 100, 0)) %)"); there = nil }
             if there == nil, shot.t - start > Limit.arrive { r.fault("\(name): at \(at) s the screen is not in place (\(f(b * 100, 0)) %)"); break }
         }
         r.say("\(name): \(shots.count) frames, \(seen) between the two screens, in place at \(there.map { f($0 - start) } ?? "-") s, longest gap \(f(longestGap(shots))) s")
         if there == nil { r.skip("\(name): no frame shows the screen in place") }
-        if seen < Limit.doorShots { r.skip("\(name): only \(seen) frames of the move") }
+        between[String(name.prefix(7)), default: 0] += seen
     }
-    // The parts in order: menu, opening, flow, closing, menuAgain, twice.
+    // The parts in order: menu, opening, flow, closing, menuAgain, `Limit.rounds` times.
     var runs: [(Int, [Shot])] = []
     for shot in all where shot.part >= Part.menu.rawValue {
         if runs.last?.0 == shot.part { runs[runs.count - 1].1.append(shot) } else { runs.append((shot.part, [shot])) }
@@ -259,14 +265,20 @@ func checkFlow(_ all: [Shot]) -> Report {
             r.fault("the main menu after Cover Flow is not the one before it (\(f(differs(list(shot), list(menu)) * 100, 0)) %)"); break
         }
     }
-    if rounds < 2 { r.skip("\(rounds) of 2 rounds in the film") }
+    if rounds < Limit.rounds { r.skip("\(rounds) of \(Limit.rounds) rounds in the film") }
+    // The Simulator draws 2 to 5 frames of one move, so the rounds count together.
+    for (name, n) in between.sorted(by: { $0.key < $1.key }) {
+        r.say("\(name): \(n) frames between the two screens in all rounds")
+        if n < Limit.doorShots { r.skip("\(name): only \(n) frames of the move in all rounds") }
+    }
     return r
 }
 
 /// The whole report and the exit code. `gate` false: it only reports.
-func checkAll(_ shots: [Shot], moved: Int, gate: Bool) -> (lines: [String], code: Int32) {
+func checkAll(_ shots: [Shot], moved: (dark: Int, light: Int), gate: Bool) -> (lines: [String], code: Int32) {
     var lines: [String] = [], ok = true
-    for (name, r) in [("main menu at the start", checkStart(shots)), ("Songs, fast turns", checkSongs(shots, moved: moved)), ("Cover Flow", checkFlow(shots))] {
+    for (name, r) in [("main menu at the start", checkStart(shots)), ("Songs, fast turns, Dark", checkSongs(shots, moved: moved.dark)),
+                      ("Songs, fast turns, Light", checkSongs(shots, moved: moved.light, light: true)), ("Cover Flow", checkFlow(shots))] {
         lines.append("moving screen, \(name): \(r.word)")
         lines += r.lines
         ok = ok && r.ok

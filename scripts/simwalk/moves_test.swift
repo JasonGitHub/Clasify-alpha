@@ -41,7 +41,7 @@ import Foundation
     static func flow(_ see: (_ part: Int, _ at: Double) -> Double, every: Double = hz) -> [Shot] {
         // Each picture is a part of the way from the menu (0) to Cover Flow (1): that many cells of it.
         var out: [Shot] = [], t = 0.0
-        for _ in 0..<2 {
+        for _ in 0..<Limit.rounds {
             for (part, time) in [(5, 0.6), (6, 1.4), (7, 0.8), (8, 1.2), (9, 0.8)] {
                 for at in stride(from: 0, to: time, by: every) {
                     let n = Int(see(part, at) * 1176)
@@ -70,6 +70,17 @@ import Foundation
 
         let good = songs()
         expect("songs", songsOf(good), ok: true)
+        let light = good.map { s in var s = s; s.part = [2: 10, 3: 11, 4: 12][s.part]!; return s }
+        expect("songs in Light", checkSongs(light, moved: 70, light: true), ok: true)
+        expect("no songs in Light", checkSongs(good, moved: 70, light: true), ok: false, says: "NOT CHECKED")
+        // The first film: the first row had no rest picture, and that looked like a fault.
+        expect("a song with no rest picture", songsOf(good.filter { !($0.part == 2 && $0.sel == 0) }), ok: false, says: "no rest picture")
+        // The list is drawn one frame before the strip has the step.
+        expect("the strip is a frame late", songsOf(good.indices.map { i in
+            var s = good[i]
+            if s.part == 3, good[i - 1].part == 3 { s.sel = good[i - 1].sel; s.off = good[i - 1].off }
+            return s
+        }), ok: true)
         func broken(_ change: (inout Shot) -> Void) -> [Shot] {
             var shots = good
             for i in shots.indices where shots[i].part == 3 && i % 10 == 0 { change(&shots[i]) }
@@ -92,7 +103,7 @@ import Foundation
         expect("the menu flashes", checkFlow(flow { $0 == 6 && abs($1 - 0.3) < 0.02 ? 0 : doors($0, $1) }), ok: false, says: "is back")
         expect("a jump after the doors", checkFlow(flow { $0 == 6 && abs($1 - 0.8) < 0.02 ? 0.6 : doors($0, $1) }), ok: false, says: "after it was in place")
         expect("never in place", checkFlow(flow { $0 == 8 ? max(doors($0, $1), 0.2) : doors($0, $1) }), ok: false, says: "not in place")
-        expect("few frames of the doors", checkFlow(flow(doors, every: 0.2)), ok: false, says: "NOT CHECKED")
+        expect("few frames of the doors", checkFlow(flow(doors, every: 0.5)), ok: false, says: "NOT CHECKED")
         expect("the end of the doors is missing", checkFlow(flow(doors).filter { s in
             // The first 0.32 s of each move only.
             let at = s.t.truncatingRemainder(dividingBy: 4.8)

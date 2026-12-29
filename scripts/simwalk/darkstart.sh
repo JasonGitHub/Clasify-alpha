@@ -5,7 +5,7 @@
 # folder and is never uploaded: the log gets numbers. Only a red check saves two frames of it (the
 # first light one, the first after the light part) in phone-walk/, which the job keeps (#1474).
 # Then the moving-screen check (film_moves.swift, SimWalkMoves.swift): the next start with its covers
-# on the phone, fast turns in Songs, and Cover Flow open and closed, also filmed in Dark Mode.
+# on the phone, fast turns in Songs (also in Light), and Cover Flow open and closed.
 set -euo pipefail
 device=$1 app_id=$2 app=$3
 here=$(cd "$(dirname "$0")" && pwd)
@@ -57,7 +57,7 @@ moves() {
   for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
   grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
   moves_launch run
-  ended=0; moves_wait run 120 || ended=1
+  ended=0; moves_wait run 180 || ended=1
   kill -INT "$recorder"
   wait "$recorder" || true
   xcrun simctl terminate "$device" "$app_id" || true
@@ -84,8 +84,8 @@ GATE=report  # "gate" once its limits are set (at most 3 runs with "report")
 ( set -e; moves ); moving=$?
 [ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
 if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then
-  moved=$(sed -nE 's/.*simwalk moves turn: .* apart, ([0-9]+) moved.*/\1/p' "$work/moves-run.txt" | awk '{ n += $1 } END { print n + 0 }')
-  "$work/film_moves" "$work/moves.mov" "$GATE" "$moved" || moving=1
+  moved() { sed -nE "s/.*simwalk moves $1: .*, ([0-9]+) changed the list.*/\1/p" "$work/moves-run.txt" | awk '{ n += $1 } END { print n + 0 }'; }
+  "$work/film_moves" "$work/moves.mov" "$GATE" "$(moved turn)" "$(moved turnLight)" || moving=1
 fi
 [ "$GATE" = gate ] || moving=0
 xcrun simctl ui "$device" appearance light
