@@ -60,7 +60,8 @@ public final class EvenClicker: Sendable {
 
     /// One step's click. Returns how long the step's tap waits to come with it: 0 with the Clicker
     /// off, which makes no sound, and for today's click.
-    public func step(clicker: Bool) -> Double {
+    /// CLA-414: `age` is how long ago the finger made the step (`InputAge`); the delay counts from there.
+    public func step(clicker: Bool, age: Double = 0) -> Double {
         guard clicker else { return 0 }
         let at = now()
         let delay = state.withLock { s in
@@ -74,8 +75,8 @@ public final class EvenClicker: Sendable {
             wake()
             return 0
         }
-        queue.async { self.play(at: at + delay) }
-        return delay
+        queue.async { self.play(at: at - age + delay) }
+        return max(delay - age, 0)
     }
 
     private func play(at start: Double) {

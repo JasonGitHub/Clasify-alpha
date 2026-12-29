@@ -206,10 +206,13 @@ actor SimWalkCovers {
 /// `PhoneHaptics` and the walk's finger (`PhoneModel.walkFinger`) call it; only with `-SimWalk`.
 @MainActor enum SimWalkSound {
     private(set) static var clicks = 0, taps = 0
+    /// CLA-414: when each click was asked for (`systemUptime`).
+    private(set) static var clickedAt: [Double] = []
 
     static func click(_ from: String) {
         guard SimWalk.on else { return }
         clicks += 1
+        clickedAt.append(ProcessInfo.processInfo.systemUptime)
         PlayLog.shared.add("simwalk sound: click (\(from))")
     }
 
@@ -360,6 +363,7 @@ actor SimWalkCovers {
         await shot("done")
         await large()
         await own()
+        await turns()
         await samplePass()
     }
 
