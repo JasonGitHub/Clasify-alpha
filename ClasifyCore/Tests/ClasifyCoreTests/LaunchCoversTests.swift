@@ -121,10 +121,10 @@ import Testing
         }
     }
 
-    /// Open: a library with fewer than 8 covers. Its set is not full, so the next list that brings a cover
+    /// CLA-434, open: a library with fewer than 8 covers. Its set is not full, so the next list that brings a cover
     /// gives another set, here 0.1 to 0.3 s after the one before: inside its 0.6 s fade.
     @Test func aSmallLibrarysSetsDoNotChangeInsideAFade() {
-        withKnownIssue("Not fixed: a set with room takes each new cover at once") {
+        withKnownIssue("CLA-434, not fixed: a set with room takes each new cover at once") {
             for steps in Self.landings {
                 let sets = Self.sets(steps, resume: nil, albums: Array(Self.own.prefix(2)), end: 5)
                 for (a, b) in zip(sets, sets.dropFirst()) { #expect(b.at - a.at >= 0.7 || a.at == 0, "\(sets)") }
