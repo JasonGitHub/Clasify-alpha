@@ -1,5 +1,5 @@
 import Testing
-@testable import ClasifyCore
+import ClasifyCore
 
 /// The main menu's covers when MENU goes back to it from Songs. The skin draws the grey note square
 /// while no cover of the menu's set is in memory (`MainArt`), and the phone's loader holds and loads
