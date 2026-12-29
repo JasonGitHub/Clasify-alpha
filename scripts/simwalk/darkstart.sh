@@ -80,7 +80,7 @@ moves_wait() {
 set +e
 ( set -e; film )
 [ $? -eq 0 ] || : > "$work/frames.bin"
-GATE=report  # "gate" once its limits are set (at most 3 runs with "report")
+GATE=gate  # "report" prints and never fails
 ( set -e; moves ); moving=$?
 [ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
 if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then

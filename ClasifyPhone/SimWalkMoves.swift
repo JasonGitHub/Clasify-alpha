@@ -165,14 +165,21 @@ extension SimWalkRun {
     }
 
     /// The wheel turned by a made finger, one move each 1/60 s. The strip gets the state after the
-    /// touch event and after what the wheel left for the main queue, so in the same drawing.
+    /// touch event and after the steps that the wheel sends just after it, so in the same drawing.
     private func finger(_ part: SimWalkMoves.Part, degrees: Double, frames: Int, swipes: Int) async {
         guard let window, let wheel = Self.wheelView(in: window) else { return step("moves wheel", false) }
         let box = wheel.convert(wheel.bounds, to: window), r = box.width * 0.36, from = s.top.sel
         var angle = -20.0, was = (s.top.sel, s.top.off), shown = 0, missing: [String] = []
         func point() -> CGPoint { CGPoint(x: box.midX + r * cos(angle * .pi / 180), y: box.midY + r * sin(angle * .pi / 180)) }
         func look() async {
-            await withCheckedContinuation { done in DispatchQueue.main.async { SimWalkMoves.mark(part, self.s); done.resume() } }
+            await withCheckedContinuation { done in
+                // As the wheel's own steps (`ClickWheel.afterTouch`), so right after them.
+                CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+                    MainActor.assumeIsolated { SimWalkMoves.mark(part, self.s) }
+                    done.resume()
+                }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
             if was != (s.top.sel, s.top.off) { was = (s.top.sel, s.top.off); shown += 1 }
         }
         SimWalkMoves.mark(part, s)
