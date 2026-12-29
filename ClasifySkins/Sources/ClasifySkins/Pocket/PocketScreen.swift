@@ -281,6 +281,12 @@ struct PocketScreen: View {
     @State private var landedSeq = -1
     /// The last `wholeSeq` whose doors have opened.
     @State private var openedSeq = -1
+    /// The newest `wholeSeq` whose screen SwiftUI has taken away, and the one the screen now came
+    /// in over (`glassStays`).
+    @State private var goneSeq = -1
+    @State private var under = Under()
+    /// Not observed: noting it at a move's start draws nothing.
+    @MainActor private final class Under { var seq = -1 }
 
     private var top: Frame { state.top }
 
@@ -532,8 +538,13 @@ struct PocketScreen: View {
     /// Cover Flow's glass then stays until the doors are gone, so the old main menu under it does
     /// not show through. On the phone only: elsewhere no doors move is kept after a second press.
     /// `opened` is the whole-screen move whose doors are gone (`openedSeq`).
-    nonisolated static func glassStays(_ state: AppState, opened: Int, clocked: Bool) -> Bool {
-        clocked && opened != state.wholeSeq && coverFlowPlace(state) != nil
+    ///
+    /// The glass also waits until SwiftUI has taken away the screen it came in over: `gone`
+    /// (`goneSeq`) reaches `under`. The old main menu stays in its place under the glass until its
+    /// removal ends, about when `opened` changes, so some runs showed it for one frame (run
+    /// 52472547401: at 627 ms; main's run 52345933330: at 646 ms).
+    nonisolated static func glassStays(_ state: AppState, opened: Int, gone: Int, under: Int, clocked: Bool) -> Bool {
+        clocked && (opened != state.wholeSeq || gone < under) && coverFlowPlace(state) != nil
     }
 
     /// The doors open as the main menu's removal did: from closed (`side` 0) to open (-1).
@@ -576,8 +587,11 @@ struct PocketScreen: View {
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
                 .background {
                     if top.screen == .coverFlow
-                        || Self.glassStays(state, opened: openedSeq, clocked: moveDriver != nil) { palette.glass.fill }
+                        || Self.glassStays(state, opened: openedSeq, gone: goneSeq, under: under.seq, clocked: moveDriver != nil) {
+                        palette.glass.fill
+                    }
                 }
+                .onDisappear { [seq = state.wholeSeq] in goneSeq = max(goneSeq, seq) }  // after its move out (`glassStays`)
                 .modifier(FirstRunFadeIn(flow: firstRunFlow))
                 .id(state.wholeSeq)
                 .transition(whole)
@@ -606,6 +620,7 @@ struct PocketScreen: View {
             try? await Task.sleep(for: .seconds(DoorsStage.openTime + 0.05))
             if !Task.isCancelled { openedSeq = seq }
         }
+        .onChange(of: state.wholeSeq) { old, _ in under.seq = old }
         .animation(moveAnimation, value: state.navSeq)
         .onChange(of: state.navSeq) {
             // Move-120 plan 3: the phone's move clock starts each animated move, with

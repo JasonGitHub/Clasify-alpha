@@ -96,8 +96,9 @@ import Testing
 
     /// The main menu, Center on Cover Flow, and `second` (the state after the second press) `after`
     /// seconds later. Reads the window for 1.3 s from the first press, and 1 s from the second, on the real clock.
+    /// `early`: whole-screen moves before the first press, 0.1 s apart, so none has ended at the next.
     static func open(_ name: String, mode: ColorScheme = .light, after: Double = 0,
-                     second: ((AppState) -> AppState)?) async throws -> [Read] {
+                     early: [(AppState) -> AppState] = [], second: ((AppState) -> AppState)?) async throws -> [Read] {
         let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 1, blue: 0))
         let blue = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 1))
         let grey = try #require(PocketSnapshotTests.solidImage(red: 0.5, green: 0.5, blue: 0.5))
@@ -122,6 +123,13 @@ import Testing
         let rest = read(try #require(CoverEdgeTests.windowImage(window)), at: 0)
         let oldRow = try #require(selectedRow(rest.image), "\(name): no selected row at rest")
         #expect(abs((rest.old ?? 0) - middle) < 2, "\(name): the menu's cover rests at \(String(describing: rest.old))")
+        for move in early {
+            model.state = move(model.state)
+            for _ in 0..<6 {
+                driver.tick(at: CACurrentMediaTime())
+                try await BrightnessFadeTests.wait(1.0 / 60)
+            }
+        }
         let begun = CACurrentMediaTime()
         var opened = Move.go(model.state, to: [.main, .coverFlow])
         opened.mainArt = covers("blue")
@@ -216,19 +224,24 @@ import Testing
     }
 
     /// Cover Flow's glass after a second press: it stays under the song panel and under Now Playing
-    /// that the cover flew to, only while the doors are there and only on the move clock. It goes
+    /// that the cover flew to, only while the doors or the old main menu under it are there (its
+    /// removal can end after the doors' time) and only on the move clock. It goes
     /// after MENU, and never stays under Now Playing opened from another place.
     @Test func theGlassStaysOnlyWhileTheDoorsAreThere() {
-        func stays(_ s: AppState, gone: Bool = false, clocked: Bool = true) -> Bool {
-            PocketScreen.glassStays(s, opened: gone ? s.wholeSeq : s.wholeSeq - 1, clocked: clocked)
+        func stays(_ s: AppState, gone: Bool = false, menuGone: Bool = true, clocked: Bool = true) -> Bool {
+            PocketScreen.glassStays(s, opened: gone ? s.wholeSeq : s.wholeSeq - 1,
+                                    gone: menuGone ? s.wholeSeq - 1 : s.wholeSeq - 2, under: s.wholeSeq - 1, clocked: clocked)
         }
         var s = PocketSnapshotTests().swipeLibrary().0
         s.stack = [Frame(screen: .main)]
         s = Move.go(s, to: [.main, .coverFlow])
         for cut in [Self.panel(s), Self.now(s)] {
             #expect(stays(cut) && !stays(cut, gone: true) && !stays(cut, clocked: false))
+            #expect(stays(cut, gone: true, menuGone: false), "the old main menu shows for a frame")
         }
         #expect(!stays(Move.go(s, to: [.main])))  // MENU
+        // If SwiftUI never said that the old menu is gone, leaving Cover Flow still ends the glass.
+        #expect(!stays(Move.go(Self.panel(s), to: [.main]), gone: true, menuGone: false))
         #expect(!stays(Move.go(Self.now(s), to: [.main, .now])))  // from the main menu
         #expect(!stays(Move.go(Self.now(s), to: [.main, .tracks(playlist: Playlist.likedSongsID), .now])))
         var other = Self.now(s)
@@ -241,11 +254,18 @@ import Testing
     @Test func afterTheDoorsTheGlassIsAsToday() async throws {
         let cutReads = try await Self.open("rest-cut", after: 0.06, second: Self.panel)
         let restReads = try await Self.open("rest-late", after: 0.8, second: Self.panel)
-        let cut = try #require(cutReads.last?.image), rest = try #require(restReads.last?.image)
-        let a = Pixels(cut).bytes, b = Pixels(rest).bytes
-        let differ = zip(a, b).filter { abs(Int($0) - Int($1)) > 2 }.count
-        print("doors cut glass: \(differ) of \(a.count) bytes differ from the panel opened at rest")
-        #expect(a.count == b.count && differ == 0)
+        // In, MENU and in again, each before the last move ends: more than one old screen is on its
+        // way out, and the glass must not wait for one for good.
+        let againReads = try await Self.open("rest-again", after: 0.06, early: [
+            { Move.go($0, to: [.main, .coverFlow]) }, { Move.go($0, to: [.main]) },
+        ], second: Self.panel)
+        let rest = Pixels(try #require(restReads.last?.image)).bytes
+        for (name, reads) in [("cut", cutReads), ("again", againReads)] {
+            let bytes = Pixels(try #require(reads.last?.image)).bytes
+            let differ = zip(bytes, rest).filter { abs(Int($0) - Int($1)) > 2 }.count
+            print("doors cut glass \(name): \(differ) of \(bytes.count) bytes differ from the panel opened at rest")
+            #expect(bytes.count == rest.count && differ == 0, "\(name)")
+        }
     }
 
     /// The cause of the late door, on its own: a view with the door's place inside another move's
