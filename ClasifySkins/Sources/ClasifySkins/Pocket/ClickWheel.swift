@@ -510,10 +510,11 @@ struct ClickWheel: View {
     /// CLA-414: steps that reached the store inside the drag's own event left rows of the last step
     /// in a list, over the new ones, on a fast turn. The main run loop runs this as soon as the event's
     /// callout ends, before the next event, first in first out: a press or a lift never comes before a
-    /// step of the same touch.
+    /// step of the same touch. The store still gets the time of the event (`InputAge`).
     static func afterTouch(_ action: Action, _ input: @escaping @MainActor (Action) -> Void) {
+        let made = ProcessInfo.processInfo.systemUptime
         CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
-            MainActor.assumeIsolated { input(action) }
+            MainActor.assumeIsolated { InputAge.with(ProcessInfo.processInfo.systemUptime - made) { input(action) } }
         }
         CFRunLoopWakeUp(CFRunLoopGetMain())
     }
