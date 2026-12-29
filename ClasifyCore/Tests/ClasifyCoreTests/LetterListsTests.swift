@@ -9,10 +9,10 @@ import Testing
     static let names = ["1989", "24 Hours", "The Lamps"] + "ABCDEFGHIJKL".flatMap { c in (0..<8).map { "\(c)name \($0)" } }
     static let lists: [Screen] = [.artists, .albums, .tracks(playlist: Playlist.songsID), .tracks(playlist: Playlist.allSongsID)]
 
-    /// The iPhone with `screen` open, each of `names` an artist, an album and a song.
+    /// The iPhone with the switch on and `screen` open, each of `names` an artist, an album and a song.
     func state(_ screen: Screen, _ names: [String] = names, on: Bool = true, platform: Platform = .phone) -> AppState {
         var s = AlbumsFromAllTests().state(allRead: false, platform: platform)
-        s.letterListsOff = !on
+        s.letterListsOn = on
         fill(&s, names)
         s.stack.append(Frame(screen: screen))
         return s
@@ -151,10 +151,7 @@ import Testing
         }
         var s = lettered(.artists)
         send(&s, .reset)
-        #expect(s.letterUntil == 0)
-        s.letterListsOff = true
-        send(&s, .reset)
-        #expect(s.letterListsOff)
+        #expect(s.letterUntil == 0 && s.letterListsOn)
     }
 
     /// A quiet read lands under the letter: fewer rows, then none.
@@ -199,7 +196,7 @@ import Testing
             for i in 0..<40 { rows = min(rows + speed.rows(at: 200 + Double(i) * 0.05), Self.names.count - 1) }
             #expect(off.top.sel == rows && mac.top.sel == rows && off.letterUntil == 0 && mac.letterUntil == 0)
         }
-        #expect(!Features(.mac).letterLists && !Features(.macStore).letterLists && Features(.phone).letterLists)
+        #expect(!Features(.mac).letterLists && !Features(.macStore).letterLists && !Features(.phone).letterLists)  // off: the fast spin needs work
     }
 
     // MARK: speed
