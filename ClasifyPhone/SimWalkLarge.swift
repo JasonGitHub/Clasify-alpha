@@ -49,7 +49,7 @@ import Foundation
         numbers.map { n in
             let a = album(n), own = a < albums, name = String(format: own ? "Large Album %04d" : "Single %04d", a)
             let artist = "Large Artist \(a % 70)"
-            return Track(id: prefix + "\(n)", title: String(format: "Large Song %05d", n), artist: artist, duration: 200,
+            return Track(id: prefix + "\(n)", title: String(format: "Large Song %05d", n) + (n % 3 == 0 ? " with a long name that does not fit the row" : ""), artist: artist, duration: 200,
                          album: Album(id: "applemusic:album:" + (own ? "swl\(a)" : name + "\u{1F}" + artist), name: name, artist: artist),
                          number: n % perAlbum + 1, coverUnknown: true)
         }
