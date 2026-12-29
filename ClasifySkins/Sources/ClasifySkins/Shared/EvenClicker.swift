@@ -51,7 +51,7 @@ public final class EvenClicker: Sendable {
 
     /// A finger touches the wheel: the engine starts, so it runs at the first step.
     public func touchDown(clicker: Bool) {
-        queue.async { self.writeLine() }
+        writeLine()  // the last touch's clicks, before this touch's first step
         if clicker { wake() }
     }
 

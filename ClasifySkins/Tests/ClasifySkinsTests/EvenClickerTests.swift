@@ -82,8 +82,11 @@ import Testing
 
     /// Waits until `done`, 5 s at most.
     static func until(_ done: () -> Bool) async throws {
-        for _ in 0..<1000 where !done() { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(done())
+        for _ in 0..<1000 {
+            if done() { return }  // asked once more it could step again
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        Issue.record("not done in 5 s")
     }
 
     /// The first step after touch-down comes while the engine still starts: today's click, at once,
