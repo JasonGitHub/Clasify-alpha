@@ -119,13 +119,13 @@ final class PhoneHaptics {
         #if SIM_WALK
         if on { SimWalkSound.click(from) }
         #endif
-        return EvenClicker.shared.step(clicker: on)
+        return EvenClicker.shared.step(clicker: on, age: InputAge.seconds)
     }
 
     /// The step's tap, at most once per `minGap`, `wait` seconds from now. True when it asked for one.
     @discardableResult private func tick(after wait: Double) -> Bool {
         guard let level = store?.state.haptics, HapticFeel.feel(.tick, at: level) != nil else { return false }
-        let now = ContinuousClock.now
+        let now = ContinuousClock.now - .seconds(InputAge.seconds)  // when the finger made the step (CLA-414)
         if let lastTick, now - lastTick < Self.minGap {
             turnLog.tap(at: Self.now, played: false)
             return false
