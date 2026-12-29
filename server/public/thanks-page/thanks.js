@@ -1,7 +1,8 @@
 // The "It's yours" page (option C, paid flow build). It opens in three ways:
 // - ?session=<Checkout session ID>: Stripe's success_url. It asks our server (Bought) once.
 // - ?in=1: the Join page after the mail sign-in. Nothing to ask.
-// - #k=<key>: the "myPod is yours" mail. Nothing to ask; the key never reaches a server.
+// - ?in=1#k=<key>: the "myPod is yours" mail. Nothing to ask; the key never reaches a server. With no
+//   key (OPEN_KEY off, or a lost # part) it is the page above.
 // The query and the key leave the address bar at once. A problem goes to /join/?problem=1 ("That didn’t work", never a new Buy).
 // It never asks Stripe or any other host.
 import { apiBase, parseBeta } from "../beta-page/logic.js";

@@ -35,8 +35,8 @@ describe("the mail", () => {
     expect(paidMail(3, "<b>x</b>@e.co", null).html).toContain("You paid with <b>&lt;b&gt;x&lt;/b&gt;@e.co</b>.");  // escaped
   });
 
-  it("links the ticket page with the key in the #fragment (or ?in=1 with the key off) and our own two images", () => {
-    expect(paidLink(key)).toBe(`https://getmypod.app/thanks#k=${key}`);
+  it("links the ticket page with ?in=1, and the key only in the #fragment, and our own two images", () => {
+    expect(paidLink(key)).toBe(`https://getmypod.app/thanks?in=1#k=${key}`);
     expect(paidLink(null)).toBe("https://getmypod.app/thanks?in=1");
     for (const k of [key, null]) {
       const { text, html } = paidMail(3, "pat@example.com", k);
