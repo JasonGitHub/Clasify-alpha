@@ -10,7 +10,7 @@ import UIKit
 @MainActor enum SimHunt {
     static let on = SimWalk.on && CommandLine.arguments.contains("-SimWalkFilm")
     /// Which film this run makes.
-    static let part = 2
+    static let part = 3
 }
 
 /// A library whose size, speed and answers the walk sets.
