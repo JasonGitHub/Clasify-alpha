@@ -38,7 +38,7 @@ import Foundation
 
     static func songsOf(_ shots: [Shot], moved: Int = 70) -> Report { checkSongs(shots, moved: moved) }
 
-    static func flow(_ see: (_ part: Int, _ at: Double) -> Double, every: Double = hz) -> [Shot] {
+    static func flow(_ see: (_ part: Int, _ at: Double) -> Double, right: ((_ part: Int, _ at: Double) -> Double)? = nil, every: Double = hz) -> [Shot] {
         // Each picture is a part of the way from the menu (0) to Cover Flow (1): that many cells of it.
         var out: [Shot] = [], t = 0.0
         for _ in 0..<Limit.rounds {
@@ -46,7 +46,10 @@ import Foundation
                 for at in stride(from: 0, to: time, by: every) {
                     let n = Int(see(part, at) * 1176)
                     let cells = (0..<1176).map { UInt8($0 < n ? 200 : 20) }
-                    out.append(Shot(t: t + at, part: part, sel: 0, off: 0, cover: red, line: nil, rows: [cells], screen: cells))
+                    // The right half may do something else.
+                    let m = right?(part, at) ?? see(part, at)
+                    let whole = (0..<1152).map { UInt8(Double($0) < ($0 % 36 > 18 ? m : see(part, at)) * 1152 ? 200 : 20) }
+                    out.append(Shot(t: t + at, part: part, sel: 0, off: 0, cover: red, line: nil, rows: [cells], screen: whole))
                 }
                 t += time
             }
@@ -71,6 +74,10 @@ import Foundation
         let good = songs()
         expect("songs", songsOf(good), ok: true)
         let light = good.map { s in var s = s; s.part = [2: 10, 3: 11, 4: 12][s.part]!; return s }
+        expect("the wrong song is selected", songsOf(broken { s in
+            let k = (s.sel - s.off + 2) % 6
+            s.rows = (0..<6).map { row(s.off + $0, $0 == k, shift: $0) }
+        }), ok: false, says: "not a state of the last")
         expect("songs in Light", checkSongs(light, moved: 70, light: true), ok: true)
         expect("no songs in Light", checkSongs(good, moved: 70, light: true), ok: false, says: "NOT CHECKED")
         // The first film: the first row had no rest picture, and that looked like a fault.
@@ -95,7 +102,7 @@ import Foundation
             var s = good[i]; if s.part == 3, good[i - 1].part == 3 { s.rows = good[i - 1].rows }; return s }), ok: true)
         expect("wrong place at rest", songsOf(good.map { var s = $0; if s.part == 4 { s.off += 1 }; return s }), ok: false, says: "at rest")
         let frozen = good.first { $0.part == 3 }!.rows
-        expect("a list that stands still", songsOf(good.map { var s = $0; if s.part == 3 { s.rows = frozen }; return s }), ok: false, says: "after it left there")
+        expect("a list that stands still", songsOf(good.map { var s = $0; if s.part == 3 { s.rows = frozen }; return s }), ok: false, says: "not a state of the last")
         expect("few list states", songsOf(good, moved: 400), ok: false, says: "NOT CHECKED")
         expect("no slow turn", songsOf(good.filter { $0.part != 2 }), ok: false, says: "NOT CHECKED")
 
@@ -109,6 +116,9 @@ import Foundation
             let at = s.t.truncatingRemainder(dividingBy: 4.8)
             return !(s.part == 6 && at > 0.6 + 0.32) && !(s.part == 8 && at > 2.8 + 0.32)
         }), ok: false, says: "no frame shows")
+        expect("the right half flashes late in the opening", checkFlow(flow(doors, right: { $0 == 6 && $1 > 0.8 && $1 < 0.9 ? 0 : doors($0, $1) })), ok: false, says: "after it was in place")
+        expect("the right half stays in the closing", checkFlow(flow(doors, right: { $0 == 8 ? 1 : doors($0, $1) })), ok: false, says: "not in place")
+        expect("the right half of Cover Flow is back", checkFlow(flow(doors, right: { $0 == 8 && $1 > 0.8 && $1 < 0.9 ? 1 : doors($0, $1) })), ok: false, says: "after it was in place")
         expect("another menu after", checkFlow(flow { $0 == 9 ? 0.1 : doors($0, $1) }), ok: false, says: "not the one before")
         print(failed == 0 ? "moves_test: ok" : "moves_test: \(failed) FAILED")
         exit(failed == 0 ? 0 : 1)
