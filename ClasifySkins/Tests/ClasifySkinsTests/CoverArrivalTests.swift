@@ -111,6 +111,24 @@ import Testing
         return Double(max(abs(place.r - ground.r), abs(place.g - ground.g), abs(place.b - ground.b)))
     }
 
+    /// How far the place is from the ground, by channel.
+    static func contrast(_ image: CGImage) -> [Double] {
+        let p = Colors(image), m = PocketMeasures.phone, scale = Double(p.width) / MenuSquareTests.Move.size.width
+        let y = Int((19 + m.nowCoverTop + m.nowCoverSide * 0.8) * scale)
+        let place = p[Int((m.nowCoverLeft + 14) * scale), y], ground = p[Int((Pocket.screenWidth - 14) * scale), y]
+        return [Double(place.r - ground.r), Double(place.g - ground.g), Double(place.b - ground.b)]
+    }
+
+    /// The part of the place that the square and the cover fill together, in percent (0: the bare ground).
+    /// The green cover has far more contrast than the square, so `covered` reads 100 for a cover at a
+    /// quarter of its strength with no square under it; here each has its own share.
+    static func shares(_ image: CGImage, square q: [Double], cover c: [Double]) -> (square: Double, cover: Double) {
+        let v = contrast(image)
+        func dot(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + $1.0 * $1.1 } }
+        let qq = dot(q, q), cc = dot(c, c), qc = dot(q, c), vq = dot(v, q), vc = dot(v, c), d = max(qq * cc - qc * qc, 1)
+        return ((vq * cc - vc * qc) / d * 100, (vc * qq - vq * qc) / d * 100)
+    }
+
     @Test(arguments: [false, true]) func nowPlayingsPlaceIsNeverEmptyWhenTheCoverComes(busy: Bool) async throws {
         var s = MenuSquareTests.library()
         s.stack = [Frame(screen: .main), Frame(screen: .now)]
@@ -185,14 +203,15 @@ import Testing
 
     /// As the film: the empty Now Playing (Shuffle Songs waits for its list) gets its song, and the
     /// cover comes `delay` seconds later, some of them while the empty form still fades out.
-    /// Returns the covered part by time after the song, in percent of the square before it.
+    /// Returns the covered part by time after the song, in percent of the square before it
+    /// (no cover), or as the shares of the square and the cover together.
     static func songComes(coverAfter delay: Double?) async throws -> [(ms: Int, part: Double, image: CGImage)] {
         var s = MenuSquareTests.library()
         s.stack = [Frame(screen: .main), Frame(screen: .nowLoading(list: Playlist.likedSongsID), loading: true)]
         let rig = try Rig(s)
         defer { rig.close() }
         try await rig.rest(0.8)
-        let square = covered(try #require(CoverEdgeTests.windowImage(rig.window)))
+        let first = try #require(CoverEdgeTests.windowImage(rig.window)), square = covered(first)
         try #require(square > 15, "the square is not there: \(square)")
         let begun = CACurrentMediaTime()
         s.top.screen = .now
@@ -207,7 +226,12 @@ import Testing
                 reads.append((Int((CACurrentMediaTime() - begun) * 1000), covered(image) / square * 100, image))
             }
         }
-        return reads
+        guard delay != nil, let end = reads.last else { return reads }
+        let q = contrast(first), c = contrast(end.image)
+        return reads.map {
+            let part = shares($0.image, square: q, cover: c)
+            return (ms: $0.ms, part: part.square + part.cover, image: $0.image)
+        }
     }
 
     @Test func nowPlayingsPlaceIsNeverEmptyAsItsSongComes() async throws {
@@ -217,7 +241,7 @@ import Testing
                 let reads = try await Self.songComes(coverAfter: delay)
                 let ms = Int(delay * 1000)
                 print("cover arrival song, cover after \(ms) ms, try \(n): " + reads.map { "\($0.ms):\(Int($0.part))" }.joined(separator: " "))
-                #expect((reads.last?.part ?? 0) > 100, "the cover came")
+                #expect(reads.last.map { Self.contrast($0.image)[0] < -150 } ?? false, "the green cover came")
                 guard let at = reads.indices.min(by: { reads[$0].part < reads[$1].part }) else { continue }
                 least = min(least, reads[at].part)
                 if reads[at].part < 50 {
