@@ -848,16 +848,3 @@ struct FaultFlash: View {
         }
     }
 }
-
-/// TEST FAULT, never merge: a row keeps its last title under the new one for 0.15 s.
-struct FaultRow: View {
-    let label: String
-    @State private var old: String?
-    var body: some View {
-        Text(old ?? "").pocketFont(Pocket.rowType).lineLimit(1).padding(.leading, 9)
-            .onChange(of: label) { last, _ in
-                old = last
-                Task { @MainActor in try? await Task.sleep(for: .milliseconds(150)); old = nil }
-            }
-    }
-}

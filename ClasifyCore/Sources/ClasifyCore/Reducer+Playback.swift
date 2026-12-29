@@ -521,7 +521,7 @@ extension ReducerRun {
         for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
         // CLA-415: the covers follow the new top row now. After `artDelay`, as for a turn of the wheel, a list
         // that lands in between gives the covers of the row that was on top before, for a moment.
-        if top.screen == .main { s.artRow = s.mainRow }
+        // TEST FAULT, never merge: CLA-415's fix is taken out here.
         if play, let pick = s.resumeBox.value.pick {  // CLA-338: Now Playing opens, as for Play on a list
             s.nowMode = .volume
             s.stack.append(Frame(screen: .now))

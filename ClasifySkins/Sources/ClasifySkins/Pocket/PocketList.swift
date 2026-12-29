@@ -202,7 +202,6 @@ struct PocketRow: View {
         .padding(.trailing, scrolls ? 14 : 10)
         .frame(height: height)
         .foregroundStyle(text.missing ? (selected ? Pocket.missingSelected : Pocket.missing) : selected ? Color.white : palette.ink)
-        .overlay(alignment: .leading) { FaultRow(label: text.label) }  // TEST FAULT, never merge
         .background { if selected { Pocket.selection } }
         .overlay {
             // Two-line rows have a faint line between them, except under the selection.
