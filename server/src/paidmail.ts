@@ -6,9 +6,13 @@ import type { SendMail } from "./mailer";
 import { pageReserve } from "./pagemail";
 import type { PaidMailer } from "./stripehook";
 
-/** The button: the ticket page "It's yours". With the key (OPEN_KEY on) its Open myPod joins this Mac. */
+/**
+ * The button: the ticket page "It's yours". With the key (OPEN_KEY on) its Open myPod joins this Mac.
+ * `?in=1` stays with the key: when a mail program or the click tracking drops the # part, the page
+ * still says "It's yours", as with the key off, and never "That didn't work" (#1486).
+ */
 export function paidLink(key: string | null) {
-  return key ? `https://getmypod.app/thanks#k=${key}` : "https://getmypod.app/thanks?in=1";
+  return `https://getmypod.app/thanks?in=1${key ? `#k=${key}` : ""}`;
 }
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
