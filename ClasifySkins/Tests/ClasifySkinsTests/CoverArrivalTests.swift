@@ -13,6 +13,18 @@ import Testing
 @MainActor @Suite(.serialized, .windowTurn) struct CoverArrivalTests {
     typealias Colors = MenuSquareTests.SlideColors
 
+    /// The phone's measures with a phone's pixels: over 300 pixels a cover asks for its large picture
+    /// (`CoverSize.ids`), whatever the Mac's display (Codex on #1544).
+    static var measures: PocketMeasures {
+        var m = PocketMeasures.phone
+        // 3 pixels a point in all: 432 for a Cover Flow cover, so the small picture may stand in too.
+        m.pointsPerUnit = 3 / max(NSScreen.main?.backingScaleFactor ?? 1, 1)
+        return m
+    }
+    /// The large picture was asked for and given.
+    static var largeGiven = 0
+    static func give(_ image: CGImage) -> CGImage { largeGiven += 1; return image }
+
     final class Model: ObservableObject {
         @Published var state: AppState
         @Published var there = false
@@ -29,11 +41,11 @@ import Testing
         var body: some View {
             let there = model.there, large = model.large
             PocketScreen(state: model.state, bezel: false)
-                .environment(\.pocketMeasures, .phone)
+                .environment(\.pocketMeasures, CoverArrivalTests.measures)
                 .environment(\.moveDriver, driver)
                 .environment(\.artwork, Artwork { id in
                     guard let largeImage, id.hasPrefix("large") else { return there ? image : nil }
-                    return large ? largeImage : nil
+                    return large ? CoverArrivalTests.give(largeImage) : nil
                 })
                 .environment(\.reduceMotionOverride, false)
                 .frame(width: Pocket.screenWidth, height: MenuSquareTests.Move.size.height, alignment: .topLeading)
@@ -238,6 +250,7 @@ import Testing
         let rig = try Rig(s, twoPictures: true)
         defer { rig.close() }
         var back = 0, worst = 0.0
+        Self.largeGiven = 0
         for n in 0..<Self.tries {
             rig.model.there = gap < 0
             rig.model.large = gap < 0
@@ -270,6 +283,7 @@ import Testing
                 }
             }
         }
+        #expect(Self.largeGiven > 0, "the large picture is never asked for")
         print("cover arrival moving, gap \(gap): back in \(back) of \(Self.tries) tries, worst fall \(Int(worst)) %")
         #expect(back == 0, "covers go back to the square in \(back) of \(Self.tries) tries, worst fall \(Int(worst)) %")
     }
