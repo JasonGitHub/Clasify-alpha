@@ -499,7 +499,7 @@ struct ClickWheel: View {
 
     /// CLA-414: an input of the drag.
     private func send(_ action: Action) {
-        if Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, input) } else { input(action) }
+        if !WheelAsMain.on, Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, WheelAsMain.timed(input)) } else { input(action) }
     }
 
     /// CLA-414: on the iPhone the drag's inputs go out just after the touch event (`afterTouch`). Not in
@@ -766,11 +766,12 @@ extension View {
     }
 }
 
-/// CLA-414, check only, never to merge: how the drag sends its inputs. `main`: inside the touch event, as on main.
-public enum WheelSends: String, CaseIterable { case main, loop, queue; @MainActor public static var now = WheelSends.loop
+/// CLA-414, check only, never to merge: the drag sends its inputs inside the touch event, as on main.
+@MainActor public enum WheelAsMain {
+    public static var on = false
     /// From the drag's event to the store, in ms.
-    @MainActor public static var waits: [Double] = []
-    @MainActor static func timed(_ input: @escaping @MainActor (Action) -> Void) -> @MainActor (Action) -> Void {
+    public static var waits: [Double] = []
+    static func timed(_ input: @escaping @MainActor (Action) -> Void) -> @MainActor (Action) -> Void {
         let from = ProcessInfo.processInfo.systemUptime
         return { waits.append((ProcessInfo.processInfo.systemUptime - from) * 1000); input($0) }
     }
