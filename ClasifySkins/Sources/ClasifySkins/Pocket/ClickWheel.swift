@@ -154,7 +154,7 @@ struct ClickWheel: View {
     }
 
     init(
-        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
+        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, letters: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
@@ -168,6 +168,7 @@ struct ClickWheel: View {
         _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
         self.input = input
         self.follows = follows
+        self.letters = letters
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
         self.labelSpots = labelSpots
