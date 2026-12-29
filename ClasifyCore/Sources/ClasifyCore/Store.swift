@@ -260,6 +260,7 @@ public final class Store {
     /// the finger's moves themselves never click. `onWheelStep` stays the wheel's own step.
     @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
     @ObservationIgnored var flowStepper: Task<Void, Never>?
+    @ObservationIgnored let letterEnd = LetterEnd()  // #1491: the big letter's exact end on the iPhone
     /// #1240: the album screen strip's glide after a lift, one click and tap per album that it
     /// brings to the middle (`innerSteps`); a new finger action or another glide ends it.
     @ObservationIgnored var innerTicker: Task<Void, Never>?
@@ -678,6 +679,7 @@ public final class Store {
         timeline.record(action, from: before, to: state, at: now)
         marksSavesAndSounds(action, from: before, now: now)
         logPlay(action, from: before, effects: effects, now: now)
+        if before.letterUntil != state.letterUntil { letterEnd.follow(self) }
         for effect in effects { runEffect(effect, for: action, before: before, now: now, stateSeconds: stateSeconds) }
     }
 

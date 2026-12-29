@@ -111,8 +111,9 @@ import Testing
     }
 
     /// Cover Flow on `start`, then `steps` fast steps forward and `back` steps back (0.05 s apart)
-    /// from t = 1, the letter's time-out and the glide to rest, at 60 fps until `end`.
-    func spin(steps: Int, back: Int = 0, end: Double, start: Int = 2,
+    /// from t = 1, the letter's time-out and the glide to rest, at 60 fps until `end`. At `moved`
+    /// the thumb moves by 4 degrees, which keeps the letter for 0.5 s more (#1491).
+    func spin(steps: Int, back: Int = 0, moved: Double? = nil, end: Double, start: Int = 2,
               each: (SpinFrame) throws -> Void = { _ in }) rethrows -> [SpinFrame] {
         var (s, _) = letterLibrary()
         s.top.sel = start
@@ -127,6 +128,7 @@ import Testing
                 reduceAt(&s, .wheel(next.1), next.0)
                 real.retarget(Double(s.top.sel), now: next.0)
             }
+            if let moved, n == Int(moved * 60) { reduceAt(&s, .wheelThumb(.moved), t) }
             reduceAt(&s, .tick, t)
             let frame = SpinFrame(t: t, state: s, realPos: real.rests(at: t) ? real.target : real.pos(at: t))
             frames.append(frame)
@@ -181,7 +183,7 @@ import Testing
     /// cover, side or middle, changes.
     @Test func whenTheLetterGoesTheCoversStay() throws {
         let (_, art) = letterLibrary()
-        let frames = spin(steps: 20, end: 3.8, each: { _ in })
+        let frames = spin(steps: 20, moved: 2.4, end: 3.8, each: { _ in })
         let up = try #require(frames.last { $0.state.coverFlowLetter != nil })
         let gone = try #require(frames.last)
         #expect(gone.state.coverFlowLetter == nil && gone.state.top.sel == up.state.top.sel)
@@ -233,7 +235,7 @@ import Testing
                     try once("letter-comes", f, when: came.map { f.t >= $0 + 0.07 } ?? false)
                     try once("mid-spin-a", f, when: f.t >= lastStep - 0.2)
                     try once("mid-spin-b", f, when: taken.contains("mid-spin-a") && f.t >= lastStep - 0.2 + 1.0 / 60)
-                    try once("stop-letter-up", f, when: f.t >= lastStep + 0.8)
+                    try once("stop-letter-up", f, when: f.t >= lastStep + 0.4)
                     try once("letter-gone", f, when: f.t >= 3.4)
                 }
                 #expect(taken.count == 6, "\(phone.name): states drawn \(taken.sorted())")

@@ -9,6 +9,9 @@ struct ClickWheel: View {
     /// CLA-370: the screen follows the thumb (`AppState.wheelFollows`): on the phone a turn sends
     /// `.wheelFollow` with its angle in place of `.wheel` detents (not with Reduce Motion on).
     var follows = false
+    /// #1491: the big letter shows and stays while the thumb turns (`AppState.lettersFollowThumb`):
+    /// the touch, each 4 degrees of the turn and the lift send `.wheelThumb`.
+    var letters = false
     /// Silver: a white wheel with gray labels. Black: a dark gray wheel with near white labels.
     var color = DeviceColor.silver
     /// False in snapshot tests, which cannot draw the AppKit scroll view.
@@ -151,7 +154,7 @@ struct ClickWheel: View {
     }
 
     init(
-        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
+        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, letters: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
@@ -165,6 +168,7 @@ struct ClickWheel: View {
         _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
         self.input = input
         self.follows = follows
+        self.letters = letters
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
         self.labelSpots = labelSpots
@@ -287,6 +291,8 @@ struct ClickWheel: View {
         var follow: Double?
         /// CLA-370: this touch followed: its late events after the lift send no `.wheel` steps.
         var followed = false
+        /// #1491: the turn's whole angle, and where and when `.wheelThumb(.moved)` was last sent.
+        var angle = 0.0, mark = 0.0, markedAt = Date.distantPast
     }
 
     @State private var turn: Turn?
@@ -538,6 +544,11 @@ struct ClickWheel: View {
         t.last = now
         t.turned += delta
         t.moved += abs(delta)
+        t.angle += delta
+        if letters && !lifted && LetterThumb.moved(to: t.angle, from: t.mark, since: value.time.timeIntervalSince(t.markedAt)) {
+            (t.mark, t.markedAt) = (t.angle, value.time)  // before this event's steps
+            input(.wheelThumb(.moved))
+        }
         if Self.followsTurn(follows: follows, phone: flat != nil, reduceMotion: reduceMotion, turning: lean.turn > 0) {
             // CLA-370: from the moment the press became a turn, the strip follows its angle. The
             // input count goes on per 24 degrees, as the wheel's steps.
@@ -606,6 +617,7 @@ struct ClickWheel: View {
         upGiven = false
         feelDown(zone)  // CLA-249: the firm tap, center included
         startHold(on: zone)  // CLA-278
+        if letters { input(.wheelThumb(.down)) }  // #1491
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
 
@@ -627,6 +639,7 @@ struct ClickWheel: View {
         guard touched, !lifted else { return }
         lifted = true
         endFollow()  // CLA-370: at the real lift
+        if letters { input(.wheelThumb(.lifted)) }  // #1491
         hold.release()  // CLA-278: a lift before the time is a short press
         liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
@@ -650,6 +663,7 @@ struct ClickWheel: View {
         holdTimer = nil
         holdStarted = false
         endFollow()  // CLA-370: when UIKit's lift did not come
+        if letters { input(.wheelThumb(.lifted)) }  // #1491: also after a step that came after UIKit's lift
         let held = hold.lift()  // the lift after a fired hold sends nothing (CLA-278, #809)
         if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
         turn = nil

@@ -88,28 +88,33 @@ extension ReducerRun {
     /// needs one full circle in one go (a turn back counts again). True when the letter shows
     /// after it. CLA-370: the thumb's follow counts its own 24-degree steps here too.
     @discardableResult mutating func countWheelStep(_ sign: Int) -> Bool {
-        let spin = s.features.fastSpin
+        let thumb = s.features.letterThumb
+        if let thumb, s.letterUntil > 0 { s.letterUntil = now + thumb.rest; return true }
+        let spin = top.screen == .coverFlow ? s.features.fastSpin : .phoneLists  // only the iPhone's lists count
         if spin.oneWay && s.coverFlowStepSign != sign { s.coverFlowSteps = [] }
         s.coverFlowStepSign = sign
         s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(spin.steps))
         let fast = s.coverFlowSteps.count == spin.steps && now - s.coverFlowSteps[0] <= spin.time
-        if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
+        if fast || s.letterUntil > 0 { s.letterUntil = now + (thumb?.rest ?? letterTime) }
+        // #1491: after these letters the next ones need a whole new turn.
+        if fast && thumb != nil { s.coverFlowSteps = []; s.letterSteps = 0 }
         return s.letterUntil > 0
     }
-    /// #1473: a wheel step on Artists, Albums or Songs. It counts toward a full circle, by Cover
-    /// Flow's own rule. While the letter shows, the step goes to the first item of the next or
-    /// previous letter, on the top row (at the list's end: as high as the list allows). False:
-    /// the step moves rows, as on every other list.
+    /// #1473: a wheel step on Artists, Albums or Songs. It counts toward `FastSpin.phoneLists`.
+    /// While the letter shows, each second step goes to the first item of the next or previous
+    /// letter, on the top row (at the list's end: as high as the list allows). False: the step
+    /// moves rows, as on every other list, also at the last letter (#1491).
     @inline(never) mutating func moveByLetter(_ d: Int) -> Bool {
         guard d != 0, let list = s.letterList, list.count > 0 else { return false }
         if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }  // before its tick
         let jumps = s.letterUntil > 0
         var sel = clamp(top.sel, 0, list.count - 1)
+        var scrolls = false
         for _ in 0..<abs(d) {
-            if jumps { sel = AppState.letterJump(from: sel, by: d.signum(), in: list) }
+            if jumps { if let to = letterStep(d.signum(), from: sel, in: list) { sel = to } else { scrolls = true } }
             countWheelStep(d.signum())
         }
-        guard jumps else { return false }
+        guard jumps, !scrolls || sel != top.sel else { return false }
         if sel != top.sel {
             top.sel = sel
             top.off = min(sel, max(list.count - s.shownRows, 0))
@@ -130,9 +135,10 @@ extension ReducerRun {
         let albums = s.coverFlowAlbums
         guard !albums.isEmpty else { return }
         var sel = clamp(top.sel, 0, albums.count - 1)
+        if s.lettersFollowThumb && now > s.letterUntil { s.letterUntil = 0 }  // before its tick
         for _ in 0..<abs(d) {
-            if wheel && s.letterUntil > 0 {
-                sel = AppState.letterJump(from: sel, by: d.signum(), in: albums)
+            if wheel && s.letterUntil > 0, let to = letterStep(d.signum(), from: sel, in: LetterList(albums)) {
+                sel = to
             } else {
                 sel = clamp(sel + d.signum(), 0, albums.count - 1)
             }

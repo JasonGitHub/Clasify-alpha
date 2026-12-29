@@ -736,6 +736,8 @@ struct FlowState: Equatable, Sendable {
     var caught = false
     /// CLA-369: the direction of the last Cover Flow wheel step (-1 or 1; 0 before one).
     var stepSign = 0
+    /// #1491: the wheel steps toward the next letter (`AppState.letterSteps`).
+    var letterSteps = 0
     /// CLA-370: the thumb's follow of the strip (`AppState.wheelFollow`).
     var follow: WheelFollow?
 }
