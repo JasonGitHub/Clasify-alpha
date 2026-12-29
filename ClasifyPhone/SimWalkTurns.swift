@@ -12,8 +12,6 @@ extension SimWalkRun {
     func listTurns() async {
         let first = await account(SimWalkLarge())
         SimWalkLibrary.large?.catalog.open()
-        // The window is dark, as with the iPhone's Dark Mode: the app sends `.systemLook` itself.
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.overrideUserInterfaceStyle = .dark
         step("turn library", first)
         PlayLog.shared.add("simwalk turn: Reduce Motion \(UIAccessibility.isReduceMotionEnabled ? "ON, the still version" : "off")")
         let on = Array(repeating: 1, count: 24)
@@ -23,26 +21,31 @@ extension SimWalkRun {
             Turn(name: "letters-back", gap: 0.04, steps: on + on + (on + on).map { -$0 }, thumb: true),
         ]
         let films = await film("start")
-        for turn in turns { await run(turn) }
-        // The made finger: degrees for each frame, the frames of each swipe, how often, main thread stall in ms.
-        await finger("finger-slow", degrees: 8, frames: 90)
-        await finger("finger-quick", degrees: 18, frames: 80)
-        await finger("finger-fast", degrees: 40, frames: 40)
-        await finger("finger-swipes", degrees: 22, frames: 8, swipes: 10)
-        await finger("finger-swipes-stall", degrees: 40, frames: 6, swipes: 10, stall: 25)
-        await finger("finger-stall", degrees: 36, frames: 40, stall: 40)
-        await finger("finger-back", degrees: 24, frames: 60, back: true)
+        PlayLog.shared.add("simwalk turn: letters in lists \(s.features.letterLists ? "on" : "off")")
+        // Dark first, as Jason's picture: the app sends `.systemLook` itself.
+        for (look, style) in [("dark", UIUserInterfaceStyle.dark), ("light", .light)] {
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.overrideUserInterfaceStyle = style
+            for turn in turns { await run(turn, look) }
+            // The made finger: degrees for each frame, the frames of each swipe, how often, main thread stall in ms.
+            await finger("\(look) finger-slow", degrees: 8, frames: 90)
+            await finger("\(look) finger-quick", degrees: 18, frames: 80)
+            await finger("\(look) finger-fast", degrees: 40, frames: 40)
+            await finger("\(look) finger-swipes", degrees: 22, frames: 8, swipes: 10)
+            await finger("\(look) finger-swipes-stall", degrees: 40, frames: 6, swipes: 10, stall: 25)
+            await finger("\(look) finger-stall", degrees: 36, frames: 40, stall: 40)
+            await finger("\(look) finger-back", degrees: 24, frames: 60, back: true)
+        }
         await leak()
         if films { _ = await film("stop") }
         step("turn end", await account(nil))
     }
 
-    private func run(_ turn: Turn) async {
-        step("turn open \(turn.name)", await open({ $0 == .songs }, { if case .tracks = $0 { true } else { false } }))
+    private func run(_ turn: Turn, _ look: String) async {
+        step("turn open \(look) \(turn.name)", await open({ $0 == .songs }, { if case .tracks = $0 { true } else { false } }))
         _ = await until(10) { !self.s.top.loading && self.s.rows(for: self.s.top).count >= SimWalkLarge.own.count }
         await wait(2)  // the slide, the shapes and the scroll bar have ended
         let rest = Self.layers()
-        PlayLog.shared.add("simwalk turn \(turn.name): at rest \(Self.text(rest))")
+        PlayLog.shared.add("simwalk turn \(look) \(turn.name): at rest \(Self.text(rest))")
         var most: [Int: Int] = [:], faults = 0
         for (i, d) in turn.steps.enumerated() {
             if turn.thumb, s.lettersFollowThumb { send(.wheelThumb(.moved)) }
@@ -52,17 +55,17 @@ extension SimWalkRun {
             for (y, n) in now { most[y] = max(most[y] ?? 0, n) }
             if now.values.reduce(0, +) > rest.values.reduce(0, +) + 6 {
                 faults += 1
-                if faults <= 6 { PlayLog.shared.add("simwalk turn \(turn.name): step \(i) sel \(s.top.sel) off \(s.top.off) \(Self.text(now))") }
+                if faults <= 6 { PlayLog.shared.add("simwalk turn \(look) \(turn.name): step \(i) sel \(s.top.sel) off \(s.top.off) \(Self.text(now))") }
             }
         }
-        PlayLog.shared.add("simwalk turn \(turn.name): sel \(s.top.sel) off \(s.top.off), most \(Self.text(most))")
+        PlayLog.shared.add("simwalk turn \(look) \(turn.name): sel \(s.top.sel) off \(s.top.off), most \(Self.text(most))")
         await wait(0.1)
-        PlayLog.shared.add("simwalk turn \(turn.name): 0.1 s after \(Self.text(Self.layers()))")
+        PlayLog.shared.add("simwalk turn \(look) \(turn.name): 0.1 s after \(Self.text(Self.layers()))")
         await wait(2)
         let end = Self.layers()
-        PlayLog.shared.add("simwalk turn \(turn.name): 2 s after \(Self.text(end))")
+        PlayLog.shared.add("simwalk turn \(look) \(turn.name): 2 s after \(Self.text(end))")
         // The steps with more layers than at rest are in the log; only rows that stay fail the step.
-        step("turn \(turn.name) (\(faults) steps with more layers)", end.values.reduce(0, +) <= rest.values.reduce(0, +) + 6)
+        step("turn \(look) \(turn.name) (\(faults) steps with more layers)", end.values.reduce(0, +) <= rest.values.reduce(0, +) + 6)
         _ = await backToMain()
     }
 
