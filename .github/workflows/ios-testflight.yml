@@ -38,7 +38,7 @@ jobs:
       # version. Jason picked 0.5 (2026-12-28 21:06 JST; 0.3 is approved for the store and closed). The target says 1.0. Keep it the same as
       # APP_VERSION in ios-beta-review.yml. A branch release/<version> must say its own version here,
       # and main must say a higher one after a freeze (the step "Check the lane" tests the branch).
-      APP_VERSION: "0.3.1"
+      APP_VERSION: "0.3.2"
       TEAM_ID: 6GDHV9227A
       # The store build's compile flag: empty for a normal build (the Click lab stays in).
       STORE_FLAG: ${{ inputs.store && 'PHONE_STORE' || '' }}
