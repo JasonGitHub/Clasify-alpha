@@ -180,7 +180,7 @@ struct InnerAlbumFrame: View {
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         let layout = InnerLayout(width: size.width, height: size.height)

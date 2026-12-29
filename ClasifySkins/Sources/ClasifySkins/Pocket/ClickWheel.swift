@@ -325,7 +325,7 @@ struct ClickWheel: View {
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
     @Environment(\.wheelFeel) private var wheelFeel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     /// CLA-119: the app's own device, whose keys the 3D front's picture shows (`WheelLook.live`).
     private var live: Bool { catchesScroll && !preview }
@@ -720,7 +720,7 @@ struct WheelTilt: GeometryEffect {
 private struct GlowingLabel<Label: View>: View {
     let from: Double
     let label: Label
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
