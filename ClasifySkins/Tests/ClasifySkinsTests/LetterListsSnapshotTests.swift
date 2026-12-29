@@ -19,7 +19,7 @@ import Testing
     /// 60 names, 5 for each of 12 letters, each an artist, an album and a song.
     func library() -> AppState {
         var s = PocketSnapshotTests().phoneLibrary()
-        s.setupDone = true; s.songsScope = .libraryOnly
+        s.setupDone = true; s.letterListsOn = true; s.songsScope = .libraryOnly
         let words = ["Amber", "Beacon", "Copper", "Drift", "Ember", "Falcon", "Garden", "Harbor", "Island", "Juniper", "Kite", "Lantern"]
         let names = words.flatMap { w in ["Avenue", "Hours", "Lights", "Rooms", "Weather"].map { "\(w) \($0)" } }
         let songs = names.enumerated().map { i, name in
@@ -109,7 +109,7 @@ import Testing
                 var gone = s
                 gone.letterUntil = 0
                 var off = gone
-                off.letterListsOff = true
+                off.letterListsOn = false
                 for (look, scheme) in [("white", ColorScheme.light), ("dark", .dark)] {
                     let picture = try shots.shot(s, phone, scheme, art), after = try shots.shot(gone, phone, scheme, art)
                     try save(picture, "\(phone.name)-\(name)-\(look)")

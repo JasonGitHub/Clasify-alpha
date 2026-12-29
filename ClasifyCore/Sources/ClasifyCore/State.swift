@@ -395,8 +395,8 @@ public struct AppState: Equatable, Sendable {
     public internal(set) var systemDark = false
     /// CLA-406: turns `Features.artistAlbums` off. Only tests set it.
     public var artistAlbumsOff = false
-    /// #1473: turns `Features.letterLists` off. Only tests set it.
-    public var letterListsOff = false
+    /// #1473: turns `Features.letterLists` on. Only tests set it. A reset keeps it.
+    public var letterListsOn = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
