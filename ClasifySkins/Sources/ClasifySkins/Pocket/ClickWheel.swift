@@ -373,7 +373,7 @@ struct ClickWheel: View {
     /// The wheel, its labels, the lights and the center. CLA-229: the iPhone's leans as one piece.
     @ViewBuilder private var face: some View {
         if flat != nil {
-            parts.modifier(WheelTilt(lean: lean, perspective: Flat.perspective * wheelSize / Flat.mockWheel))
+            parts.modifier(WheelTilt(lean: WheelArm.now == .noEffect ? Lean() : lean, perspective: Flat.perspective * wheelSize / Flat.mockWheel))
         } else {
             parts
         }
@@ -409,8 +409,8 @@ struct ClickWheel: View {
             if let flat {
                 // CLA-239 (Jason 00:22 JST 12-13): over the labels, so MENU and the icons darken
                 // with the ring; under the finger dot and the center.
-                spot(Flat.pressSpot, at: lean.pressSpot, strength: lean.press * flat.spots)
-                spot(Flat.turnSpot, at: lean.turnSpot, strength: lean.turn * flat.spots)
+                spot(Flat.pressSpot, at: lean.pressSpot, strength: WheelArm.now == .noEffect ? 0 : lean.press * flat.spots)
+                spot(Flat.turnSpot, at: lean.turnSpot, strength: WheelArm.now == .noEffect ? 0 : lean.turn * flat.spots)
             }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
@@ -513,7 +513,7 @@ struct ClickWheel: View {
         if turn == nil, !touched {
             startHold(on: start)  // CLA-278: the Mac's mouse press, or a touch with no UIKit down
             pressed = start
-            if flat != nil, start != nil { withAnimation(Flat.down) { lean = .press(at: value.startLocation, size: wheelSize) } }
+            if flat != nil, start != nil { WheelArm.tilt(Flat.down) { lean = .press(at: value.startLocation, size: wheelSize) } }
             feelDown(start)  // CLA-249: when UIKit's touch-down did not come
             // CLA-239: does a press reach the tip on the phone, and how late does the first event
             // come? (The play log is off on the Mac.)
@@ -522,6 +522,7 @@ struct ClickWheel: View {
                     + "\(Self.age(of: value)) ms old, moved \(Int(hypot(value.translation.width, value.translation.height))) pt")
             }
         }
+        var tilted: (@MainActor (@MainActor () -> Void) -> Void)?
         if flat != nil, !lifted,
            lean.turn > 0 || hypot(value.translation.width, value.translation.height) > Flat.turnStart * wheelSize / Flat.mockWheel {
             if lean.turn == 0, let t = turn {  // CLA-239: the press became a turn
@@ -534,7 +535,12 @@ struct ClickWheel: View {
             let next = Lean.turn(at: value.location, size: wheelSize,
                                  band: TurnBand.next(turning ? lean.band : nil, reach: Lean.toward(value.location, size: wheelSize).2, dt: dt))
             turnAt = value.time
-            withAnimation(Self.turnAnimation(turning: turning)) { lean = next }
+            let animation = Self.turnAnimation(turning: turning)
+            if WheelArm.now == .oneBlock {
+                tilted = { send in withAnimation(animation) { lean = next; send() } }
+            } else {
+                WheelArm.tilt(animation) { lean = next }
+            }
         }
         var t = turn ?? Turn(last: angle(of: value.startLocation), down: value.time)
         let now = angle(of: value.location)
@@ -559,8 +565,11 @@ struct ClickWheel: View {
         } else {
             if t.follow != nil { t.follow = nil; input(.wheelFollowEnd) }  // the screen no longer follows
             if t.followed { t.turned = 0 }  // a followed touch sends no steps after it
-            while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
-            while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
+            var steps: [Int] = []
+            while t.turned >= Self.detent { t.turned -= Self.detent; steps.append(1) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; steps.append(-1) }
+            let send: @MainActor () -> Void = { [steps] in for d in steps { input(.wheel(d)); input(.inputUsed(.wheelDrag)) } }
+            if let tilted { tilted(send) } else { WheelArm.steps(send) }
         }
         if t.moved > Self.clickSlop { pressed = nil }
         hold.move(to: lean.turn > 0 ? nil : zone(at: value.location), moved: t.moved)  // CLA-278: a turn ends it
@@ -612,7 +621,7 @@ struct ClickWheel: View {
         touchedAt = ProcessInfo.processInfo.systemUptime
         let zone = zone(at: point)
         pressed = zone
-        if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(at: point, size: wheelSize) } }
+        if let zone, zone != .center { WheelArm.tilt(Flat.down) { lean = .press(at: point, size: wheelSize) } }
         feltDown = false  // a new touch
         upGiven = false
         feelDown(zone)  // CLA-249: the firm tap, center included
@@ -643,7 +652,7 @@ struct ClickWheel: View {
         hold.release()  // CLA-278: a lift before the time is a short press
         liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
-        withAnimation(Flat.release) { lean = lean.rest }
+        WheelArm.tilt(Flat.release) { lean = lean.rest }
         PlayLog.shared.add("wheel touch up after \(Int((ProcessInfo.processInfo.systemUptime - touchedAt) * 1000)) ms")
     }
 
@@ -672,7 +681,7 @@ struct ClickWheel: View {
         lifted = false
         feltDown = false
         upGiven = false
-        if flat != nil, lean != lean.rest { withAnimation(Flat.release) { lean = lean.rest } }
+        if flat != nil, lean != lean.rest { WheelArm.tilt(Flat.release) { lean = lean.rest } }
     }
 }
 
