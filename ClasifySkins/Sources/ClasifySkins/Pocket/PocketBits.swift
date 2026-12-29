@@ -18,7 +18,7 @@ struct HintTip: View {
     let from: Double
     /// On Now Playing, so the tip takes the time bar's place.
     var onNow = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     /// CLA-305: on Now Playing the tip rides with the bottom row.

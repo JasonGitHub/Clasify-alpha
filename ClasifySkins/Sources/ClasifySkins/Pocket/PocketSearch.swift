@@ -58,7 +58,7 @@ struct PocketSearch: View {
 /// The white field: a magnifier, the typed text and a blue caret that blinks every 1.05 s.
 struct SearchField: View {
     let query: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
 
     var body: some View {
@@ -245,7 +245,7 @@ struct LetterStrip: View {
     let index: Int
     /// The strip's place in letters, counted on past Z: it slides from one to the next.
     @State private var place: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
 
     var body: some View {

@@ -149,7 +149,7 @@ struct PocketHello: View {
     /// The device has not arrived yet (change 288): Hello waits at its start, with nothing
     /// written, whatever the clock says.
     var waiting = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// A fixed clock for snapshot tests, in the same time as `helloAt`.
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval

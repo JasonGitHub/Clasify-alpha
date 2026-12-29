@@ -96,7 +96,7 @@ struct InnerStateLayer: View {
     let layout: InnerLayout
     var time: Double?
     var input: @MainActor (Action) -> Void = { _ in }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         let look = state.innerLook

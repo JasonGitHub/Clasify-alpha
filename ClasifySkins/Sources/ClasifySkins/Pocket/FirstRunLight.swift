@@ -300,7 +300,7 @@ struct PlayHintLabel<Label: View>: View {
     let key: String
     var hint = FirstRunLight.Hint.white
     let label: Label
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.animationTime) private var fixedTime

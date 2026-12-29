@@ -237,7 +237,7 @@ struct FirstHelloView: View {
     var waiting = false
     /// The opening plays first: Hello writes from 1.75 s.
     var opens = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     @Environment(\.pocketPreview) private var preview

@@ -14,7 +14,7 @@ struct InnerBar: View {
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     /// The mock's `.ic`: 44 x 44 touch areas; the arrows 24; the play and pause marks 25, no ring.
     static let button: CGFloat = 44, arrow: CGFloat = 24, mark: CGFloat = 25

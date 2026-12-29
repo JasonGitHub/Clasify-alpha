@@ -431,7 +431,7 @@ struct FirstMusicView: View {
     /// word's middle at 106 (`PocketMeasures.welcomeSilk`, `welcomeWordY`); elsewhere 1 and 142.
     @Environment(\.pocketMeasures.welcomeSilk) private var welcomeSilk
     @Environment(\.pocketMeasures.welcomeWordY) private var welcomeWordY
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     @Environment(\.artwork) private var artwork

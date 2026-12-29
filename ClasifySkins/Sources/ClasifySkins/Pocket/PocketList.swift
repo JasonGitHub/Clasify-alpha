@@ -251,7 +251,7 @@ struct Marquee: View {
     let loop: Double
     /// With a type: the copies at final pixels on the phone (`SharpText`).
     var type: PocketType?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
     @State private var start = Date.timeIntervalSinceReferenceDate

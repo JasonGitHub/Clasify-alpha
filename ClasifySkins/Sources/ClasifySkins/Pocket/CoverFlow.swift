@@ -12,7 +12,7 @@ struct PocketCoverFlow: View {
     var input: @MainActor (Action) -> Void = { _ in }
     /// False from a screen move until the cover flight's 0.4 s end (`PocketScreen.landedSeq`).
     var landed = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.artwork) private var artwork
     /// CLA-202: the covers' pixels pick the default or the large cover (`CoverSize.album`).
     @Environment(\.pocketMeasures) private var m
@@ -632,7 +632,7 @@ struct LetterBox: View {
     var soft = false
     /// The letter that fades out after the spin ends.
     @State private var last = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// CLA-202: centered over the middle cover (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
     @Environment(\.pocketPalette) private var palette
