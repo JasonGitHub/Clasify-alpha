@@ -30,6 +30,7 @@ enum Limit {
     static let cut = 0.25           // a fade shorter than this is a cut (the real one takes 0.6 s)
     static let lineJump = 14.0      // film pixels; the pan moves about 26 a second
     static let panTime = 1.5, panLeast = 10.0  // in each 1.5 s the line moves at least so many pixels
+    static let bare = 0.5           // seconds that the start may show no cover's color
     static let cell = 40            // grey levels that make a cell different
     static let row = 0.03           // the part of a row's cells that may differ
     static let screenSame = 0.01, screenOther = 0.05
@@ -98,17 +99,20 @@ func checkStart(_ all: [Shot]) -> Report {
         covers.remove(at: k)
     }
     for c in covers { r.say("cover \(c.color.map { f($0, 0) }.joined(separator: " ")) from \(f(shots[c.from].t - first.t)) to \(f(shots[c.to].t - first.t)) s") }
-    // The frames before the first cover holds. The menu may come in from a plain grey, so they may be
-    // paler than the cover, but not have another cover's hue, and not for long.
+    // The frames before the first cover holds. iOS brings the app in from black, longer on a slow
+    // Mac, so they may be paler or darker than the cover. Another cover's hue is a fault, and so is
+    // a menu that stays without a cover's color.
     if let one = covers.first, one.from > 0 {
         func hue(_ c: [Double]) -> [Double] { let grey = c.reduce(0, +) / Double(c.count); return c.map { $0 - grey } }
         let own = hue(one.color), size = own.reduce(0) { $0 + $1 * $1 }, lead = shots[..<one.from]
+        var bare = first
         r.say("before it \(lead.count) frames, the first is \(first.cover.map { f($0, 0) }.joined(separator: " "))")
         for shot in lead {
             let seen = hue(shot.cover), part = min(max(zip(seen, own).reduce(0) { $0 + $1.0 * $1.1 } / max(size, 1), 0), 1)
             if distance(seen, own.map { $0 * part }) > Limit.offLine { r.fault("at \(f(shot.t - first.t)) s another cover shows before the first one", shot); break }
+            if part < 0.5 { bare = shot }
         }
-        if shots[one.from].t - first.t > Limit.cut { r.fault("the first cover holds only at \(f(shots[one.from].t - first.t)) s", first) }
+        if bare.t - first.t > Limit.bare { r.fault("no cover shows until \(f(bare.t - first.t)) s", bare) }
     }
     for (k, (p, q)) in zip(covers, covers.dropFirst()).enumerated() {
         let way = shots[p.to...q.from], at = f(shots[p.to].t - first.t), length = distance(p.color, q.color)
