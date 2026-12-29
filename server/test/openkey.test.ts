@@ -40,9 +40,9 @@ beforeEach(async () => {
 });
 
 describe("Open myPod key", () => {
-  it("is off on live and on the test server", () => {
+  it("is on, on live and on the test server", () => {
     const config = JSON.parse(wrangler.replace(/^\s*\/\/.*$/gm, "")) as { vars: Record<string, string>; env: { test: { vars: Record<string, string> } } };
-    expect([config.vars.OPEN_KEY, config.env.test.vars.OPEN_KEY]).toEqual(["0", "0"]);
+    expect([config.vars.OPEN_KEY, config.env.test.vars.OPEN_KEY]).toEqual(["1", "1"]);
   });
 
   it("is off unless OPEN_KEY is \"1\" and the secret is set", async () => {
