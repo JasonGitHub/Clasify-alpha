@@ -499,6 +499,7 @@ struct ClickWheel: View {
 
     /// CLA-414: an input of the drag.
     private func send(_ action: Action) {
+        if case .wheel = action { WheelAsMain.made.append(ProcessInfo.processInfo.systemUptime) }
         if !WheelAsMain.on, Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, WheelAsMain.timed(input)) } else { input(action) }
     }
 
@@ -772,6 +773,8 @@ extension View {
     public static var on = false
     /// From the drag's event to the store, in ms.
     public static var waits: [Double] = []
+    /// When the finger made each wheel step (`systemUptime`), in both ways.
+    public static var made: [Double] = []
     static func timed(_ input: @escaping @MainActor (Action) -> Void) -> @MainActor (Action) -> Void {
         let from = ProcessInfo.processInfo.systemUptime
         return { waits.append((ProcessInfo.processInfo.systemUptime - from) * 1000); input($0) }
