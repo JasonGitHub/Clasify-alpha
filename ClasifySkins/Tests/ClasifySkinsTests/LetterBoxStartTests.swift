@@ -10,17 +10,22 @@ import Testing
 /// letter must show alone: not the last spin's letter first, turning into the new one.
 ///
 /// `Kind` finds the cause. `.copy` is `LetterBox`'s text and fade written again here, `.identity` the
-/// same with a text that changes in one frame (`contentTransition(.identity)`).
+/// same with `contentTransition(.identity)` (it still mixed: first run), and `.still` the same with a
+/// text that takes no animation, so only the opacity around it fades.
 @MainActor @Suite(.serialized, .windowTurn) struct LetterBoxStartTests {
     final class Model: ObservableObject { @Published var letter: String? }
 
-    enum Kind: CaseIterable, Sendable { case app, copy, identity }
+    enum Kind: CaseIterable, Sendable { case app, copy, identity, still }
 
     struct Copy: View {
-        let letter: String?, identity: Bool
+        let letter: String?, kind: Kind
         @State private var last = ""
         @ViewBuilder var text: some View {
-            if identity { Text(letter ?? last).contentTransition(.identity) } else { Text(letter ?? last) }
+            switch kind {
+            case .identity: Text(letter ?? last).contentTransition(.identity)
+            case .still: Text(letter ?? last).transaction { $0.animation = nil }
+            default: Text(letter ?? last)
+            }
         }
         var body: some View {
             text
@@ -41,7 +46,7 @@ import Testing
                 Color.white
                 switch kind {
                 case .app: LetterBox(letter: model.letter, onList: true, soft: true)
-                case .copy, .identity: Copy(letter: model.letter, identity: kind == .identity)
+                default: Copy(letter: model.letter, kind: kind)
                 }
             }
             .frame(width: 62, height: 62)

@@ -95,8 +95,40 @@ import Testing
             + best.joined(separator: ", ")
     }
 
-    @Test(arguments: [ScreenGlass.white, .dark])
-    func aCoverThatLandsInATurnFadesInItsPlace(look: ScreenGlass) async throws {
+    /// The covers land in the update that also moves the strip, or in one of their own just before it.
+    enum Landing: CaseIterable, Sendable { case withTheStep, beforeTheStep }
+
+    /// The live picture, the empty and the full one, and the pixels outside in red, for a person to look at.
+    static func save(_ pictures: [(String, [UInt8])], outside: [UInt8], _ name: String) throws {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let scale = (Double(outside.count / 4) / (size.width * size.height)).squareRoot(), width = Int((size.width * scale).rounded())
+        for (part, bytes) in pictures + [("outside", outside)] {
+            let provider = try #require(CGDataProvider(data: Data(bytes) as CFData))
+            let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue)
+            let image = try #require(CGImage(
+                width: width, height: bytes.count / 4 / width, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false,
+                intent: .defaultIntent))
+            if let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("covers-land-\(name)-\(part).png"))
+            }
+        }
+    }
+
+    /// `now` in half its strength, with each pixel outside in red.
+    static func mask(_ now: [UInt8], _ empty: [UInt8], _ full: [UInt8]) -> [UInt8] {
+        var out = now.map { $0 / 2 + 64 }
+        for i in 0..<now.count where i % 4 != 3 {
+            let n = Int(now[i]), low = Int(min(empty[i], full[i])), high = Int(max(empty[i], full[i]))
+            guard n < low - 16 || n > high + 16 else { continue }
+            let p = i / 4 * 4
+            out[p] = 255; out[p + 1] = 0; out[p + 2] = 0
+        }
+        return out
+    }
+
+    @Test(arguments: [ScreenGlass.white, .dark], Landing.allCases)
+    func aCoverThatLandsInATurnFadesInItsPlace(look: ScreenGlass, landing: Landing) async throws {
         #expect(CoverArt.softFadeTime == 0.2)
         CoverArt.softFadeTime = 1  // so that a slow runner still reads it part way
         defer { CoverArt.softFadeTime = 0.2 }
@@ -115,22 +147,33 @@ import Testing
             #expect(TestWindow.shown(rig.window), "the \(name) window shows nowhere, so its picture may be old")
         }
 
+        var saved = false, landed = 0, before = Double(Self.start)
         var part = 0, line: [String] = [], last = (outside: 0, between: 0)
         for step in 0...Self.steps {
             let pos = Double(Self.start) + Double(step) * 0.2  // six covers on
             let wave = min(Self.waves, (step + 4) / 5)
+            if landing == .beforeTheStep && wave != landed {
+                live.show(states[wave], at: before)
+                try await BrightnessFadeTests.wait(1.0 / 30)
+            }
+            landed = wave
+            before = pos
             empty.show(states[0], at: pos)
             full.show(states[Self.waves], at: pos)
             live.show(states[wave], at: pos)
             try await BrightnessFadeTests.wait(1.0 / 30)
             let now = try live.bytes(), none = try empty.bytes(), all = try full.bytes()
             last = try Self.judge(now, none, all)
-            if last.outside > 0 { print("covers land in Cover Flow \(look), step \(step), outside: " + Self.place(now, none, all)) }
+            if last.outside > 0 { print("covers land in Cover Flow \(look), \(landing), step \(step), outside: " + Self.place(now, none, all)) }
+            if last.outside >= now.count / 2_000 && !saved {
+                saved = true
+                try Self.save([("live", now), ("empty", none), ("full", all)], outside: Self.mask(now, none, all), "\(look)-\(landing)-step\(step)")
+            }
             line.append("\(wave):\(last.outside):\(last.between)")
             if last.between > 400 { part += 1 }
-            #expect(last.outside < now.count / 2_000, "\(look), step \(step): \(last.outside) bytes of \(now.count) are neither square, cover nor between")
+            #expect(last.outside < now.count / 2_000, "\(look), \(landing), step \(step): \(last.outside) bytes of \(now.count) are neither square, cover nor between")
         }
-        print("covers land in Cover Flow \(look): landed:outside:between " + line.joined(separator: " "))
+        print("covers land in Cover Flow \(look), \(landing): landed:outside:between " + line.joined(separator: " "))
         #expect(part >= 4, "\(look): only \(part) reads with a cover part way: the covers cut in")
 
         try await BrightnessFadeTests.wait(1.5)
