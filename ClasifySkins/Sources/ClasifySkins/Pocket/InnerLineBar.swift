@@ -16,7 +16,7 @@ struct InnerLineSong<Cover: View>: View {
     let measures: InnerMeasures
     let cover: Cover
     let toast: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         let words = InnerSongLine.words(state, ref), room = CGFloat(measures.barSongWidth)
@@ -135,7 +135,7 @@ struct InnerProgressRow: View {
         return measures.barRowWidth - 16 - width(times.played) - width(times.left)
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         let times = Self.times(state, ref), held = state.innerLineShown != nil

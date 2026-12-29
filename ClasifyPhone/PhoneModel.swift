@@ -208,6 +208,7 @@ final class PhoneModel {
             Task { if let line = await leftOver.remove() { PlayLog.shared.add(line) } }
         }
         store.send(.launch)  // restores the stored login
+        artwork.appStarted(in: store.state)  // CLA-416: the last run's cover is there from the first frame
         PhoneFounder.ask(store)  // #1360: the founder line on About, in memory only
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.

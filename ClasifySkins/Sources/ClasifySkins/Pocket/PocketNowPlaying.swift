@@ -22,7 +22,7 @@ struct PocketNowPlaying: View {
     @Environment(\.artwork) private var artwork
     /// Dark Mode: the screen's colors.
     @Environment(\.pocketPalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// The last cover that showed, by cover ID. It stays while the next track's cover loads,
     /// and while the same cover loads again, so the square does not flash.
     @State private var lastCover: CoverArt.Shown?
@@ -523,7 +523,7 @@ struct NowLines: View {
     /// CLA-347: the seconds since the song filled the empty Now Playing: the lines fade in top to
     /// bottom (`LoadArrival.row`). Nil: at full.
     var age: Double? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     /// Dark Mode: the screen's colors.
     @Environment(\.pocketPalette) private var palette

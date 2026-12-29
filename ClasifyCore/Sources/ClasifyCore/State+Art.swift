@@ -35,6 +35,7 @@ extension AppState {
             if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
             pool = withoutExtraOwnCovers(pool)
         default:
+            if resumeSongComes, !rememberedArt.isEmpty { return }  // CLA-415: the remembered covers stay for it
             pool = artPool  // CLA-303: Cover Flow's albums and playlists
             // CLA-315 (Jason 01:11 JST 12-15: the cover changed several times on the first load):
             // the pool grows with each library read, and a bigger pool gave another set each time.
@@ -171,10 +172,16 @@ extension AppState {
     /// CLA-202: the main menu covers to keep for the next launch: the ones that show, while
     /// signed in, and only covers that `CoverDisk` keeps (Apple's image server). No song names or
     /// other library data. Empty when signed out, so the app forgets them.
+    /// CLA-415: with a song on screen, its cover only: the next launch brings the song back with Now
+    /// Playing on top, so its cover is there from the start and no other set shows before it.
     public var coversToRemember: [RememberedCover] {
         guard signedIn else { return [] }
-        return mainArt.compactMap { track in
-            track.coverID.map { RememberedCover(coverID: $0, largeCoverID: track.largeCoverID) }
-        }.filter(\.allowed)
+        func covers(_ tracks: [Track]) -> [RememberedCover] {
+            tracks.compactMap { track in
+                track.coverID.map { RememberedCover(coverID: $0, largeCoverID: track.largeCoverID) }
+            }.filter(\.allowed)
+        }
+        let playing = covers(current.flatMap { track($0) }.map { [$0] } ?? [])
+        return playing.isEmpty ? covers(mainArt) : playing
     }
 }
