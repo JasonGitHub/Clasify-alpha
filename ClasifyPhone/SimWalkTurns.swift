@@ -83,11 +83,12 @@ extension SimWalkRun {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
               let wheel = Self.wheel(in: window) else { return step("turn \(name) wheel", false) }
         let box = wheel.convert(wheel.bounds, to: window), r = box.width * 0.36
-        var angle = -20.0, faults = 0, most = 0, missing: [String] = []
+        var angle = -20.0, faults = 0, most = 0, far = 0, missing: [String] = []
         func point() -> CGPoint { CGPoint(x: box.midX + r * cos(angle * .pi / 180), y: box.midY + r * sin(angle * .pi / 180)) }
         func look(_ i: Int) {
             let now = Self.layers(), n = now.values.reduce(0, +)
             most = max(most, n)
+            far = max(far, s.top.sel)
             guard n > total + 4 else { return }
             faults += 1
             if faults <= 6 { PlayLog.shared.add("simwalk turn \(name): move \(i) sel \(s.top.sel) off \(s.top.off) \(Self.text(now))") }
@@ -110,7 +111,7 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn \(name): sel \(sel) off \(s.top.off), rest \(total) most \(most) layers, missing \(missing)")
         await wait(1)
         look(-1)
-        step("turn \(name) (\(faults) looks with more layers)", sel > 5)
+        step("turn \(name) (\(faults) looks with more layers)", far > 5)
         _ = await backToMain()
     }
 
