@@ -12,34 +12,28 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn: Reduce Motion \(UIAccessibility.isReduceMotionEnabled ? "on" : "off")")
         let films = await filmed("start")
         typealias Turn = (name: String, degrees: Double, frames: Int, swipes: Int)
-        let turns: [Turn] = [("quick", 18, 60, 1), ("fast", 40, 40, 1), ("swipes", 22, 8, 8)]
-        let songs: (Row) -> Bool = { $0 == .songs }
-        for (look, style) in [("dark", UIUserInterfaceStyle.dark), ("light", .light)] {
-            Self.keyWindow?.overrideUserInterfaceStyle = style
-            for (part, asMain, spin) in [("main", true, false), ("fixed", false, false), ("main spin", true, true), ("fixed spin", false, true)] {
-                if look == "light", part == "main spin" { continue }
-                WheelAsMain.on = asMain
-                store.state.newFastSpinOn = spin
-                for t in turns { await one("\(look) \(part) \(t.name)", t, songs) }
+        let turns: [Turn] = [("quick", 18, 60, 1), ("fast", 40, 30, 1), ("swipes", 22, 8, 8)]
+        Self.keyWindow?.overrideUserInterfaceStyle = .dark
+        for link in [true, false] {
+            for sends in WheelSends.allCases {
+                WheelSends.now = sends
+                let part = "\(sends.rawValue) \(link ? "link" : "task")"
+                for t in turns { await one("\(part) \(t.name)", t, link) { $0 == .songs } }
+                await one("\(part) flow", ("flow", 18, 40, 1), link) { $0 == .coverFlow }
             }
         }
-        Self.keyWindow?.overrideUserInterfaceStyle = .dark
-        store.state.newFastSpinOn = false
-        for (part, asMain) in [("main", true), ("fixed", false)] {
-            WheelAsMain.on = asMain
-            await one("dark \(part) flow", turns[0], { $0 == .coverFlow })
-        }
-        await one("dark fixed artists", turns[0], { $0 == .artists })
-        await one("dark fixed albums", turns[0], { $0 == .albums })
-        step("film playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
-        await one("dark fixed playlist", ("quick", 18, 20, 1), { if case .playlist = $0 { true } else { false } })
         if films { _ = await filmed("stop") }
         PlayLog.shared.add("simwalk film: walk took \(Int(elapsed)) s")
     }
 
-    private func one(_ name: String, _ t: (name: String, degrees: Double, frames: Int, swipes: Int), _ row: @escaping (Row) -> Bool) async {
+    private func one(_ name: String, _ t: (name: String, degrees: Double, frames: Int, swipes: Int), _ link: Bool, _ row: @escaping (Row) -> Bool) async {
         step("turn open \(name)", await open(row, { _ in true }))
-        await turn(name, degrees: t.degrees, frames: t.frames, swipes: t.swipes)
+        WheelSends.waits = []
+        await turn(name, degrees: t.degrees, frames: t.frames, swipes: t.swipes, link: link)
+        let waits = WheelSends.waits.sorted()
+        if let longest = waits.last {
+            PlayLog.shared.add("simwalk waits \(name): \(waits.count) inputs, median \(String(format: "%.2f", waits[waits.count / 2])) ms, longest \(String(format: "%.2f", longest)) ms")
+        }
         _ = await backToMain()
     }
 

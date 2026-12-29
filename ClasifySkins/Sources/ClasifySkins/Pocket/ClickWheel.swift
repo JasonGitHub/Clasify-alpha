@@ -500,15 +500,24 @@ struct ClickWheel: View {
     /// CLA-414: an input of the drag. On the iPhone it goes out just after the touch event
     /// (`afterTouch`); on the Mac it goes at once, as before.
     private func send(_ action: Action) {
-        if flat != nil, !WheelAsMain.on { Self.afterTouch(action, input) } else { input(action) }
+        switch WheelSends.now {
+        case .loop where flat != nil: Self.afterTouch(action, WheelSends.timed(input))
+        case .queue where flat != nil:
+            let timed = WheelSends.timed(input), go: @MainActor () -> Void = { timed(action) }
+            DispatchQueue.main.async { go() }
+        default: input(action)
+        }
     }
 
     /// CLA-414: steps that reached the store inside the drag's own event left rows of the last step
-    /// in a list, over the new ones, on a fast turn. The main queue runs this right after the event, first in
-    /// first out, so a press or a lift never comes before a step of the same touch.
+    /// in a list, over the new ones, on a fast turn. The main run loop runs this as soon as the event's
+    /// callout ends, before it draws, first in first out: a press or a lift never comes before a step
+    /// of the same touch. (The main queue can wait for a drawing first: up to 0.3 s in Cover Flow.)
     static func afterTouch(_ action: Action, _ input: @escaping @MainActor (Action) -> Void) {
-        let go: @MainActor () -> Void = { input(action) }
-        DispatchQueue.main.async { go() }
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { input(action) }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
     private func changed(_ value: DragGesture.Value) {
@@ -759,5 +768,12 @@ extension View {
     }
 }
 
-/// CLA-414, check only, never to merge: the drag sends its inputs inside the touch event, as on main.
-public enum WheelAsMain { @MainActor public static var on = false }
+/// CLA-414, check only, never to merge: how the drag sends its inputs. `main`: inside the touch event, as on main.
+public enum WheelSends: String, CaseIterable { case main, loop, queue; @MainActor public static var now = WheelSends.loop
+    /// From the drag's event to the store, in ms.
+    @MainActor public static var waits: [Double] = []
+    @MainActor static func timed(_ input: @escaping @MainActor (Action) -> Void) -> @MainActor (Action) -> Void {
+        let from = ProcessInfo.processInfo.systemUptime
+        return { waits.append((ProcessInfo.processInfo.systemUptime - from) * 1000); input($0) }
+    }
+}
