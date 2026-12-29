@@ -44,12 +44,17 @@ import Foundation
         CatalogCover(small: SimWalk.cover(1_000 + album(n), 300), large: SimWalk.cover(1_000 + album(n), 640))
     }
 
+    /// #1510: 60 titles that start with a number, then 400 a letter; every third one is long.
+    private static func title(_ n: Int) -> String {
+        let start = n < 60 ? String(format: "%02d", n) : String(UnicodeScalar(65 + UInt8(min(n / 400, 25))))
+        return start + String(format: " Song %05d", n) + (n % 3 == 0 ? " with a long name that does not fit the row" : "")
+    }
     /// The songs with no cover yet. A playlist song's album takes its ID from its cover, as in the app.
     private static func songs(_ numbers: Range<Int>) -> [Track] {
         numbers.map { n in
             let a = album(n), own = a < albums, name = String(format: own ? "Large Album %04d" : "Single %04d", a)
             let artist = "Large Artist \(a % 70)"
-            return Track(id: prefix + "\(n)", title: String(format: "Large Song %05d", n), artist: artist, duration: 200,
+            return Track(id: prefix + "\(n)", title: title(n), artist: artist, duration: 200,
                          album: Album(id: "applemusic:album:" + (own ? "swl\(a)" : name + "\u{1F}" + artist), name: name, artist: artist),
                          number: n % perAlbum + 1, coverUnknown: true)
         }
