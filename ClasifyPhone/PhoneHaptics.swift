@@ -71,6 +71,7 @@ final class PhoneHaptics {
 
     /// CLA-249 (Jason 14:00 JST 12-13): a finger touches the wheel, center included: the firm tap.
     func wheelDown() {
+        EvenClicker.shared.touchDown(clicker: store?.state.clicker == true)  // #1492: ready for the first step
         turnLog.down(at: Self.now)
         play(.press)
     }
@@ -96,9 +97,9 @@ final class PhoneHaptics {
 
     func step() {
         let clicked = store?.state.clicker == true
-        if clicked { click("wheel step") }
+        let wait = click("wheel step", on: clicked)
         turnLog.step(at: Self.now, clicked: clicked)
-        tick()
+        tick(after: wait)
     }
 
     /// CLA-306: a cover that the finger or a coast brings to the middle: one click and the
@@ -107,21 +108,22 @@ final class PhoneHaptics {
     /// per `Store.flowTickGap`. Clicker sets the click, Haptics the tap.
     func flowTick() {
         let clicked = store?.state.clicker == true
-        if clicked { click("cover step") }
+        let wait = click("cover step", on: clicked)
         turnLog.step(at: Self.now, clicked: clicked)
-        if tick() { store?.flowTapped() }  // CLA-336: counted in the play log's gesture line
+        if tick(after: wait) { store?.flowTapped() }  // CLA-336: counted in the play log's gesture line
     }
 
-    /// The step's click sound. The Simulator walk counts it (#1228 sound checks).
-    private func click(_ from: String) {
-        Clicker.shared.click()
+    /// The step's click sound, and how long its tap waits to come with it (#1492: `EvenClicker`).
+    /// The Simulator walk counts the click (#1228 sound checks).
+    private func click(_ from: String, on: Bool) -> Double {
         #if SIM_WALK
-        SimWalkSound.click(from)
+        if on { SimWalkSound.click(from) }
         #endif
+        return EvenClicker.shared.step(clicker: on)
     }
 
-    /// The step's tap, at most once per `minGap`. True when it asked for one.
-    @discardableResult private func tick() -> Bool {
+    /// The step's tap, at most once per `minGap`, `wait` seconds from now. True when it asked for one.
+    @discardableResult private func tick(after wait: Double) -> Bool {
         guard let level = store?.state.haptics, HapticFeel.feel(.tick, at: level) != nil else { return false }
         let now = ContinuousClock.now
         if let lastTick, now - lastTick < Self.minGap {
@@ -130,7 +132,12 @@ final class PhoneHaptics {
         }
         lastTick = now
         turnLog.tap(at: Self.now, played: true)
-        return play(.tick)
+        guard wait > 0 else { return play(.tick) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait), tolerance: .zero)
+            self?.play(.tick)
+        }
+        return true
     }
 
     /// The tap for `event` at the Haptics level. Light makes today's calls: the selection tick,
