@@ -23,7 +23,7 @@ extension SimWalkRun {
             for (name, degrees, frames, swipes) in [("quick", 18.0, 80, 1), ("swipes", 22, 8, 10)] {
                 let opened = await open({ $0 == .songs }, { if case .tracks = $0 { true } else { false } })
                 step("turn open \(look) \(name)", opened)
-                await turn("\(look) \(name)", degrees: degrees, frames: frames, swipes: swipes)
+                await turn("\(look) \(name)", degrees: degrees, frames: frames, swipes: swipes, link: true)
                 step("turn back \(look) \(name)", await backToMain())
             }
         }
