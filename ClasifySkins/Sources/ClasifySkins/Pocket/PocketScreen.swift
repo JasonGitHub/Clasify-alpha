@@ -767,6 +767,7 @@ struct PocketScreen: View {
         } else if state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers {
             // Cover Flow, its song panel over it, and Now Playing when the cover flew there.
             PocketCoverFlow(state: state, input: input, landed: landedSeq == state.navSeq)
+                .overlay { FaultFlash() }  // TEST FAULT, never merge
         } else if top.screen == .now || top.screen.nowLoadingList != nil {
             // CLA-347: one view for the empty Now Playing and the song that fills it, so the
             // song arrives in place (`PocketNowPlaying.arrival`).
@@ -835,4 +836,28 @@ struct PocketScreen: View {
 private struct ToastTint: View {
     @Environment(\.pocketPalette) private var palette
     var body: some View { palette.toastBox }
+}
+
+/// TEST FAULT, never merge: Cover Flow is covered for 0.12 s, 0.7 s after it opens.
+struct FaultFlash: View {
+    @State private var on = false
+    var body: some View {
+        Color.gray.opacity(on ? 1 : 0).allowsHitTesting(false).task {
+            try? await Task.sleep(for: .milliseconds(700)); on = true
+            try? await Task.sleep(for: .milliseconds(120)); on = false
+        }
+    }
+}
+
+/// TEST FAULT, never merge: a row keeps its last title under the new one for 0.15 s.
+struct FaultRow: View {
+    let label: String
+    @State private var old: String?
+    var body: some View {
+        Text(old ?? "").pocketFont(Pocket.rowType).lineLimit(1).padding(.leading, 9)
+            .onChange(of: label) { last, _ in
+                old = last
+                Task { @MainActor in try? await Task.sleep(for: .milliseconds(150)); old = nil }
+            }
+    }
 }
