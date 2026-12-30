@@ -26,7 +26,7 @@ import Testing
             // A screen that leaves is there until the slide that took it away is over.
             // One whose place a newer screen has is not drawn.
             let there = (0...begun).filter { $0 == begun || (t < presses[$0] + length && !d.clock.replaced($0, .push)) }
-            let places = there.map { MoveDriverTests.drawn(d.clock, screen: $0, leaves: $0 < begun, forward: forward) }.sorted()
+            let places = there.map { MoveOverlapTests.drawn(d.clock, screen: $0, leaves: $0 < begun, forward: forward) }.sorted()
             for (a, b) in zip(places, places.dropFirst()) { most = max(most, 1 - (b - a)) }
             t += 1.0 / 240
         }
