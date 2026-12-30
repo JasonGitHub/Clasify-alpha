@@ -178,8 +178,8 @@ describe("launch page text, as the beta page", () => {
     expect(text).toContain("document.body.classList.add('nomac')");
   });
 
-  it("has no What's next votes: the app is launched (Jason, 22:34 JST 12-30); the beta page keeps them", () => {
+  it("has no What's next votes and no bug section (Jason, 12-30 and 12-31); the beta page keeps them", () => {
     expect(text).not.toMatch(/What's next\?|id="next"|I'd love this/);
-    expect(text).toContain("Found a bug?");
+    expect(text).not.toMatch(/Found a bug|bugc/);
   });
 });
