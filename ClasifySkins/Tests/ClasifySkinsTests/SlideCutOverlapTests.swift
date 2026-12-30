@@ -42,6 +42,24 @@ import Testing
         print("slide cut place: second \(forward ? "push" : "pop") after \(after) s: two screens share \(Int(shared * 100)) % of the width")
         #expect(shared < 0.02)
     }
+
+    /// Before SwiftUI begins its animation of a screen that leaves (`moving` 0), its slide can already
+    /// run on the clock. Then it moves with the slide, beside the new screen. At rest it stays at home.
+    @Test(arguments: [ClockedKind.push, .screen]) func aLeavingScreenMovesFromItsFirstFrame(kind: ClockedKind) {
+        let d = MoveDriver()
+        func place(_ seq: Int, entering: Bool, moving: Double) -> Double {
+            ClockedSide.place(clock: d.clock, moving: moving, entering: entering, seq: seq, came: seq,
+                              from: entering ? 1 : 0, to: entering ? 0 : -1, forward: true, kind: kind).side
+        }
+        d.begin(seq: 1, length: 1, curve: nil, at: 0, whole: kind == .screen)
+        #expect(place(1, entering: false, moving: 0) == 0)  // the screen that comes in stays when it is home
+        d.tick(at: 0.25)
+        #expect(place(0, entering: false, moving: 0) == -0.25)
+        #expect(place(1, entering: true, moving: 1) == 0.75)
+        d.tick(at: 1)
+        #expect(place(0, entering: false, moving: 0) == 0)  // its slide is over: as before
+        #expect(place(1, entering: false, moving: 0) == 0)
+    }
 }
 
 /// The same in a window. Each list carries a half clear red band on its top edge, as wide as the

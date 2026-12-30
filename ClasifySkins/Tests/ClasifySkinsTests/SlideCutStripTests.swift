@@ -93,20 +93,4 @@ import Testing
             #expect(abs(drawn - right) < 0.001)
         }
     }
-
-    /// A film of a fast MENU for a person to look at: one picture for each 1/60 s of the real push.
-    @Test(arguments: [0.1, 0.15, 0.2]) func aFilmOfAFastMenu(after: Double) async throws {
-        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
-        for (name, screen) in [("playlists", Screen.playlists), ("songs", .tracks(playlist: Playlist.likedSongsID))] {
-            var count = 0
-            try await Self.play([[.main], [.main, screen], [.main]], after: after, slow: 14) { ms, window in
-                guard let image = CoverEdgeTests.windowImage(window) else { return }
-                count += 1
-                let file = "slide-film-\(name)-\(Int(after * 1000))-" + String(format: "%04d.png", ms)
-                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
-                    .write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
-            }
-            #expect(count > 20)
-        }
-    }
 }

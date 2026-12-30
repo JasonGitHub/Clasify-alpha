@@ -389,7 +389,14 @@ struct ClockedSide: ViewModifier, Animatable {
     static func place(clock: MoveClock?, moving: Double, entering: Bool, seq: Int, came: Int,
                       from: Double, to: Double, forward: Bool, kind: ClockedKind = .push,
                       doors: Bool = false) -> (side: Double, forward: Bool) {
-        if moving <= 0 { return (entering ? to : from, forward) }  // at rest: in place before it leaves, home once it came
+        // At rest: in place before it leaves, home once it came. But a screen whose own slide already runs
+        // moves with it, also while SwiftUI has not begun its animation yet (CLA-439: for one frame the
+        // new screen lay over it).
+        if moving <= 0 {
+            guard !entering, let leaves = clock?.leaves(seq, kind), !leaves.doors, leaves.progress < 1 else {
+                return (entering ? to : from, forward)
+            }
+        }
         guard let clock else { return (to, forward) }
         if entering {
             let way = clock.forward(of: came) ?? forward
