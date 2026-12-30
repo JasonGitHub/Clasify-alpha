@@ -16,10 +16,7 @@ import Testing
     @Test func itIsOnForTheIPhoneOnlyAndColorIsGone() {
         #expect(Features(.phone).darkMode)
         for platform in [Platform.mac, .macStore] { #expect(!Features(platform).darkMode) }
-        for platform in [Platform.phone, .mac, .macStore] { #expect(!Features(platform).screenGlassChoice) }
-        // A Color value from before is not used.
-        var s = phone()
-        s.screenGlass = .blue
+        let s = phone()
         #expect(s.screenLook(systemDark: false) == .white && s.screenLook(systemDark: true) == .dark)
     }
 
@@ -106,6 +103,7 @@ import Testing
         s.settings = Settings(from: store)
         #expect(s.darkMode == .auto)
         #expect(s.screenLook(systemDark: true) == .dark && s.screenLook(systemDark: false) == .white)
+        Settings.dropOldLook(in: store, s.features)  // as at launch
         s.settings.save(to: store)
         #expect(store.values["settings.darkMode"] == nil && store.values["settings.screenGlass"] == nil)
     }

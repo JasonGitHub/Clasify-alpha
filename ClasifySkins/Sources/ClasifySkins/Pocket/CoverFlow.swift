@@ -12,7 +12,7 @@ struct PocketCoverFlow: View {
     var input: @MainActor (Action) -> Void = { _ in }
     /// False from a screen move until the cover flight's 0.4 s end (`PocketScreen.landedSeq`).
     var landed = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.artwork) private var artwork
     /// CLA-202: the covers' pixels pick the default or the large cover (`CoverSize.album`).
     @Environment(\.pocketMeasures) private var m
@@ -89,7 +89,7 @@ struct PocketCoverFlow: View {
                 let make = { (pos: Double, part: CoverFlowStrip.Part, source: CoverFlowGlide.Source) in
                     CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers, pos: pos,
                                    spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
-                                   restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny,
+                                   restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny, fadesIn: state.features.listFirst,
                                    source: source, clocked: clocked)
                 }
                 let strip = { (part: CoverFlowStrip.Part) in
@@ -201,7 +201,7 @@ struct PocketCoverFlow: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            LetterBox(letter: state.coverFlowLetter)
+            LetterBox(letter: state.coverFlowLetter, soft: state.features.letterThumb != nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // #814: the strip draws side covers past the screen's right edge. At rest the screen's
@@ -391,6 +391,8 @@ struct CoverFlowStrip: View, Animatable {
     var restsAt: Double?
     /// CLA-308 part 1: the covers' small copies (`Features.coverFlowTiny`, the phone).
     var softCovers = false
+    /// #1425: a cover fades in over the empty square (`Features.listFirst`).
+    var fadesIn = false
     /// Flow glide 120 (log only): what moved the strip to `pos`, and whether the app's clock placed it.
     var source = CoverFlowGlide.Source.glide
     var clocked = false
@@ -517,7 +519,7 @@ struct CoverFlowStrip: View, Animatable {
     /// the middle cover at rest has none, so it stays as built to the pixel (its edges are straight,
     /// and the flight to Now Playing starts from it).
     func cover(_ image: CGImage?, soft: CGImage? = nil, turned: Bool = true) -> some View {
-        let art = CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers)
+        let art = CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers, fadesIn: fadesIn)
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
@@ -533,7 +535,7 @@ struct CoverFlowStrip: View, Animatable {
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
     /// column, from the same image stretched and clipped, 12% darker (card AE.1, change 129).
     func edge(_ image: CGImage?, soft: CGImage? = nil, side: Double) -> some View {
-        CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers)
+        CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers, fadesIn: fadesIn)
             .frame(width: m.flowSide, height: m.flowSide)
             .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()
@@ -617,27 +619,40 @@ struct CoverEdge: GeometryEffect {
     }
 }
 
-/// The big letter of a fast spin (card AG): a 62 point box, radius 10, dark 78%, with the
-/// letter in bold 40 white, over the middle cover. It fades in over 0.15 s and out over 0.3 s.
+/// The big letter of a fast spin (card AG): a 62 point box, radius 10, in the look's
+/// color (`PocketPalette.letterBox`), with the letter in bold 40 white, over the middle cover. It
+/// fades in over 0.15 s and out over 0.3 s. On the iPhone it is softer (#1491): in over 0.3 s, out
+/// over 0.35 s, with an ease at both ends.
+/// #1473: also on Artists, Albums and Songs (`PocketList`), in the middle of the list.
 struct LetterBox: View {
     let letter: String?
+    /// On a list: no offset, the list's overlay centers it.
+    var onList = false
+    /// The iPhone's fade.
+    var soft = false
     /// The letter that fades out after the spin ends.
     @State private var last = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// CLA-202: centered over the middle cover (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         Text(letter ?? last)
+            .transaction { $0.animation = nil }  // only the box fades, or the last spin's letter turns into this one
             .pocketFont(40, bold: true).foregroundStyle(.white)
             .frame(width: 62, height: 62)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1c2026).opacity(0.78)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(palette.letterBox))
             .opacity(letter == nil ? 0 : 1)
-            .animation(reduceMotion ? nil : .linear(duration: letter == nil ? 0.3 : 0.15), value: letter == nil)
-            .offset(x: Pocket.screenWidth / 2 - 31, y: m.flowTop + m.flowSide / 2 - 31)
+            .animation(reduceMotion ? nil : Self.fade(shows: letter != nil, soft: soft), value: letter == nil)
+            .offset(x: onList ? 0 : Pocket.screenWidth / 2 - 31, y: onList ? 0 : m.flowTop + m.flowSide / 2 - 31)
             .onChange(of: letter) { _, new in if let new { last = new } }
             .accessibilityHidden(letter == nil)
             .allowsHitTesting(false)
+    }
+
+    static func fade(shows: Bool, soft: Bool) -> Animation {
+        soft ? .easeInOut(duration: shows ? 0.3 : 0.35) : .linear(duration: shows ? 0.15 : 0.3)
     }
 }
 

@@ -15,7 +15,7 @@ extension AppState {
     public func artistAlbums(_ id: String) -> [Album]? {
         guard loadedTracks.contains(albumsList) else { return nil }
         if Playlist.outsideArtistName(id) != nil {
-            guard albumsHaveAll, loadedTracks.contains(Playlist.allSongsID) else { return nil }
+            guard albumsHaveAll, loadedTracks.contains(Playlist.allSongsID), !outsideWaits else { return nil }
         } else {
             guard artistsLoaded, artists.contains(where: { $0.id == id }) else { return nil }
         }

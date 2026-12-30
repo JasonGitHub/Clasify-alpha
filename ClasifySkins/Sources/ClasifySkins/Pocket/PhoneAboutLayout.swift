@@ -82,12 +82,13 @@ struct PhoneAboutEnd: View {
         TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil)) { context in
             let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate
             let now = state.aboutPose(at: t), into = t - now.since, k = cappy / 88
+            let poses = palette.darkCappy ? PocketAbout.darkPoses : PocketAbout.poses
             ZStack {
                 EllipticalGradient(colors: [palette.cappyShadow, palette.cappyShadow.opacity(0)])
                     .frame(width: 48 * k, height: 7 * k)
                     .offset(y: 43.5 * k)
                 ForEach(AboutPose.allCases, id: \.self) { pose in
-                    if let image = PocketAbout.poses[pose] {
+                    if let image = poses[pose] {
                         let on = pose == now.pose, under = !now.cut && pose == now.from && into < 0.62
                         let scale: CGSize = on && pose == .sleep ? PocketAbout.breath(into) : CGSize(width: 1, height: 1)
                         let angle: Double = on && pose == .wave ? PocketAbout.rock(into) : 0

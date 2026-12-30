@@ -16,8 +16,11 @@ extension AppState {
 
     /// The list rows that show at once: `visibleRows`, or `Features.twoLineRows` for the taller
     /// two-line song and album rows (`trackRows` for Activation's).
-    public var shownRows: Int {
-        switch top.screen {
+    public var shownRows: Int { shownRows(on: top.screen) }
+
+    /// `shownRows` of `screen`, also when another screen is over it.
+    func shownRows(on screen: Screen) -> Int {
+        switch screen {
         case .tracks, .albums: return features.twoLineRows  // two-line rows: 5 on the Mac, 6 on the iPhone
         case .activation: return trackRows  // card BF.2: Activation's row
         case .search: return searchRows  // card CS
@@ -69,7 +72,6 @@ extension AppState {
         if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259: after Cover Flow
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
-        if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227: before Clicker
         if features.brightness { rows.append(.brightness) }  // CLA-360: after Screen, before Screen On
         if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226: after Screen
         rows.append(.clicker)
@@ -98,7 +100,7 @@ extension AppState {
             (words.libraryRows && service != .local && (!downloadedOnly || !loadedTracks.contains(Playlist.likedSongsID)
                 || !tracks(in: Playlist.likedSongsID).isEmpty) ? [.playlist(Playlist.likedSongsID)] : [])
                 + library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }.map { .playlist($0.id) }  // CLA-365
-        case .artists: artistRows.filter { showsOffline(artist: $0) }.map { .artist($0.id) }  // CLA-250 step E; CLA-365
+        case .artists: shownArtists.map { .artist($0.id) }  // CLA-250 step E; CLA-365
         case .albums: albums.map { .album($0.id) }
         case .artistAlbums(let id): [.artistSongs(id)] + (artistAlbums(id) ?? []).map { .album($0.id) }  // CLA-406
         case .coverFlow: coverFlowAlbums.map { .album($0.id) }  // CLA-220: a playlist's row has its ID
@@ -167,9 +169,8 @@ extension AppState {
             if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259
             if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220
             if features.audioBadge { rows.append(.audioQuality) }  // CLA-272
-        case .screen:  // Dark Mode or Color (the Screen setting), Brightness, Stay On (Screen On)
-            if features.darkMode { rows.append(.darkMode) }  // in Color's place
-            if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227
+        case .screen:  // Dark Mode, Brightness, Stay On (Screen On)
+            if features.darkMode { rows.append(.darkMode) }
             if features.brightness { rows.append(.brightness) }  // CLA-360
             if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226
         case .wheel:  // Color (the wheel's color), Clicker, Haptics
@@ -180,21 +181,63 @@ extension AppState {
         return rows
     }
 
-    /// The first album of the next letter (`step` 1) or of the previous one (`step` -1) from
-    /// index `i` of `albums`, which are in A to Z order. On the last letter it stays, and on
-    /// the first letter it goes to the first album.
+    /// `letterJump` in albums, as on Cover Flow.
     static func letterJump(from i: Int, by step: Int, in albums: [Album]) -> Int {
-        let letters = albums.map { Album.letter($0.name) }
-        func start(_ j: Int) -> Int {  // the first album of the letter at j
+        letterJump(from: i, by: step, in: LetterList(albums))
+    }
+    /// The first item of the next letter (`step` 1) or of the previous one (`step` -1) from index
+    /// `i` of `list`, which is in A to Z order. On the last letter it stays, and on the first
+    /// letter it goes to the first item. It makes the letters from `i` out to that item only
+    /// (#1473: a list can have 10,000 songs).
+    static func letterJump(from i: Int, by step: Int, in list: LetterList) -> Int {
+        func start(_ j: Int) -> Int {  // the first item of the letter at j
+            let letter = list.letter(j)
             var j = j
-            while j > 0 && letters[j - 1] == letters[j] { j -= 1 }
+            while j > 0 && list.letter(j - 1) == letter { j -= 1 }
             return j
         }
         if step > 0 {
-            let next = letters[i...].firstIndex { $0 != letters[i] }
-            return next ?? i
+            let letter = list.letter(i)
+            return (i + 1..<max(list.count, i + 1)).first { list.letter($0) != letter } ?? i
         }
         let here = start(i)
         return here > 0 ? start(here - 1) : 0
     }
+
+    /// The artists that Artists shows (CLA-365: offline, only those with downloaded songs).
+    var shownArtists: [Playlist] { artistRows.filter { showsOffline(artist: $0) } }
+
+    /// #1473: the list on top when a fast wheel turn jumps by letter in it: Artists, Albums or
+    /// Songs. Else nil. Its letter comes from the name that the list sorts by: Artists and Songs
+    /// leave out "The" (`Playlist.byName`), Albums does not.
+    var letterList: LetterList? {
+        guard features.letterLists else { return nil }
+        switch top.screen {
+        case .artists:
+            let artists = shownArtists
+            return LetterList(count: artists.count) { Album.letter(Playlist.dropThe(artists[$0].name)) }
+        case .albums: return LetterList(albums)
+        case .tracks(let id) where id == Playlist.songsID || id == Playlist.allSongsID:
+            let songs = tracks(in: id)
+            return LetterList(count: songs.count) { Album.letter(Playlist.dropThe(songs[$0].title)) }
+        default: return nil
+        }
+    }
+
+    /// #1473: the big letter that Artists, Albums or Songs shows during a fast turn: the letter of
+    /// the selected row. Nil when it is hidden. Cover Flow's: `coverFlowLetter`.
+    public var listLetter: String? {
+        guard letterUntil > 0, let list = letterList, (0..<list.count).contains(top.sel) else { return nil }
+        return list.letter(top.sel)
+    }
+}
+
+/// #1473: a list in A to Z order, with the letter of its item at an index.
+struct LetterList {
+    let count: Int
+    let letter: (Int) -> String
+
+    init(count: Int, letter: @escaping (Int) -> String) { (self.count, self.letter) = (count, letter) }
+    /// Albums, and Cover Flow's covers.
+    init(_ albums: [Album]) { self.init(count: albums.count) { Album.letter(albums[$0].name) } }
 }

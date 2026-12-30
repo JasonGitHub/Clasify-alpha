@@ -138,8 +138,6 @@ enum Labels {
         case .artistShows: return RowText(label: "Artists", value: state.artistShows.shown)  // CLA-259
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
-        // CLA-227; CLA-373: "Color" inside the Screen group.
-        case .screenGlass: return RowText(label: state.features.settingsGroups ? "Color" : "Screen", value: state.screenGlass.rawValue)
         case .darkMode: return RowText(label: "Dark Mode", value: state.darkMode.rawValue)
         // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off. CLA-373: "Stay On" in the Screen group.
         case .keepScreenOn:

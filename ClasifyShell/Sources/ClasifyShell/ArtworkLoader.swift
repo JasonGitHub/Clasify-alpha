@@ -83,7 +83,8 @@ public final class ArtworkLoader {
     }()
 
     /// Reads an Apple Music library cover (persistent ID, side in pixels) in memory. CLA-202:
-    /// the Mac app passes `AppleMusicArt`; nil (the phone) means library covers never load.
+    /// the Mac app passes `AppleMusicArt`, the phone `PhoneOwnPictures` (#1453); with nil, library
+    /// covers never load. Their pictures never go to `disk`.
     private let libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)?
 
     /// CLA-202: the skin draws the main menu and Now Playing covers large enough to want the
@@ -205,7 +206,10 @@ public final class ArtworkLoader {
         let missing = items.filter { tiny.image($0.key) == nil }
         guard !missing.isEmpty else { return false }
         starting()
-        tiny.build(missing, file: file) { [weak self] in self?.tinyAdded() }
+        tiny.build(missing, file: file, own: { [libraryImage] id in  // #1453
+            guard let libraryImage, let own = LibraryCover.parse(id) else { return nil }
+            return await libraryImage(own.persistentID, own.side).map { TinyCoverTier.TinyImage(image: $0) }
+        }, added: { [weak self] in self?.tinyAdded() })
         return true
     }
 
@@ -272,6 +276,10 @@ public final class ArtworkLoader {
             flow.shown(coverID)
             // CLA-399 (log only): the first new cover a half screen's panel draws.
             if HalfCoverClock.shared.watching, let line = HalfCoverClock.shared.shown(coverID) { PlayLog.shared.add(line) }
+            if startOpen, let line = firstDraw.shown(coverID, at: CACurrentMediaTime()) {  // CLA-416 (log only)
+                startOpen = false
+                PlayLog.shared.add(line)
+            }
             return image
         }
         // CTO 12-18 (log only): a cover whose soft copy shows in its place is not counted as empty.
@@ -404,6 +412,35 @@ public final class ArtworkLoader {
         guard preload > 0 else { return }
         MainWork.shared.measure("covers:shift") { prefetchNext(in: state) }
     }
+
+    /// CLA-416 (Jason: the half cover is blank for a moment at the app start): the app started and
+    /// `state` shows the main menu with the last run's covers. The first of them that is on disk is
+    /// read and decoded here, on the main actor, so the first frame draws it; the others load now.
+    /// Before, a view's ask started no load (no cover was held yet), so each load waited for the
+    /// first 250 ms beat, and then for the disk store's index and a decode in the background.
+    /// One file, at the start only; the covers that load later keep off the main actor.
+    public func appStarted(in state: AppState) {
+        guard preload > 0, state.isHalf(state.top.screen) else { return }
+        let start = CACurrentMediaTime()
+        let first = state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: !largeCovers) }
+        firstDraw.started(Set(first), at: start)
+        startOpen = !first.isEmpty
+        if let store = disk as? DiskCoverStore {
+            for id in first where CoverDisk.keeps(id) {
+                guard let data = try? Data(contentsOf: store.fileURL(for: id)), CoverDisk.isWhole(data), let image = Self.decodeNow(data)?.image else { continue }
+                caches.store(image, key: id, width: image.width, height: image.height,
+                             cost: CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height))
+                arrivedAt[id] = Date.timeIntervalSinceReferenceDate
+                firstDraw.readAtStart(id, seconds: CACurrentMediaTime() - start)
+                Task { _ = await store.has(id) }  // this read counts as a use, for the store's trim
+                break
+            }
+        }
+        coversShifted(in: state)
+    }
+    @ObservationIgnored private var firstDraw = FirstCoverDraw()
+    /// `firstDraw` waits for its cover: a cheap check for the lookup.
+    @ObservationIgnored private var startOpen = false
 
     /// The ring for this state, and the play log's Cover Flow counts. Writes two lines when Cover Flow closes.
     private func flowRing(in state: AppState) -> [String] {
@@ -556,14 +593,16 @@ public final class ArtworkLoader {
                                           address: NotHeldAsker.addressSize(coverID))
                 }
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
-                HalfCoverClock.shared.arrived(coverID, source: HalfCoverWatch.source(library: library != nil, how: how))  // CLA-399 (log only)
+                let source = HalfCoverWatch.source(library: library != nil, how: how)
+                HalfCoverClock.shared.arrived(coverID, source: source)  // CLA-399 (log only)
+                if startOpen { firstDraw.arrived(coverID, source: source) }  // CLA-416 (log only)
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)
                 glide?.loadLanded(at: CACurrentMediaTime(), bytes: cost)  // CLA-308, gap fields (log only)
                 // CLA-308 part 1: a Cover Flow cover with no small copy gets one from this image.
                 if tinyOn, let key = tinyKey[coverID] {
-                    tiny.add(key, from: image) { [weak self] in self?.tinyAdded() }
+                    tiny.add(key, from: image, renew: key == coverID && LibraryCover.isOne(key)) { [weak self] in self?.tinyAdded() }
                 }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
@@ -607,6 +646,7 @@ public final class ArtworkLoader {
     public func mainArtEmptyLine(in state: AppState, network: Bool?) -> String? {
         guard state.isHalf(state.top.screen), !state.mainArt.isEmpty else { emptySet = nil; return nil }
         let asked = state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: !largeCovers) }
+        guard !asked.isEmpty else { emptySet = nil; return nil }  // #1425: its cover ID is still on its way
         let key = asked.joined(separator: "\n")
         if emptySet?.key != key { emptySet = (key, .now, false) }
         guard let set = emptySet, !set.logged, ContinuousClock.now - set.since >= .seconds(2) else { return nil }
@@ -635,7 +675,10 @@ public final class ArtworkLoader {
     /// CLA-308 (the phone): the first image in `data`, decoded now and off the main actor
     /// (`kCGImageSourceShouldCacheImmediately`), so its first draw does not decode it on the
     /// main thread. Nil when it does not decode.
-    private nonisolated static func decodeOffMain(_ data: Data) async -> Decoded? {
+    private nonisolated static func decodeOffMain(_ data: Data) async -> Decoded? { decodeNow(data) }
+
+    /// The first image in `data`, decoded before this returns.
+    private nonisolated static func decodeNow(_ data: Data) -> Decoded? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
         return CGImageSourceCreateImageAtIndex(source, 0, options).map(Decoded.init)

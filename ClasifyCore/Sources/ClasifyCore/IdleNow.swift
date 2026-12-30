@@ -48,13 +48,14 @@ extension Action {
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
-            .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .launch,
+            .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .coversFound, .launch,
             .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .networkPath, .downloadedRead, .batteryChanged,
             .expire, .accountChanged, .screenShape, .systemLook, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
-            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .flowStep, .lineCancel:
+            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .flowStep, .lineCancel,
+            .wheelThumb:  // it comes with the turn's own action
             return false
         }
     }
@@ -67,7 +68,7 @@ extension Action {
     var innerDrops: Bool {
         switch self {
         case .wheel, .select, .menu, .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap, .nowCoverFly,
-            .wheelFollow, .wheelFollowEnd, .searchType, .searchDelete: true
+            .wheelFollow, .wheelFollowEnd, .wheelThumb, .searchType, .searchDelete: true
         default: false
         }
     }

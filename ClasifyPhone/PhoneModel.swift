@@ -13,14 +13,14 @@ import UIKit
 @MainActor @Observable
 final class PhoneModel {
     let store: Store
-    /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
-    /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
+    /// The album covers that the skin draws: MusicKit Artwork URLs, and for a library song with no
+    /// server cover the picture stored with it (#1453, `PhoneOwnPictures`). The phone draws the main menu and Now Playing covers large (CLA-202), so the
     /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
     /// 500 MB (#1355; 300 MB from CLA-307), so they show at launch before the network answers (Jason 17:34 JST 12-12).
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
-        largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear, fetch: PhoneModel.walkCovers)
+        libraryImage: PhoneModel.ownPicture, largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear, fetch: PhoneModel.walkCovers)
     /// The cover files on disk (CLA-202), also read for Cover Flow's small copies (CLA-308 part 1).
     private static let coverStore = DiskCoverStore.inCaches()
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
@@ -33,8 +33,10 @@ final class PhoneModel {
     /// (`SimHand`, real covers): the network as before.
     #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.on ? SimWalk.coverFetch : nil
+    private static let ownPicture = SimWalk.on ? SimWalkOwn.picture : PhoneOwnPictures.picture
     #else
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = nil
+    private static let ownPicture = PhoneOwnPictures.picture
     #endif
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
@@ -119,7 +121,7 @@ final class PhoneModel {
         NetworkPathLog.shared.start()
         let volume = PhoneVolume()
         let player = AppleMusicPlayer(volume: volume)
-        let library = AppleMusicLibrary(covers: NoLibraryCovers())
+        let library = AppleMusicLibrary(covers: NoLibraryCovers(), own: PhoneOwnCovers())
         // CLA-303: the main menu's covers move only with Reduce Motion off and the app in front.
         var env = Dependencies.live
         env.artMoves = {
@@ -153,6 +155,10 @@ final class PhoneModel {
         }
         // Build 131: after a start with no network, a playlist's song cover from the remembered IDs.
         library.rememberedCover = { [weak store] song in store?.state.rememberedCover(of: song) }
+        // #1425: the first library read gives its names first, and its covers land after them.
+        library.listFirst.isOn = store.state.features.listFirst
+        library.listFirst.wanted = { [weak store] in store?.state.coversWantedFirst ?? [] }
+        library.listFirst.land = { [weak store] in store?.land($0) }
         // CLA-367: the network came back after skipped catalog asks: the lists read again.
         NetworkPathLog.shared.onBack = { [weak library] in library?.networkBack() }
         player.setActive(true)  // the one service, so it is always the active one
@@ -202,6 +208,7 @@ final class PhoneModel {
             Task { if let line = await leftOver.remove() { PlayLog.shared.add(line) } }
         }
         store.send(.launch)  // restores the stored login
+        artwork.appStarted(in: store.state)  // CLA-416: the last run's cover is there from the first frame
         PhoneFounder.ask(store)  // #1360: the founder line on About, in memory only
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
@@ -564,6 +571,9 @@ final class PhoneModel {
         // apps mixes with your audio"). The default, soloAmbient, is nonmixable. A failure keeps
         // the default; the click is not worth a crash.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // #1492: a wish only, before the session starts: shorter sound buffers, so a wheel click can
+        // come 30 ms after its step (`EvenClicker` logs what iOS gives).
+        try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(ClickTiming.bufferHint)
         // The wheel's volume: the hidden volume view goes in the window, and the session starts.
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
@@ -700,7 +710,7 @@ final class PhoneModel {
         // them when the middle cover changes. A tap still does (on the middle cover it opens the panel).
         // CLA-370: nor on each move of the thumb's follow: `onFlowMoved` comes when the middle changes.
         let fingerMove = switch action {
-        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd: true
+        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd, .wheelThumb: true
         default: false
         }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }

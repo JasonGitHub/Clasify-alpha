@@ -123,6 +123,10 @@ struct AlbumPanel: View {
     /// row shapes show in place of the rows, and then the rows arrive. Nil: no shapes (the Mac,
     /// which shows `message`).
     var loading: Bool? = nil
+    /// #1457 (log only): which copy this is, for the log: the card that turns, or the flight's.
+    var copy = "turn"
+    /// #1457 (log only): times the rows' build (`PanelBuild`).
+    @State private var build = PanelBuild()
 
     /// 244 points wide, 28 from each side and 9 under the title bar.
     static let width: CGFloat = 244, left: CGFloat = 28, top: CGFloat = 9
@@ -130,6 +134,7 @@ struct AlbumPanel: View {
     /// (`PocketMeasures.panelBar`, `panelRow`).
     @Environment(\.pocketMeasures) private var m
     @Environment(\.pocketPalette) private var palette
+    @Environment(\.panelBuildsEveryRow) private var everyRow  // tests only
 
     /// The bar + a row a song, at least `PocketMeasures.panelMin` and at most `panelMax`: always
     /// 188 on the Mac (the same 9 point gap below as above).
@@ -155,6 +160,15 @@ struct AlbumPanel: View {
         min(CGFloat(max(off, 0)) * m.panelRow, max(0, m.panelRow * CGFloat(songs) - rowsHeight(height, m: m)))
     }
 
+    /// #1457: the rows to build: only those on screen, also the ones that the top or the bottom
+    /// cuts, so at most one more than fit (`shapeRows`). Every row's build made the turn slow.
+    static func rowsOnScreen(off: Int, songs: Int, height: CGFloat, m: PocketMeasures = PocketMeasures()) -> Range<Int> {
+        let top = scroll(off: off, songs: songs, height: height, m: m)
+        let first = min(Int(top / m.panelRow), songs)
+        let end = min(Int(((top + rowsHeight(height, m: m)) / m.panelRow).rounded(.up)), songs)
+        return first..<max(first, end)
+    }
+
     /// The scroll bar's thumb in a track `track` points long: its length shows the part of the
     /// list on screen, at least `PocketList.minThumb`. Nil when all rows fit.
     static func thumb(track: CGFloat, songs: Int, scroll: CGFloat, height: CGFloat,
@@ -167,7 +181,11 @@ struct AlbumPanel: View {
 
     var body: some View {
         // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        let _ = build.began(text)
         MainWork.shared.measure("body:AlbumPanel") { albumPanelBody }
+            .onChange(of: text, initial: true) {
+                build.ended(copy: copy, songs: text.songs.count, shown: Self.shapeRows(height, m: m))
+            }
     }
 
     @ViewBuilder private var albumPanelBody: some View {
@@ -216,19 +234,11 @@ struct AlbumPanel: View {
                             }
                         }
                     } real: { arrived in
-                        VStack(spacing: 0) {
-                            ForEach(text.songs.indices, id: \.self) { i in
-                                row(text.songs[i], selected: i == sel).opacity(arrived(i - off))
-                            }
-                        }
-                        .offset(y: -scroll)
+                        songRows(scroll: scroll) { arrived($0 - off) }
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(text.songs.indices, id: \.self) { i in row(text.songs[i], selected: i == sel) }
-                    }
-                    .offset(y: -scroll)
+                    songRows(scroll: scroll) { _ in 1 }
                 }
             }
             .frame(width: Self.width, height: Self.rowsHeight(height, m: m), alignment: .top)
@@ -252,6 +262,22 @@ struct AlbumPanel: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The song rows on screen (`rowsOnScreen`), each at its own place in the full list's height,
+    /// so the rest of the panel lays out as if every row were there.
+    private func songRows(scroll: CGFloat, opacity: @escaping (Int) -> Double) -> some View {
+        let songs = text.songs.count
+        let rows = everyRow ? 0..<songs : Self.rowsOnScreen(off: off, songs: songs, height: height, m: m)
+        return VStack(spacing: 0) {
+            ForEach(rows, id: \.self) { i in
+                let _ = build.built(row: i)
+                row(text.songs[i], selected: i == sel).opacity(opacity(i))
+            }
+        }
+        .padding(.top, m.panelRow * CGFloat(rows.lowerBound))
+        .frame(height: m.panelRow * CGFloat(songs), alignment: .top)
+        .offset(y: -scroll)
     }
 
     /// CLA-337: the shapes that fill the rows' room, the last one cut.
@@ -349,6 +375,51 @@ struct AlbumPanel: View {
     }
 }
 
+private struct PanelBuildsEveryRowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Tests only (#1457): the song panel builds a row for every song, as it did before, to compare
+    /// its pictures and its row count with the built panel's.
+    var panelBuildsEveryRow: Bool {
+        get { self[PanelBuildsEveryRowKey.self] }
+        set { self[PanelBuildsEveryRowKey.self] = newValue }
+    }
+}
+
+/// #1457 (log only): how long SwiftUI takes to build the song panel's rows, from the panel's body
+/// with new text to the end of that update (`onChange`), and how many rows it builds against the
+/// album's songs and how many fit on the panel. The update runs inside a run loop pass, so the move lines call it only
+/// "main tasks". The time holds the whole update, also the parts beside the panel. Counts and
+/// times only, no names.
+@MainActor final class PanelBuild {
+    private var text: Labels.PanelText?
+    private var start: Double?
+    private var rows: Set<Int> = []
+
+    func began(_ new: Labels.PanelText) {
+        guard PlayLog.shared.isOn, new != text else { return }
+        text = new
+        rows = []
+        start = CACurrentMediaTime()
+    }
+
+    func built(row: Int) {
+        if start != nil { rows.insert(row) }
+    }
+
+    func ended(copy: String, songs: Int, shown: Int) {
+        guard let start else { return }
+        self.start = nil
+        PlayLog.shared.add(Self.line(copy: copy, songs: songs, built: rows.count, shown: shown, seconds: CACurrentMediaTime() - start))
+    }
+
+    nonisolated static func line(copy: String, songs: Int, built: Int, shown: Int, seconds: Double) -> String {
+        "song panel built (\(copy)): \(songs) songs, \(built) rows built, \(min(songs, shown)) fit, \(String(format: "%.1f", seconds * 1000)) ms"
+    }
+}
+
 /// The song panel's cover on its flight to Now Playing (card AH), the mockup's `cfFly`. At 0
 /// the card is the panel, as `AlbumPanelCard` leaves it. While it flies, it turns over once
 /// more (180° to 360°) into the cover, and lands on Now Playing's 126.6 point tilted cover at
@@ -388,7 +459,7 @@ struct CoverFly: View, Animatable {
             if fly < 0.5 {
                 // The panel's back, turned the right way, as in `AlbumPanelCard`.
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: false,
-                           message: panel.message, loading: panel.loading)
+                           message: panel.message, loading: panel.loading, copy: "flight")
                     .scaleEffect(x: -1, y: 1)
             } else {
                 CoverArt(image: albumCover, notesSize: 51)

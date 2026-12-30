@@ -9,6 +9,9 @@ struct ClickWheel: View {
     /// CLA-370: the screen follows the thumb (`AppState.wheelFollows`): on the phone a turn sends
     /// `.wheelFollow` with its angle in place of `.wheel` detents (not with Reduce Motion on).
     var follows = false
+    /// #1491: the big letter shows and stays while the thumb turns (`AppState.lettersFollowThumb`):
+    /// the touch, each 4 degrees of the turn and the lift send `.wheelThumb`.
+    var letters = false
     /// Silver: a white wheel with gray labels. Black: a dark gray wheel with near white labels.
     var color = DeviceColor.silver
     /// False in snapshot tests, which cannot draw the AppKit scroll view.
@@ -151,7 +154,7 @@ struct ClickWheel: View {
     }
 
     init(
-        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
+        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, letters: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
@@ -165,6 +168,7 @@ struct ClickWheel: View {
         _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
         self.input = input
         self.follows = follows
+        self.letters = letters
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
         self.labelSpots = labelSpots
@@ -287,6 +291,8 @@ struct ClickWheel: View {
         var follow: Double?
         /// CLA-370: this touch followed: its late events after the lift send no `.wheel` steps.
         var followed = false
+        /// #1491: the turn's whole angle, and where and when `.wheelThumb(.moved)` was last sent.
+        var angle = 0.0, mark = 0.0, markedAt = Date.distantPast
     }
 
     @State private var turn: Turn?
@@ -319,7 +325,7 @@ struct ClickWheel: View {
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
     @Environment(\.wheelFeel) private var wheelFeel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     /// CLA-119: the app's own device, whose keys the 3D front's picture shows (`WheelLook.live`).
     private var live: Bool { catchesScroll && !preview }
@@ -491,6 +497,28 @@ struct ClickWheel: View {
             .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
     }
 
+    /// CLA-414: an input of the drag.
+    private func send(_ action: Action) {
+        if Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, input) } else { input(action) }
+    }
+
+    /// CLA-414: on the iPhone the drag's inputs go out just after the touch event (`afterTouch`). Not in
+    /// Cover Flow: it has no rows, and there the wait for the event's own drawing would make each step
+    /// about 50 ms late. The Mac sends them at once, as before.
+    static func sendsAfterTouch(phone: Bool, follows: Bool) -> Bool { phone && !follows }
+
+    /// CLA-414: steps that reached the store inside the drag's own event left rows of the last step
+    /// in a list, over the new ones, on a fast turn. The main run loop runs this as soon as the event's
+    /// callout ends, before the next event, first in first out: a press or a lift never comes before a
+    /// step of the same touch. The store still gets the time of the event (`InputAge`).
+    static func afterTouch(_ action: Action, _ input: @escaping @MainActor (Action) -> Void) {
+        let made = ProcessInfo.processInfo.systemUptime
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { InputAge.with(ProcessInfo.processInfo.systemUptime - made) { input(action) } }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+
     private func changed(_ value: DragGesture.Value) {
         let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
@@ -538,18 +566,23 @@ struct ClickWheel: View {
         t.last = now
         t.turned += delta
         t.moved += abs(delta)
+        t.angle += delta
+        if letters && !lifted && LetterThumb.moved(to: t.angle, from: t.mark, since: value.time.timeIntervalSince(t.markedAt)) {
+            (t.mark, t.markedAt) = (t.angle, value.time)  // before this event's steps
+            send(.wheelThumb(.moved))
+        }
         if Self.followsTurn(follows: follows, phone: flat != nil, reduceMotion: reduceMotion, turning: lean.turn > 0) {
             // CLA-370: from the moment the press became a turn, the strip follows its angle. The
             // input count goes on per 24 degrees, as the wheel's steps.
             if t.follow == nil { t.follow = 0; t.turned = 0; t.followed = true } else { t.follow = (t.follow ?? 0) + delta }
-            while t.turned >= Self.detent { t.turned -= Self.detent; input(.inputUsed(.wheelDrag)) }
-            while t.turned <= -Self.detent { t.turned += Self.detent; input(.inputUsed(.wheelDrag)) }
-            input(.wheelFollow(turned: t.follow ?? 0))
+            while t.turned >= Self.detent { t.turned -= Self.detent; send(.inputUsed(.wheelDrag)) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; send(.inputUsed(.wheelDrag)) }
+            send(.wheelFollow(turned: t.follow ?? 0))
         } else {
-            if t.follow != nil { t.follow = nil; input(.wheelFollowEnd) }  // the screen no longer follows
+            if t.follow != nil { t.follow = nil; send(.wheelFollowEnd) }  // the screen no longer follows
             if t.followed { t.turned = 0 }  // a followed touch sends no steps after it
-            while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
-            while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
+            while t.turned >= Self.detent { t.turned -= Self.detent; send(.wheel(1)); send(.inputUsed(.wheelDrag)) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; send(.wheel(-1)); send(.inputUsed(.wheelDrag)) }
         }
         if t.moved > Self.clickSlop { pressed = nil }
         hold.move(to: lean.turn > 0 ? nil : zone(at: value.location), moved: t.moved)  // CLA-278: a turn ends it
@@ -606,6 +639,7 @@ struct ClickWheel: View {
         upGiven = false
         feelDown(zone)  // CLA-249: the firm tap, center included
         startHold(on: zone)  // CLA-278
+        if letters { send(.wheelThumb(.down)) }  // #1491
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
 
@@ -620,13 +654,14 @@ struct ClickWheel: View {
     private func endFollow() {
         guard turn?.follow != nil else { return }
         turn?.follow = nil
-        input(.wheelFollowEnd)
+        send(.wheelFollowEnd)
     }
 
     private func touchUp() {
         guard touched, !lifted else { return }
         lifted = true
         endFollow()  // CLA-370: at the real lift
+        if letters { send(.wheelThumb(.lifted)) }  // #1491
         hold.release()  // CLA-278: a lift before the time is a short press
         liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
@@ -650,8 +685,9 @@ struct ClickWheel: View {
         holdTimer = nil
         holdStarted = false
         endFollow()  // CLA-370: when UIKit's lift did not come
+        if letters { send(.wheelThumb(.lifted)) }  // #1491: also after a step that came after UIKit's lift
         let held = hold.lift()  // the lift after a fired hold sends nothing (CLA-278, #809)
-        if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
+        if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { send(key.action) }
         turn = nil
         pressed = nil
         touched = false
@@ -706,7 +742,7 @@ struct WheelTilt: GeometryEffect {
 private struct GlowingLabel<Label: View>: View {
     let from: Double
     let label: Label
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 

@@ -131,17 +131,31 @@ extension ReducerRun {
         if s.playlistsLoaded { refreshIfStale(.playlists, after: activationStaleAfter) }
     }
     /// After new rows came in, each frame on `screen` keeps its selected row by ID. A row that
-    /// left keeps the index, clamped. The scroll offset moves with the selection.
+    /// left keeps the index, clamped. The scroll offset moves with the selection, inside the rows
+    /// that `screen` shows, which can be under another screen.
     mutating func keepSelection(on screen: Screen, old: [Row]) {
         for f in s.stack.indices where s.stack[f].screen == screen {
             let new = s.rows(for: s.stack[f])
             var frame = s.stack[f]
-            let picked = old.indices.contains(frame.sel) ? new.firstIndex(of: old[frame.sel]) : nil
-            let sel = picked ?? clamp(frame.sel, 0, max(new.count - 1, 0))
-            frame.off = clamp(frame.off + sel - frame.sel, max(0, sel - s.shownRows + 1), sel)
+            let sel = Self.place(of: frame.sel, in: old, now: new) ?? clamp(frame.sel, 0, max(new.count - 1, 0))
+            frame.off = clamp(frame.off + sel - frame.sel, max(0, sel - s.shownRows(on: screen) + 1), sel)
             frame.sel = sel
             s.stack[f] = frame
         }
+    }
+    /// The place in `new` of row `sel` of `old`. A playlist can hold a song more than once: its
+    /// second copy stays the second copy, or the last one there is. Nil: the row left.
+    @inline(never) private static func place(of sel: Int, in old: [Row], now new: [Row]) -> Int? {
+        guard old.indices.contains(sel) else { return nil }
+        let row = old[sel]
+        var copies = 0, place: Int?
+        for i in 0..<sel where old[i] == row { copies += 1 }
+        for i in new.indices where new[i] == row {
+            place = i
+            if copies == 0 { break }
+            copies -= 1
+        }
+        return place
     }
     /// CLA-406: the open artist's albums (`Screen.artistAlbums`) and its rows before a read, nil
     /// when none is open. The screen opens from Artists only, so at most one is in the stack.
@@ -238,7 +252,9 @@ extension ReducerRun {
             // Repeat work (build 138: 5 playlist rereads in 16 s, all the same): the same
             // playlists (IDs, names, order) are no change. A playlist's songs that changed come
             // with its own reread (`tracksRefreshed` below) or a library change (`libraryStale`).
-            if s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
+            // #1463: nor is the first list of a launch, which read together with the All list: that
+            // one has its songs already.
+            if !s.readAheadBox.value.listWithAll, s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
         case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
             if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.allTracks(in: id) {
                 s.readAt[Playlist.allSongsID] = -.infinity  // CLA-367: kept cover IDs are no change
@@ -283,6 +299,7 @@ extension ReducerRun {
         case .playlistsRefreshed(let playlists):
             // Not asked for in this session, for example from before a sign-out.
             guard s.refreshing.remove(AppState.readKey(.playlists)) != nil else { return }
+            s.readAheadBox.value.listWithAll = false
             defer { readAgainIfOld(AppState.readKey(.playlists)) }
             // CLA-74: Liked Songs was read first, and "Getting your music" waits for the list.
             let waiting = s.namesHold == .infinity
@@ -335,96 +352,112 @@ extension ReducerRun {
             s.rememberedCoverIDs = RememberedCoverIDs(table)
             s.fillRememberedCovers()
 
+        case .coversFound(let landing):
+            let whole = s.wholeList(landing)
+            if s.land(landing, at: now), landing.list == s.albumsList { firstRunSongCovers(s.allTracks(in: landing.list)) }
+            guard let whole else { return }
+            takeReread(landing.list, whole, landed: true)
+            // The first run and Cover Flow's open wait for the All list with its covers, as before.
+            guard landing.list == Playlist.allSongsID else { return }
+            firstRunAllAnswered(whole)
+            firstRunSongCovers(whole, all: true)
+            endCoverFlowHold()
+
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 
-        case .tracksLoaded(let token, let id, let tracks):
-            // CLA-173: read behind the covers, while they still show.
-            let onCovers = s.startOnCovers && s.startToken == token && top.screen == .coverFlow
-            // CLA-257: the panel that a cover tap opened, read while Now Playing is still over it.
-            let n = s.stack.count
-            let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
-            // Covers flow: the first read, after the flow faded to the main menu at its cap.
-            let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
-            // #1170: the read of the Duo inner display's albums, with no frame of its own.
-            let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
-            // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
-            let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
-            // #1259 way B: the early read of an album that rested in the middle, kept also when
-            // the strip moved on, so it is never read for nothing.
-            let innerEarly = s.inner.early?.token == token && !(top.loading && top.token == token)
-            // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
-            let onTop = top.loading && top.token == token
-            let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
-            // #1264 point 5: a retry read that MENU left: its songs are kept, no screen changes.
-            let left = s.firstRunBox.value.leftRetries.remove(token) != nil
-            guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop || left else { return }  // stale load
-            defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
-            if let read = tracks {
-                let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
-                if let i = s.library.firstIndex(where: { $0.id == id }) {
-                    s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
-                } else if id == Playlist.likedSongsID {
-                    s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
-                } else {
-                    s.library.append(Playlist(id: id, name: "", tracks: tracks))
-                }
-                s.loadedTracks.insert(id)
-                s.readAt[id] = now
-            }
-            if innerEarly {
-                s.inner.early = nil
-                // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
-                if !innerSongs { return }
-            }
-            if left { return }
-            if late { return firstRunLateRead(ok: tracks != nil) }
-            if s.firstRunBox.value.retryRead == token && top.token == token { return firstRunRetryAnswered(ok: tracks != nil) }
-            if inner { return innerReadAnswered(ok: tracks != nil) }
-            if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
-            if underNow {
-                s.stack[n - 2].loading = false
-                s.stack[n - 2].error = s.offline || tracks == nil
-                if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
-                    s.stack[n - 2].sel = row
-                    s.stack[n - 2].off = max(row - panelRows + 1, 0)
-                }
-                s.panelSong = nil
-                if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
-                return
-            }
-            if let i = flowUnder {
-                if tracks != nil, s.coverFlowHoldAt != nil { return }  // the hold's end opens it
-                s.stack[i].loading = false
-                s.stack[i].error = s.offline || tracks == nil
-                if !s.stack[i].error { placeCoverFlow(at: i) }
-                return
-            }
-            // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
-            if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, top.screen == .coverFlow, top.token == token { return }
-            if onCovers {
-                s.startOnCovers = false; s.startToken = nil
-                if tracks == nil || s.offline { return toast("Can’t reach \(s.words.service)") }
-                return startList(id)  // an empty album plays nothing: the covers stay
-            }
-            if top.screen == .yourMusic, let tracks, !s.offline {
-                // Card AY, change 191: "Getting your music" stays until every name has shown.
-                // CLA-74: when the read at login ended before the playlist list came, it also
-                // waits for the list. The bar and the counts end full, also if the last reports
-                // come late; the count also sets the pace (changes 266 and 267).
-                s.readDone = tracks.count; s.readTotal = tracks.count
-                s.readAlbums = Set(tracks.compactMap { $0.album?.id }).count
-                if s.firstReadSongs == nil { s.firstReadSongs = tracks.count; s.firstReadSongsAt = now }
-                firstRunSongCovers(tracks)
-                // The iPhone's first run shows no names list, so it does not wait for it (CTO, case 11).
-                let names = !firstRunRunsNow()
-                let listPending = names && s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists))
-                if listPending { s.namesHold = .infinity }
-                if listPending || (names && s.namesAt > 0 && holdForNames()) { return }
-            }
-            finishLoad(token, ok: tracks != nil)
-            if top.screen == .yourMusic && !top.error { endFirstRead() }
+        case .tracksLoaded(let token, let id, let tracks): tracksLoaded(token, id, tracks)
         default: break
         }
+    }
+
+    /// `.tracksLoaded`: a list's first read ended.
+    /// Out of `applyLibrary`, with its own debug stack frame.
+    @inline(never) private mutating func tracksLoaded(_ token: Int, _ id: String, _ tracks: [Track]?) {
+        // CLA-173: read behind the covers, while they still show.
+        let onCovers = s.startOnCovers && s.startToken == token && top.screen == .coverFlow
+        // CLA-257: the panel that a cover tap opened, read while Now Playing is still over it.
+        let n = s.stack.count
+        let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
+        // Covers flow: the first read, after the flow faded to the main menu at its cap.
+        let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
+        // #1170: the read of the Duo inner display's albums, with no frame of its own.
+        let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
+        // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
+        let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
+        // #1259 way B: the early read of an album that rested in the middle, kept also when
+        // the strip moved on, so it is never read for nothing.
+        let innerEarly = s.inner.early?.token == token && !(top.loading && top.token == token)
+        // CLA-398: the albums read of a Cover Flow open that another screen (Now Playing) opened over.
+        let onTop = top.loading && top.token == token
+        let flowUnder = onTop ? nil : s.stack.dropLast().lastIndex { $0.screen == .coverFlow && $0.loading && $0.token == token }
+        // #1264 point 5: a retry read that MENU left: its songs are kept, no screen changes.
+        let left = s.firstRunBox.value.leftRetries.remove(token) != nil
+        guard onCovers || underNow || late || inner || innerSongs || innerEarly || flowUnder != nil || onTop || left else { return }  // stale load
+        defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
+        if let read = tracks {
+            let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
+            if let i = s.library.firstIndex(where: { $0.id == id }) {
+                s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
+            } else if id == Playlist.likedSongsID {
+                s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
+            } else {
+                s.library.append(Playlist(id: id, name: "", tracks: tracks))
+            }
+            s.loadedTracks.insert(id)
+            s.readAt[id] = now
+        }
+        if innerEarly {
+            s.inner.early = nil
+            // Codex on 7358760: an early read that no open took has no screen: it ends nothing else.
+            if !innerSongs { return }
+        }
+        if left { return }
+        if late { return firstRunLateRead(ok: tracks != nil) }
+        if s.firstRunBox.value.retryRead == token && top.token == token { return firstRunRetryAnswered(ok: tracks != nil) }
+        if inner { return innerReadAnswered(ok: tracks != nil) }
+        if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
+        if underNow {
+            s.stack[n - 2].loading = false
+            s.stack[n - 2].error = s.offline || tracks == nil
+            if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
+                s.stack[n - 2].sel = row
+                s.stack[n - 2].off = max(row - panelRows + 1, 0)
+            }
+            s.panelSong = nil
+            if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
+            return
+        }
+        if let i = flowUnder {
+            if tracks != nil, s.coverFlowHoldAt != nil { return }  // the hold's end opens it
+            s.stack[i].loading = false
+            s.stack[i].error = s.offline || tracks == nil
+            if !s.stack[i].error { placeCoverFlow(at: i) }
+            return
+        }
+        // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
+        if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, top.screen == .coverFlow, top.token == token { return }
+        if onCovers {
+            s.startOnCovers = false; s.startToken = nil
+            if tracks == nil || s.offline { return toast("Can’t reach \(s.words.service)") }
+            return startList(id)  // an empty album plays nothing: the covers stay
+        }
+        if top.screen == .yourMusic, let tracks, !s.offline {
+            // Card AY, change 191: "Getting your music" stays until every name has shown.
+            // CLA-74: when the read at login ended before the playlist list came, it also
+            // waits for the list. The bar and the counts end full, also if the last reports
+            // come late; the count also sets the pace (changes 266 and 267).
+            s.readDone = tracks.count; s.readTotal = tracks.count
+            s.readAlbums = Set(tracks.compactMap { $0.album?.id }).count
+            if s.firstReadSongs == nil { s.firstReadSongs = tracks.count; s.firstReadSongsAt = now }
+            firstRunSongCovers(tracks)
+            // The iPhone's first run shows no names list, so it does not wait for it (CTO, case 11).
+            let names = !firstRunRunsNow()
+            let listPending = names && s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists))
+            if listPending { s.namesHold = .infinity }
+            if listPending || (names && s.namesAt > 0 && holdForNames()) { return }
+        }
+        finishLoad(token, ok: tracks != nil)
+        if top.screen == .yourMusic && !top.error { endFirstRead() }
     }
     /// A list read again and a list read for the covers, out of `applyLibrary`: one function
     /// for all of them came near the 512 KB of a macOS test thread (CLA-187, CLA-306).
@@ -434,76 +467,13 @@ extension ReducerRun {
             guard s.refreshing.remove(id) != nil else { return }
             // CLA-367 (Codex on #982): All is not the list on screen; it reads again by itself.
             defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
-            guard let read = tracks, s.library.contains(where: { $0.id == id }) else { return }  // the playlist is gone
-            guard let i = s.library.firstIndex(where: { $0.id == id }) else { return }
-            let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
-            // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
-            var screens = [Screen.tracks(playlist: id)]
-            // The library's albums: each read album is its songs there, so it changes with them.
-            // CLA-250: with the Library setting All, the All list holds the songs of the albums
-            // that only playlist songs have, so they change with it.
-            // #1340: Favorite Songs gives them the songs that only it has, so it changes them too.
-            let withAll = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll
-            let albums = id == Playlist.libraryID || withAll ? s.library.map(\.id).filter(Album.isID) : []
-            // CLA-250 step E: and the songs of the opened artists that only playlist songs have.
-            let artists = withAll ? s.library.map(\.id).filter { Playlist.outsideArtistName($0) != nil } : []
-            for f in s.stack where (s.readKey(f.screen) == id || albums.contains(s.readKey(f.screen)) || artists.contains(s.readKey(f.screen)))
-                && !screens.contains(f.screen) {
-                screens.append(f.screen)
-            }
-            let old = screens.map { s.rows(for: Frame(screen: $0)) }
-            // CLA-250: the All list's albums show in Albums and Cover Flow too.
-            let oldAlbums = withAll && !screens.contains(.albums)
-                ? s.rows(for: Frame(screen: .albums)) : nil
-            let oldArtists = withAll ? s.rows(for: Frame(screen: .artists)) : nil  // step E: and in Artists
-            // CLA-406: and in an artist's albums. A library reread has that screen in `screens`.
-            let oldArtistAlbums = withAll ? openArtistAlbums() : nil
-            // The playing track left the list (or its album): keep its details for Now Playing.
-            // An album that was not read shows its liked songs, so it changes with Liked Songs.
-            let pl = s.current?.playlist ?? ""
-            let shows = pl == id || albums.contains(pl) || artists.contains(pl)  // step E: an opened outside artist (Codex on #763)
-                || (id == s.albumsList && Album.isID(pl) && !s.loadedTracks.contains(pl))
-            let playing = shows ? s.current.flatMap { s.track($0) } : nil
-            s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
-            for j in s.library.indices where albums.contains(s.library[j].id) {
-                // CLA-250 (Codex on #756): from the library or the All list, as `tracks(in:)` gives
-                // them, so a library reread never empties an album that only playlists have.
-                let album = s.library[j].id
-                // CLA-250 step D: an album from outside the library that is still there keeps its
-                // own read, the whole album from the catalog; one that left has no songs, and gets
-                // its playlist songs again when it comes back (Codex on #757).
-                if Album.songs(album, in: s.allTracks(in: s.albumsList)).isEmpty && !s.library[j].tracks.isEmpty
-                    && !s.albumSongs(album).isEmpty { continue }
-                s.library[j].tracks = s.albumSongs(album); s.library[j].trackCount = s.library[j].tracks.count
-                // Codex on #757: an outside album that left is read again at its next open, so
-                // its screen gets the same songs as the queue (the kept catalog read).
-                if s.library[j].tracks.isEmpty && Album.songs(album, in: s.allTracks(in: s.albumsList)).isEmpty {
-                    s.loadedTracks.remove(album); s.readAt[album] = nil
-                }
-            }
-            // Step E: an opened artist from outside the library has the All list's songs, as the
-            // player queues them; one that left has none and is read again at its next open.
-            for j in s.library.indices where artists.contains(s.library[j].id) {
-                let artist = s.library[j].id
-                s.library[j].tracks = s.outsideArtistSongs(artist); s.library[j].trackCount = s.library[j].tracks.count
-                if s.library[j].tracks.isEmpty { s.loadedTracks.remove(artist); s.readAt[artist] = nil }
-            }
-            if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
-            s.readAt[id] = now
-            for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
-            if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
-            if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
-            keepArtistAlbums(oldArtistAlbums)
-            // Cover Flow opens again on the album it shows now, also when its album left.
-            if let flow = s.stack.last(where: { $0.screen == .coverFlow }) {
-                let albums = s.coverFlowAlbums
-                if albums.indices.contains(flow.sel) { s.coverFlowAlbum = albums[flow.sel].id }
-            }
+            guard let tracks else { return }
+            takeReread(id, tracks)
 
         case .artTracksRead(let token, let id, let answer):
             guard s.artReads[id] == token else { return }  // a read from before a logout or reset
             s.artReads[id] = nil
-            if id == Playlist.allSongsID { firstRunAllAnswered(answer) }  // log only
+            if id == Playlist.allSongsID, answer == nil || !s.coverReads.held.contains(id) { firstRunAllAnswered(answer) }  // log only
             // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
             // CLA-367: it ran when the network came back (runs last). The All list for Albums and
             // Cover Flow (CLA-250) is not the list on screen, so `refreshShown` does not read it.
@@ -523,7 +493,7 @@ extension ReducerRun {
                     let i = read.firstIndex(where: { $0.id == ref.track }) { kept?[i] = shown }
             }
             guard let read = kept, !s.loadedTracks.contains(id) else { return }
-            if id == Playlist.allSongsID { firstRunSongCovers(read, all: true) }  // the All read at Allow: after the first read's
+            if id == Playlist.allSongsID, !s.coverReads.held.contains(id) { firstRunSongCovers(read, all: true) }  // the All read at Allow: after the first read's
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             let albumsFrom = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll  // #1340
             let oldAlbums = albumsFrom ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
@@ -549,6 +519,76 @@ extension ReducerRun {
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
             keepArtistAlbums(oldArtistAlbums)
         default: break
+        }
+    }
+
+    /// A list read again goes in over its rows: each screen keeps its selection. `landed` (#1425): the
+    /// same read, now with every cover (`CoverLanding.tracks`), so it is no newer read.
+    @inline(never) mutating func takeReread(_ id: String, _ read: [Track], landed: Bool = false) {
+        guard let i = s.library.firstIndex(where: { $0.id == id }) else { return }
+        let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
+        // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
+        var screens = [Screen.tracks(playlist: id)]
+        // The library's albums: each read album is its songs there, so it changes with them.
+        // CLA-250: with the Library setting All, the All list holds the songs of the albums
+        // that only playlist songs have, so they change with it.
+        // #1340: Favorite Songs gives them the songs that only it has, so it changes them too.
+        let withAll = (id == Playlist.allSongsID || id == Playlist.likedSongsID) && s.albumsHaveAll
+        let albums = id == Playlist.libraryID || withAll ? s.library.map(\.id).filter(Album.isID) : []
+        // CLA-250 step E: and the songs of the opened artists that only playlist songs have.
+        let artists = withAll ? s.library.map(\.id).filter { Playlist.outsideArtistName($0) != nil } : []
+        for f in s.stack where (s.readKey(f.screen) == id || albums.contains(s.readKey(f.screen)) || artists.contains(s.readKey(f.screen)))
+            && !screens.contains(f.screen) {
+            screens.append(f.screen)
+        }
+        let old = screens.map { s.rows(for: Frame(screen: $0)) }
+        // CLA-250: the All list's albums show in Albums and Cover Flow too.
+        let oldAlbums = withAll && !screens.contains(.albums)
+            ? s.rows(for: Frame(screen: .albums)) : nil
+        let oldArtists = withAll ? s.rows(for: Frame(screen: .artists)) : nil  // step E: and in Artists
+        // CLA-406: and in an artist's albums. A library reread has that screen in `screens`.
+        let oldArtistAlbums = withAll ? openArtistAlbums() : nil
+        // The playing track left the list (or its album): keep its details for Now Playing.
+        // An album that was not read shows its liked songs, so it changes with Liked Songs.
+        let pl = s.current?.playlist ?? ""
+        let shows = pl == id || albums.contains(pl) || artists.contains(pl)  // step E: an opened outside artist (Codex on #763)
+            || (id == s.albumsList && Album.isID(pl) && !s.loadedTracks.contains(pl))
+        let playing = shows ? s.current.flatMap { s.track($0) } : nil
+        if landed { s.coverReadsBox.value.held.remove(id) }  // #1425: its albums join now
+        s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
+        for j in s.library.indices where albums.contains(s.library[j].id) {
+            // CLA-250 (Codex on #756): from the library or the All list, as `tracks(in:)` gives
+            // them, so a library reread never empties an album that only playlists have.
+            let album = s.library[j].id
+            // CLA-250 step D: an album from outside the library that is still there keeps its
+            // own read, the whole album from the catalog; one that left has no songs, and gets
+            // its playlist songs again when it comes back (Codex on #757).
+            if Album.songs(album, in: s.allTracks(in: s.albumsList)).isEmpty && !s.library[j].tracks.isEmpty
+                && !s.albumSongs(album).isEmpty { continue }
+            s.library[j].tracks = s.albumSongs(album); s.library[j].trackCount = s.library[j].tracks.count
+            // Codex on #757: an outside album that left is read again at its next open, so
+            // its screen gets the same songs as the queue (the kept catalog read).
+            if s.library[j].tracks.isEmpty && Album.songs(album, in: s.allTracks(in: s.albumsList)).isEmpty {
+                s.loadedTracks.remove(album); s.readAt[album] = nil
+            }
+        }
+        // Step E: an opened artist from outside the library has the All list's songs, as the
+        // player queues them; one that left has none and is read again at its next open.
+        for j in s.library.indices where artists.contains(s.library[j].id) {
+            let artist = s.library[j].id
+            s.library[j].tracks = s.outsideArtistSongs(artist); s.library[j].trackCount = s.library[j].tracks.count
+            if s.library[j].tracks.isEmpty { s.loadedTracks.remove(artist); s.readAt[artist] = nil }
+        }
+        if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
+        if !landed { s.readAt[id] = now }
+        for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
+        if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
+        if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
+        keepArtistAlbums(oldArtistAlbums)
+        // Cover Flow opens again on the album it shows now, also when its album left.
+        if let flow = s.stack.last(where: { $0.screen == .coverFlow }) {
+            let albums = s.coverFlowAlbums
+            if albums.indices.contains(flow.sel) { s.coverFlowAlbum = albums[flow.sel].id }
         }
     }
 }

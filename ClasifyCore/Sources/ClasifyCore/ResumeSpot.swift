@@ -127,6 +127,8 @@ extension AppState {
         get { resumeBox.value.waiting }
         set { resumeBox.value.waiting = newValue }
     }
+    /// CLA-415: the read of the last run's song runs now.
+    var resumeSongComes: Bool { resumeBox.value.waiting != nil && resumeBox.value.reading }
     /// CLA-331: the song on screen came back from the last run and is not loaded yet. Play
     /// loads it at its place; nothing else starts it (no lock card, no analytics until then).
     public var resumePick: TrackRef? { resumeBox.value.pick }
@@ -209,7 +211,7 @@ private func listReadMayStart(_ s: AppState, _ list: String) -> Bool {
     // One read at a time: none runs (a cover read, the read-ahead's, Search's, a reread), no
     // list opens, and no song loads.
     guard s.signedIn, s.setupDone, !s.offline, s.stack.first?.screen == .main, !s.loadPending,
-        s.artReads.isEmpty, s.refreshing.isEmpty, !s.stack.contains(where: \.loading) else { return false }
+        s.artReads.isEmpty, s.refreshing.isEmpty, s.coverReads.running.isEmpty, !s.stack.contains(where: \.loading) else { return false }
     guard s.features.readAhead && s.words.libraryRows else { return true }
     let ahead = s.readAheadBox.value
     func done(_ key: String) -> Bool { s.loadedTracks.contains(key) || ahead.skipped.contains(key) }

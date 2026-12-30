@@ -11,7 +11,10 @@ import SwiftUI
 struct MainArt: View {
     let tracks: [ClasifyCore.Track]  // not the skin's Track view
     @Environment(\.artwork) private var artwork
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (as CLA-394)
+    /// The system's Reduce Motion, unless a test sets `reduceMotionOverride` (the CI Mac has it on).
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     /// Build 308 (the 3D front showed a yellow box with a red "no" sign for the cover): the 3D
@@ -197,9 +200,10 @@ struct MainArt: View {
     }
 
     /// The new view fades in, and the old one stays fully shown until the fade ends, so the
-    /// dark background never shows through.
+    /// dark background never shows through. The removal is 0.01 s, not 0: an animation of zero length
+    /// skips its delay, and the old view was gone from the first frame (CLA-425).
     static var crossfade: AnyTransition {
-        .asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0).delay(fade)))
+        .asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0.01).delay(fade)))
     }
 
     /// One layer's cover. In the app, Core Animation pans it, so it moves below a pixel and
@@ -227,8 +231,8 @@ struct MainArt: View {
 
 /// The main menu's cover panel. When the selected row brings new covers, the new set fades
 /// in on top over `MainArt.fade` and starts at its own time 0, while the old set stays fully
-/// shown under it. It switches once one of the new covers is loaded, so the square never
-/// replaces covers that show.
+/// shown under it. It switches once one of the new covers is loaded, so the square replaces
+/// covers that show only while the row's cover is still on its way (#1425, `switches`).
 struct MainArtPanel: View {
     let tracks: [ClasifyCore.Track]
     @Environment(\.artwork) private var artwork
@@ -242,16 +246,35 @@ struct MainArtPanel: View {
     /// #1264: the fade of the first covers into an empty panel, when it is not `MainArt.fade`.
     let firstFade: Double?
 
-    init(tracks: [ClasifyCore.Track], firstFade: Double? = nil) {
+    /// #1425: `Features.listFirst`, for `switches` and `leaving`.
+    let listFirst: Bool
+
+    /// A set of covers with its `generation`.
+    private struct Layer: Identifiable {
+        let id: Int, tracks: [ClasifyCore.Track]
+    }
+    /// #1425 (`listFirst`): the sets under the one that fades in. They stay in the view until its
+    /// fade has ended. As a view that goes (`MainArt.crossfade`), the square was gone from the first
+    /// frame, and the dark background showed through (CI on #1438).
+    @State private var leaving: [Layer] = []
+
+    init(tracks: [ClasifyCore.Track], firstFade: Double? = nil, listFirst: Bool = false) {
         self.tracks = tracks
         self.firstFade = firstFade
+        self.listFirst = listFirst
         _shown = State(initialValue: tracks)
     }
 
     /// True when the panel moves from the `old` covers to the `new` ones: they differ, and one
     /// of the new covers is loaded, or none of the old ones is.
-    static func switches(to new: [String?], from old: [String?], loaded: (String?) -> Bool) -> Bool {
-        new != old && (new.contains(where: loaded) || !old.contains(where: loaded))
+    /// #1425 (`listFirst`): a set with no cover ID at all is the empty square (`songWaitingForCover`).
+    /// It shows at once, and stays until a new cover is loaded, so it fades to that cover and not to
+    /// itself.
+    static func switches(to new: [String?], from old: [String?], listFirst: Bool = false, loaded: (String?) -> Bool) -> Bool {
+        guard listFirst else { return new != old && (new.contains(where: loaded) || !old.contains(where: loaded)) }
+        func square(_ set: [String?]) -> Bool { !set.isEmpty && set.allSatisfy { $0 == nil } }
+        return new != old && (square(new) || new.contains(where: loaded)
+            || (!old.contains(where: loaded) && (!square(old) || new.isEmpty)))
     }
 
     var body: some View {
@@ -262,18 +285,34 @@ struct MainArtPanel: View {
         // loaded, so the fade shows a cover, not the empty square again.
         let ready = firstFade != nil && shown.isEmpty
             ? !tracks.isEmpty && newIDs.contains(where: loaded)
-            : Self.switches(to: newIDs, from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }, loaded: loaded)
+            : Self.switches(to: newIDs, from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }, listFirst: listFirst, loaded: loaded)
         ZStack {
-            MainArt(tracks: shown)
-                .id(generation)
-                .zIndex(Double(generation))
-                .transition(MainArt.crossfade)
+            if listFirst {
+                ForEach(leaving + [Layer(id: generation, tracks: shown)]) { layer in
+                    MainArt(tracks: layer.tracks)
+                        .zIndex(Double(layer.id))
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
+            } else {
+                MainArt(tracks: shown)
+                    .id(generation)
+                    .zIndex(Double(generation))
+                    .transition(MainArt.crossfade)
+            }
         }
         .onChange(of: ready ? tracks.map(\.coverID) : nil) { _, ids in
             guard ids != nil else { return }
-            withAnimation(.linear(duration: shown.isEmpty ? firstFade ?? MainArt.fade : MainArt.fade)) {
+            let fade = shown.isEmpty ? firstFade ?? MainArt.fade : MainArt.fade
+            withAnimation(.linear(duration: fade)) {
+                if listFirst { leaving.append(Layer(id: generation, tracks: shown)) }
                 shown = tracks
                 generation += 1
+            }
+            guard listFirst else { return }
+            let new = generation
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(fade + 0.1))
+                leaving.removeAll { $0.id < new }
             }
         }
         // Behind the covers, and over them the gloss, once for the whole panel, so a fade

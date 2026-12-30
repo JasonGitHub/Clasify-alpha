@@ -65,6 +65,7 @@ extension CoverFlowTiny {
     public static func listsComplete(_ state: AppState) -> Bool {
         state.playlistsLoaded && state.loadedTracks.contains(state.albumsList)
             && (!state.albumsHaveAll || state.loadedTracks.contains(Playlist.allSongsID))
+            && state.coverReads.running.isEmpty  // #1425: covers are on their way
     }
 
     /// When the phone builds the small copies (CTO review of #983). A build starts once the Cover
@@ -170,7 +171,7 @@ extension CoverFlowTiny {
     /// copies: each item's first file (the small cover, else the large one), the nearest to the
     /// selected item first. Only Apple Music covers go to disk (`CoverDisk.keeps`, in the fetch).
     public static func fetchIDs(in state: AppState) -> [String] {
-        items(in: state).compactMap(\.sources.first)
+        items(in: state).compactMap(\.sources.first).filter { !LibraryCover.isOne($0) }  // #1453: no file
     }
 
     /// "cover flow small files: asked 601, on disk 113, fetched 486, failed 2, 9.8 MB, 41.2 s",

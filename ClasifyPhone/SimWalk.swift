@@ -6,6 +6,7 @@ import ClasifyShell
 import CoreGraphics
 import Foundation
 import ImageIO
+import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
@@ -108,10 +109,15 @@ actor SimWalkCovers {
     /// so the walk can press MENU while the store prepares that answer off the main thread.
     static var onAlbumAnswer: (@MainActor (String) -> Void)?
 
+    /// #1425: the walk's large library in place of this one (`SimWalkRun.large`).
+    static var large: SimWalkLarge?
+    /// #1453: the songs of the walk's own files in place of this one (`SimWalkRun.own`).
+    static var own: [Track]?
+
     let words = LibraryWords.appleMusic
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 
-    func playlists() async -> [Playlist]? { await read(); return Self.lists }
+    func playlists() async -> [Playlist]? { await read(); return Self.large?.playlists() ?? (Self.own == nil ? Self.lists : []) }
     func rereadPlaylists() async -> [Playlist]? { await playlists() }
     func reread(_ playlist: String) async -> [Track]? { await tracks(of: playlist) }
     func track(_ id: String) async -> Track? { Self.songs.first { $0.id == id } }
@@ -119,12 +125,15 @@ actor SimWalkCovers {
     func logIn(page: String?) async -> LoginResult { .ok }
     func cancelLogIn() async {}
     func restoreSession() async -> LoginResult { .ok }
-    func logOut() {}
+    func logOut() { Self.large?.logOut() }
 
     func tracks(of playlist: String) async -> [Track]? {
         await read()
+        if let large = Self.large { return await large.tracks(of: playlist) }
         let songs: [Track]
-        if Album.isID(playlist) {
+        if let own = Self.own {
+            songs = Album.isID(playlist) ? Album.songs(playlist, in: own) : Playlist.isArtistID(playlist) ? [] : own
+        } else if Album.isID(playlist) {
             songs = Album.songs(playlist, in: Self.songs)
         } else if playlist.hasPrefix("applemusic:playlist:sw"), let p = Int(playlist.dropFirst("applemusic:playlist:sw".count)) {
             let start = (p * 37) % Self.songs.count
@@ -151,8 +160,11 @@ actor SimWalkCovers {
     var send: ((Action) -> Void)?
     private var playing: (id: String, generation: Int)?
     private var clock: Task<Void, Never>?
+    /// The loads so far, for the walk: covers that land start none (#1425).
+    private(set) static var loads = 0
 
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
+        Self.loads += 1
         playing = (trackID, generation)
         clock?.cancel()
         clock = Task { @MainActor [weak self] in
@@ -185,10 +197,13 @@ actor SimWalkCovers {
 /// `PhoneHaptics` and the walk's finger (`PhoneModel.walkFinger`) call it; only with `-SimWalk`.
 @MainActor enum SimWalkSound {
     private(set) static var clicks = 0, taps = 0
+    /// CLA-414: when each click was asked for (`systemUptime`).
+    private(set) static var clickedAt: [Double] = []
 
     static func click(_ from: String) {
         guard SimWalk.on else { return }
         clicks += 1
+        clickedAt.append(ProcessInfo.processInfo.systemUptime)
         PlayLog.shared.add("simwalk sound: click (\(from))")
     }
 
@@ -203,10 +218,13 @@ actor SimWalkCovers {
 /// ": fail, screen …"; still screens are between "simwalk still: begin" and "… end"; the last
 /// line is "simwalk done", then the app quits.
 @MainActor final class SimWalkRun {
-    private let store: Store
+    let store: Store
     /// #1228: a finger on the skin: the skin's click, the phone's tap, then the store.
     private let finger: @MainActor (Action) -> Void
-    private var s: AppState { store.state }
+    var s: AppState { store.state }
+    private let started = Date()
+    /// Seconds since the walk began.
+    var elapsed: Double { Date().timeIntervalSince(started) }
 
     init(store: Store, finger: @escaping @MainActor (Action) -> Void) {
         self.store = store
@@ -226,12 +244,14 @@ actor SimWalkCovers {
     private func walk() async {
         PlayLog.shared.add("simwalk start")
         await probe()
+        watchUtility()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
         await sideways()
 
         // Lists: push and Back.
         step("playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
+        await textSize()
         step("playlist", await open({ if case .playlist = $0 { true } else { false } }, { if case .tracks = $0 { true } else { false } }))
         step("playlist back", await back(to: { $0 == .playlists }))
         step("playlists back", await back(to: { $0 == .main }))
@@ -328,8 +348,11 @@ actor SimWalkCovers {
         // MENU back to the main menu.
         step("menu back", await backToMain())
         await still(2)
-        await samplePass()
         await shot("done")
+        await large()
+        await own()
+        await turns()
+        await samplePass()
     }
 
     /// First build of the album screen (CTO 12:57 JST 12-23): the phone turns on its side by a
@@ -427,6 +450,68 @@ actor SimWalkCovers {
         await wait(0.5)
     }
 
+    /// #1423: the title and MENU were drawn about 1.5 times too large. The
+    /// phone's text size setting must not change the device: Playlists is drawn at the standard
+    /// size twice (the control: a still screen gives the same pixels), then at a large
+    /// accessibility size. The steps "text size …" compare the list side of the screen (the title
+    /// with it) and the wheel (MENU).
+    private func textSize() async {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
+            return step("text size (no window)", false)
+        }
+        await wait(3)  // the scroll bar and the slide have ended
+        window.traitOverrides.preferredContentSizeCategory = .large
+        await wait(1)
+        let first = picture(of: window)
+        await wait(1)
+        let again = picture(of: window)
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityMedium
+        await wait(1)
+        let large = picture(of: window)
+        await shot("text-size-large")
+        window.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+        await wait(0.5)
+        for (name, part) in [("list", CGRect(x: 0, y: 0, width: 0.45, height: 0.5)), ("wheel", CGRect(x: 0, y: 0.55, width: 1, height: 0.45))] {
+            let still = Self.changed(first, again, in: part), moved = Self.changed(first, large, in: part)
+            step("text size control \(name) (\(still) pixels)", still >= 0 && still <= 50)
+            step("text size \(name) (\(moved) pixels changed)", moved >= 0 && moved <= 50)
+        }
+    }
+
+    /// The window as it shows, 1 pixel per point: RGBA bytes.
+    private func picture(of window: UIWindow) -> (width: Int, height: Int, bytes: [UInt8])? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        guard let cg = image.cgImage else { return nil }
+        var bytes = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: cg.width, height: cg.height, bitsPerComponent: 8,
+                                          bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            return true
+        }
+        return drawn ? (cg.width, cg.height, bytes) : nil
+    }
+
+    /// How many pixels of `part` (shares of the window) differ by more than 24 in a channel; -1
+    /// when a picture is missing or the sizes differ.
+    private static func changed(_ a: (width: Int, height: Int, bytes: [UInt8])?, _ b: (width: Int, height: Int, bytes: [UInt8])?,
+                                in part: CGRect) -> Int {
+        guard let a, let b, a.width == b.width, a.height == b.height else { return -1 }
+        var count = 0
+        for y in Int(part.minY * Double(a.height))..<Int(part.maxY * Double(a.height)) {
+            for x in Int(part.minX * Double(a.width))..<Int(part.maxX * Double(a.width)) {
+                let i = (y * a.width + x) * 4
+                if (0..<3).contains(where: { abs(Int(a.bytes[i + $0]) - Int(b.bytes[i + $0])) > 24 }) { count += 1 }
+            }
+        }
+        return count
+    }
+
     /// #1293 (CTO 12-24): a film of the standard turn, for Designer 2's mock. Now Playing with a
     /// song, upright; the workflow starts `simctl io recordVideo`; the phone turns on its side,
     /// holds 2 s, turns back; the workflow stops the film. Each line gives its time from the
@@ -497,8 +582,13 @@ actor SimWalkCovers {
     /// CLA-385 (report only): a second pass of the flight to Now Playing, its still and MENU back
     /// (fly back, flip), while macOS `sample` records the app. It comes after the checked pass,
     /// so sampling cannot change the checked numbers. Its lines are "simwalk sample pass", not
-    /// steps: a miss here does not fail the walk.
+    /// steps: a miss here does not fail the walk. It is the walk's last part (#1495): `spindump` works
+    /// on for over a minute after its 10 s, and must not take the runner's CPU from checked steps.
     private func samplePass() async {
+        // phone.yml ends the app 300 s after its start.
+        guard elapsed < 240 else { return PlayLog.shared.add("simwalk sample pass: NOT RUN, the walk took \(Int(elapsed)) s") }
+        SimWalkLibrary.own = nil
+        guard await account(nil) else { return PlayLog.shared.add("simwalk sample pass: NOT RUN, the small library did not come back") }
         guard await sample("now-flight", seconds: 10) else { return }
         func note(_ name: String, _ ok: Bool) { PlayLog.shared.add("simwalk sample pass \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)")) }
         note("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
@@ -518,6 +608,33 @@ actor SimWalkCovers {
         await wait(1.5)
         PlayLog.shared.add("simwalk sample: end")
         note("back to main", await backToMain())
+        await wait(3)  // the sampler ends before the app does
+    }
+
+    /// The number of the last utility task of `watchUtility` that ran.
+    nonisolated private static let utilityRan = Atomic<Int>(0)
+
+    /// #1495 (report only): the quiet reads are utility tasks. On #1490 (run 52466645252, attempt 2)
+    /// none of them ended for 64 s, and no line said why. Every 0.5 s this starts an empty utility
+    /// task. One that has not run after 2 s gives a line, then one every 10 s, and a line when it runs.
+    private func watchUtility() {
+        Task { @MainActor in
+            for n in 1... {
+                let asked = Date()
+                var next = 2.0
+                Task.detached(priority: .utility) { Self.utilityRan.store(n, ordering: .relaxed) }
+                while Self.utilityRan.load(ordering: .relaxed) < n {
+                    await wait(0.1)
+                    let late = Date().timeIntervalSince(asked)
+                    if late >= next {
+                        PlayLog.shared.add("simwalk utility: a task has not run for \(Int(late)) s")
+                        next = late + 10
+                    }
+                }
+                if next > 2 { PlayLog.shared.add("simwalk utility: the task ran after \(Int(Date().timeIntervalSince(asked) * 1000)) ms") }
+                await wait(0.5)
+            }
+        }
     }
 
     /// Runner speed (report only; Builder 3: the same code ran 5-10x slower on some runners).
@@ -575,7 +692,7 @@ actor SimWalkCovers {
     /// A screenshot takes 2-13 s on the runner (set 154 walk), so the walk holds still until the
     /// workflow says it is taken: phone.yml makes the file "simwalk-shot-<name>" in the app's tmp
     /// folder after the shot. At most 30 s.
-    private func shot(_ name: String) async {
+    func shot(_ name: String) async {
         let done = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("simwalk-shot-\(name)")
         try? FileManager.default.removeItem(at: done)
         PlayLog.shared.add("simwalk shot: \(name)")
@@ -585,13 +702,13 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in 30 s"))
     }
 
-    private func step(_ name: String, _ ok: Bool) {
+    func step(_ name: String, _ ok: Bool) {
         PlayLog.shared.add("simwalk step \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)"))
     }
 
-    private func send(_ action: Action) { store.send(action) }
+    func send(_ action: Action) { store.send(action) }
 
-    private func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+    func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
 
     /// A still screen for `seconds`: no press, no move (check.py counts cover reloads here).
     private func still(_ seconds: Double) async {
@@ -600,7 +717,7 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk still: end")
     }
 
-    private func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
+    func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
         for _ in 0..<Int(seconds * 20) {
             if ok() { return true }
             await wait(0.05)
@@ -621,7 +738,7 @@ actor SimWalkCovers {
 
     /// The first row that `row` matches comes under the selection, one wheel step at a time
     /// (no quick steps), then Center; true when the screen `screen` matches shows within 3 s.
-    private func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
+    func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
         let before = s.stack.count
         for _ in 0..<5 {  // the list may still be loading
             if s.rows(for: s.top).contains(where: row) { break }
@@ -642,7 +759,7 @@ actor SimWalkCovers {
         return await until(3) { screen(self.s.top.screen) }
     }
 
-    private func backToMain() async -> Bool {
+    func backToMain() async -> Bool {
         for _ in 0..<6 where s.top.screen != .main {
             send(.menu)
             await wait(0.8)

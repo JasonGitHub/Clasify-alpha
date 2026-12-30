@@ -34,7 +34,6 @@ import Testing
         #expect(PhoneScreen.sent(.short, displayShortSide: 466, turns: .upright) == .short)
         #expect(PhoneScreen.sent(.wide, displayShortSide: 466, turns: .upright) == .short)
         #expect(PhoneScreen.sent(.tall, displayShortSide: 744, turns: .any) == .tall)
-        #expect(PhoneScreen.sent(.tall, displayShortSide: 669, turns: .wideOnly, innerScreenShown: false) == .tall)
     }
 
     @Test func theTurnFollowsTheLastWideWayOnlyInATallInnerWindow() {

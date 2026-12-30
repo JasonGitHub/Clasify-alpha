@@ -63,10 +63,20 @@ extension Store {
     /// copy is made: false drops the result, as the caller's own guard did before it. PR 5: a
     /// write meanwhile makes a new copy of the live state, at most `retries` more times, then
     /// the plain send. Results land in the order their sends started: each waits for the one
-    /// before it to land or drop before it makes its copy.
-    func sendPrepared(_ action: Action, valid: @MainActor () -> Bool = { true }) async {
-        await waitTurn()
-        defer { endTurn() }
+    /// before it to land or drop before it makes its copy. All of it runs at user-initiated
+    /// priority: a quiet read is a utility task, and on a busy machine (the #1490 walk) its result
+    /// held the line for 15 s, with the songs of an open album behind it.
+    func sendPrepared(_ action: Action, valid: @escaping @MainActor () -> Bool = { true }) async {
+        let before = lastLanding
+        let landing = Task(priority: .userInitiated) {
+            await before?.value
+            await prepareAndLand(action, valid: valid)
+        }
+        lastLanding = landing
+        await landing.value
+    }
+
+    private func prepareAndLand(_ action: Action, valid: @MainActor () -> Bool) async {
         let start = ContinuousClock.now
         var attempt = 0
         while true {
@@ -80,19 +90,18 @@ extension Store {
         }
     }
 
+    /// #1425: the covers of a first read (`ListFirst.land`), prepared as the reads are, in their
+    /// order. The start is only a time.
+    public func land(_ landing: CoverLanding) {
+        guard landing.step != .started else { return send(.coversFound(landing)) }
+        let gen = serviceGen
+        Task { [weak self] in
+            await self?.sendPrepared(.coversFound(landing)) { [weak self] in self?.serviceGen == gen }
+        }
+    }
+
     /// PR 5: new copies after the first one, when a write came meanwhile.
     static let retries = 2
-
-    /// PR 5: waits until every prepared send that started before this one has landed or dropped.
-    func waitTurn() async {
-        guard landingBusy else { landingBusy = true; return }
-        await withCheckedContinuation { landingLine.append($0) }  // the turn is handed over busy
-    }
-
-    /// PR 5: the next prepared send in line goes on.
-    func endTurn() {
-        if landingLine.isEmpty { landingBusy = false } else { landingLine.removeFirst().resume() }
-    }
 
     /// The copy: the state now, reduced by `action` off the main thread, with its lists built;
     /// and the write number it was taken at.

@@ -196,7 +196,6 @@ private struct TestPanel: View {
         case .lockScreen: "Lock Screen: \(state.lockScreen ? "Show" : "Hide")"  // CLA-272
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
         case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
-        case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
         case .darkMode: "Dark Mode: \(state.darkMode.rawValue)"  // the phone only
         case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
         case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365

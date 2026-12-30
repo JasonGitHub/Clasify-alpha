@@ -18,6 +18,8 @@ public struct FastSpin: Equatable, Sendable {
     public static let mac = FastSpin(steps: fastSpinSteps, time: fastSpinTime, oneWay: false)
     /// CLA-369: one full circle (15 steps of `ClickWheel.detent`, 24 degrees) within 1 s, one way.
     public static let phone = FastSpin(steps: 15, time: 1.0, oneWay: true)
+    /// #1491: Artists, Albums and Songs on the iPhone: two full circles (30 steps) within 1.6 s, one way.
+    public static let phoneLists = FastSpin(steps: 30, time: 1.6, oneWay: true)
 }
 
 /// CLA-202: what the platform has. The Mac has everything. The first iPhone version is Apple
@@ -66,15 +68,18 @@ public struct Features: Equatable, Sendable {
     /// CLA-272: Now Playing's audio quality mark (`AudioBadge`) and its Settings row "Audio
     /// Quality". The Mac shows neither, and its player reports no quality.
     public var audioBadge: Bool
-    /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. Off everywhere since Dark Mode took its place.
-    public var screenGlassChoice: Bool
-    /// Jason's build OK 20:59 JST 12-26: Settings › Screen › Dark Mode (`DarkMode`), in the Color
-    /// row's place. The phone only.
+    /// Jason's build OK 20:59 JST 12-26: Settings › Screen › Dark Mode (`DarkMode`), in the old
+    /// Color row's place. The phone only.
     public var darkMode: Bool
     /// CLA-406 (Jason "let's build it" 22:26 JST 12-26): an artist opens its albums, with "All"
     /// on top (`Screen.artistAlbums`). The phone only. Tests turn it off with
     /// `AppState.artistAlbumsOff`.
     public var artistAlbums: Bool
+    /// #1473 (Jason "ok build it" 22:37 JST 12-28): a fast wheel turn (`FastSpin.phoneLists`) jumps
+    /// by letter in Artists, Albums and Songs. The phone only. Off since
+    /// 2026-12-30 (Jason's OK 00:07 JST) until the cause of the mixed row text (CLA-414) is fixed. Tests
+    /// turn it on with `AppState.newFastSpinOn`.
+    public var letterLists: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
@@ -124,6 +129,10 @@ public struct Features: Equatable, Sendable {
     /// CLA-369 (Jason "Ok" 21:30 JST 12-17): the wheel turn that starts Cover Flow's big letter.
     /// The phone: one full circle in one go (`FastSpin.phone`); the Mac: as before (`FastSpin.mac`).
     public var fastSpin: FastSpin
+    /// #1491: how the big letter follows the thumb. Nil on the Mac, and on the iPhone since
+    /// 2026-12-30 (as `letterLists`): Cover Flow's letter then works as in the store, one letter per
+    /// step for `letterTime`. Tests turn it on with `AppState.newFastSpinOn`.
+    public var letterThumb: LetterThumb?
     /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
     /// the wheel (`WheelFollow`). The phone only.
     public var coverFlowFollow: Bool
@@ -169,6 +178,14 @@ public struct Features: Equatable, Sendable {
     /// #1312, #1360: the founder look on the iPhone About (`AppState.founderEdition`), for those
     /// who got the app before `Founder.cutoff`. The phone only; the Mac never shows it.
     public var founderEdition: Bool
+    /// #1425 (Jason "Do it" 10:07 JST 12-27, Designer 2's mock): the first read of a list gives its
+    /// names after at most `CatalogCoverReader.coverWait`, and the covers come after them
+    /// (`.coversFound`). The phone only; tests turn it off with `AppState.listFirstOff`.
+    public var listFirst: Bool
+    /// #1453 (Jason 17:07 JST 12-27): a library song with no cover from Apple's image server shows
+    /// the picture stored with it (`OwnCovers`). A server cover goes first. The phone only: the
+    /// Mac's own path (`LibraryCovers`) stays as it is.
+    public var ownCovers: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -190,9 +207,9 @@ public struct Features: Equatable, Sendable {
         noSubscriptionLogin = !mac
         accountWatch = !mac
         audioBadge = !mac
-        screenGlassChoice = false  // Dark Mode has its place
         darkMode = !mac
         artistAlbums = !mac
+        letterLists = false
         bodyBuild = !mac
         keepScreenOn = !mac
         youreInScreen = mac
@@ -209,6 +226,7 @@ public struct Features: Equatable, Sendable {
         coverFlowTiny = !mac
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
+        letterThumb = nil
         coverFlowFollow = !mac
         offlineMode = !mac
         messageMarks = !mac
@@ -220,6 +238,8 @@ public struct Features: Equatable, Sendable {
         clockMoves = !mac
         clockStrip = !mac
         founderEdition = !mac
+        listFirst = !mac
+        ownCovers = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -252,6 +272,8 @@ extension AppState {
         var features = Features(platform)
         if artistAlbumsOff { features.artistAlbums = false }
         if bodyBuildOff { features.bodyBuild = false }
+        if platform == .phone && newFastSpinOn { (features.letterLists, features.letterThumb) = (true, LetterThumb()) }
+        if listFirstOff { features.listFirst = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }

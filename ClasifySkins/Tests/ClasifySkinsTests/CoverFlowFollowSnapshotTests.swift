@@ -33,7 +33,7 @@ import Testing
     }
 
     @Test func theFollowMakesNoClickInTheSkin() {
-        #expect(!PocketSkin.clicks(.wheelFollow(turned: 30)) && !PocketSkin.clicks(.wheelFollowEnd))
+        #expect(!PocketSkin.clicks(.wheelFollow(turned: 30)) && !PocketSkin.clicks(.wheelThumb(.moved)) && !PocketSkin.clicks(.wheelFollowEnd))
     }
 
     // MARK: Frames

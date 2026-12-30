@@ -71,6 +71,7 @@ extension ReducerRun {
             guard n > 0 else { return }
             // CLA-183: on Search, the first turn selects the first row.
             if top.screen == .search && !s.searchPicked { s.searchPicked = true; top.sel = 0; top.off = 0; return }
+            if moveByLetter(d) { return }  // #1473
             // On a list, quick steps move more rows. On Now Playing, a step stays one step.
             let sel = clamp(top.sel + d * s.wheelSpeed.rows(at: now), 0, n - 1)
             top.off = clamp(top.off, sel - s.shownRows + 1, sel)
@@ -332,176 +333,181 @@ extension ReducerRun {
             guard rows.indices.contains(top.sel) else { return }
             // CLA-183: on Search, the first Return selects the first row; the next opens it.
             if top.screen == .search && !s.searchPicked { s.searchPicked = true; top.sel = 0; top.off = 0; return }
-            switch rows[top.sel] {
-            case .logIn:
-                s.authAttempt += 1
-                s.stack.append(Frame(screen: .auth, token: s.authAttempt))
-                logIn()
-            case .getSpotifyApp: fx.append(.getSpotifyApp)
-            case .checkPremium:
-                // Card AX, screen 135: the cable's light flows once, and Clasify logs in again
-                // with the stored login. Still no Premium: nothing else changes.
-                s.premiumAt = now
-                guard !s.restoring else { return }
-                s.authAttempt += 1; s.restoring = true
-                fx.append(.restoreSession(token: s.authAttempt))
-            case .getPremium: fx.append(.getPremium)
-            case .premiumLogOut: leavePremium()
-            case .openBrowser, .tryAgain:
-                // A new login opens the browser again. The bridge stops the older one, and
-                // the new token makes its `.authDone` stale.
-                s.authAttempt += 1
-                s.stack[s.stack.count - 1] = Frame(screen: .auth, token: s.authAttempt)
-                logIn()
-            case .nowPlaying: s.stack.append(Frame(screen: .now)); s.nowMode = .volume
-            case .coverFlow:
-                open(.coverFlow)
-                readAllForAlbums()
-                // CLA-220: with the playlists in Cover Flow, the playlist list reads too when it is old.
-                let playlists = AppState.readKey(.playlists)
-                if s.words.coverFlowPlaylists && s.coverFlowShows == .all {
-                    refreshIfStale(.playlists)
-                    // CLA-247: a list never read in this session, with its read running: the open
-                    // holds in its loading look, so the playlists are there when the covers show.
-                    if !s.playlistsLoaded && s.refreshing.contains(playlists) {
-                        if !top.loading { s.tok += 1; top.loading = true; top.token = s.tok }
-                        s.coverFlowHoldAt = now
-                    }
-                }
-                // CLA-335 (Jason "Ok" 12-15, A, the phone): the All list never read, with its read
-                // running (the launch read, or the one just started): the open holds too, so its covers
-                // show once, complete. At most `coverFlowAllHoldLimit`; a later answer still joins
-                // (`keepAlbums`). The Mac is unchanged (not approved there).
-                let all = Playlist.allSongsID
-                if s.features.readAhead && s.albumsHaveAll && !s.loadedTracks.contains(all),
-                    let read = s.artReads[all], read != s.coverFlowAllHoldRead {  // once per read
-                    if !top.loading { s.tok += 1; top.loading = true; top.token = s.tok }
-                    s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true; s.coverFlowAllHoldRead = read
-                }
-                if !top.loading { placeCoverFlow() }
-            case .playlists: open(.playlists)
-            case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
-            case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
-            case .artist(let id):
-                // CLA-406: its albums, with "All" on top. Never loads: the albums are known.
-                if opensAlbums(ofArtist: id) { return open(.artistAlbums(artist: id)) }
-                open(.tracks(playlist: s.artistList(id)))  // CLA-259: or its popular songs
-            case .artistSongs(let id): open(.tracks(playlist: id))  // CLA-406: all songs of the artist
-            case .albums: open(.albums); readAllForAlbums()
-            case .album(let id): open(.tracks(playlist: id))
-            case .likedSongs: open(.tracks(playlist: Playlist.likedSongsID))
-            case .shuffleSongs: shuffleSongs()
-            case .settings: s.stack.append(Frame(screen: .settings)); s.pendingService = nil
-            case .search:  // CLA-183: an empty query and no row selected
-                s.searchQuery = ""; s.searchPicked = false
-                s.stack.append(Frame(screen: .search))
-            case .foundSong(let id, let list):
-                if s.offline { return toast(offlineStart) }
-                play(list, id)
-            case .playlist(let id): open(.tracks(playlist: id))
-            case .track(let id):
-                if s.offline { return toast(offlineStart) }
-                guard let list = top.screen.songList else { return }
-                // Card CR: a gray row (its file is missing) plays nothing.
-                if s.tracks(in: list).first(where: { $0.id == id })?.missing == true { return toast(missingFile) }
-                play(list, id)
-            case .service: s.pendingService = s.features.service(after: s.pendingService ?? s.service)  // applied when Settings closes
-            case .shuffle: toggleShuffle()
-            case .repeatMode: setRepeat(s.repeatMode.next)
-            case .skin: s.skin = s.skin.next  // not in the Settings rows until Dark and Aqua exist
-            case .songsScope: s.songsScope = s.songsScope.next  // CLA-223
-            case .deviceColor:  // CLA-196: the shown body's colors, in a loop
-                let colors = s.shownBody.colors
-                s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
-            case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
-            case .clicker: s.clicker.toggle()
-            case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
-            case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
-            case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
-            case .darkMode: s.darkMode = s.darkMode.next  // the skin draws the new look at once
-            case .keepScreenOn: s.keepScreenOn.toggle()  // CLA-226: the phone shell sets the idle timer
-            case .offlineMode: s.offlineSetting.toggle()  // CLA-365: no toast; open lists change at once
-            case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
-            case .wheelColor: s.wheelColor = s.wheelColor.next  // the skin redraws the wheel at once
-            case .bodies:  // CLA-408: it opens on the current build
-                s.stack.append(Frame(screen: .bodies))
-                top.sel = BodyBuild.allCases.firstIndex(of: s.bodyBuild) ?? 0
-            case .build(let build):  // the turn already changed the device: back to Settings, or on to Custom
-                if build == .custom { s.stack.append(Frame(screen: .customBody)) } else { s.stack.removeLast() }
-            case .customShell: s.custom.shell = s.custom.shell.next
-            case .customWheel: s.stack.append(Frame(screen: .bodyColor(.wheel)))
-            case .customTextMode: s.custom.text = s.custom.text == nil ? s.custom.shownText : nil  // from Auto's color
-            case .customText: s.stack.append(Frame(screen: .bodyColor(.text)))
-            case .haptics: s.haptics = s.haptics.next  // the next tap uses it (PhoneHaptics)
-            case .settingsGroup(let group): s.stack.append(Frame(screen: .settingsGroup(group)))  // CLA-373: MENU comes back
-            case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
-            case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
-            case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
-            case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
-                s.setBody(body)
-                colorStep()
-            case .color(let color):  // card AW: a press saves the color, then the music pick (card BM, 257)
-                s.color = color
-                afterColor()
-            case .pickService(let service):
-                if service != s.service { use(service); fx.append(.setService(service)) }
-                if service == .spotify {
-                    // Today's Log In. After a log out on Apple Music, a Spotify login that is
-                    // still stored goes on with no browser: "Signing in…" first. In the first
-                    // setup, the launch already tried the stored login.
-                    s.stack.append(Frame(screen: .login))
-                    if s.setupDone { s.authAttempt += 1; s.restoring = true; fx.append(.restoreSession(token: s.authAttempt)) }
-                } else {
-                    // Change 258: the macOS prompt shows over this screen. Its answer comes
-                    // back with this screen's token.
-                    s.authAttempt += 1
-                    s.stack[s.stack.count - 1].token = s.authAttempt
-                    logIn()
-                }
-            case .openPrivacy: fx.append(.openPrivacy)
-            case .getNewBeta:  // the warning closes; the ended screen stays
-                fx.append(.getNewBeta)
-                if top.screen == .betaSoon || top.screen == .betaNew { s.stack.removeLast() }
-            case .later: s.stack.removeLast()
-            case .openActivate, .openActivateAgain, .useAnotherEmail: openActivatePage()
-            case .tryActivateAgain:  // 324 (mail busy) opens the page again, because the email is typed there; 327 asks
-                if s.activation == .offline { startActivateChecks(); askActivation(Effect.checkActivation, pressed: true) } else { openActivatePage() }
-            case .sendAgain: let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.sendActivationAgain, pressed: true, check: false)
-            case .checkMail:  // 322, 325, 326: the checks start again
-                let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.checkActivation, pressed: true)
-            case .cancelActivate: cancelActivate()
-            case .quit: fx.append(.quit)
-            case .useSpotify: switchService(to: .spotify)  // change 262
-            case .checkLibrary:  // card CR: the screen stays until the new read finds songs
-                if s.refreshing.insert(Playlist.libraryID).inserted { fx.append(.refreshTracks(playlist: Playlist.libraryID)) }
-            case .pickYourMusic: logOut()  // card CR: as a log out on Apple Music, to Pick Your Music
-            case .about:
-                // Card BF: it opens at the top. The scroll bar shows from 0.3 s for 1.5 s.
-                s.stack.append(Frame(screen: .about))
-                s.aboutAt = now; s.scrollUntil = now + 0.3 + scrollBarTime
-                s.aboutFounder = s.founderNow == true  // #1360: decided once, at open
-                s.aboutWaveAt = now + AppState.aboutWaveDelay; s.aboutIdleAt = 0  // change 210: it waves hello
-            case .license(let i): s.stack.append(Frame(screen: .license(i)))  // change 213: its text
-            case .activatedAs: break  // card BF.2: the one row of Activation does nothing
-            case .logOut: s.stack.append(Frame(screen: .confirm))
-            case .cancel:
-                if top.screen == .auth { fx.append(.cancelLogIn) }
-                s.stack.removeLast()
-            case .confirmLogOut: logOut()
-            case .signIn: signInFromSettings()
-            case .signOut: s.stack.append(Frame(screen: .confirm))
-            case .confirmSignOut: signOutOfMyPod()
-            }
+            selectRow(rows[top.sel])
         default: break
+        }
+    }
+
+    /// The center press on a row of a list. Out of `applySelect`, with its own debug stack frame.
+    @inline(never) private mutating func selectRow(_ row: Row) {
+        switch row {
+        case .logIn:
+            s.authAttempt += 1
+            s.stack.append(Frame(screen: .auth, token: s.authAttempt))
+            logIn()
+        case .getSpotifyApp: fx.append(.getSpotifyApp)
+        case .checkPremium:
+            // Card AX, screen 135: the cable's light flows once, and Clasify logs in again
+            // with the stored login. Still no Premium: nothing else changes.
+            s.premiumAt = now
+            guard !s.restoring else { return }
+            s.authAttempt += 1; s.restoring = true
+            fx.append(.restoreSession(token: s.authAttempt))
+        case .getPremium: fx.append(.getPremium)
+        case .premiumLogOut: leavePremium()
+        case .openBrowser, .tryAgain:
+            // A new login opens the browser again. The bridge stops the older one, and
+            // the new token makes its `.authDone` stale.
+            s.authAttempt += 1
+            s.stack[s.stack.count - 1] = Frame(screen: .auth, token: s.authAttempt)
+            logIn()
+        case .nowPlaying: s.stack.append(Frame(screen: .now)); s.nowMode = .volume
+        case .coverFlow:
+            open(.coverFlow)
+            readAllForAlbums()
+            // CLA-220: with the playlists in Cover Flow, the playlist list reads too when it is old.
+            let playlists = AppState.readKey(.playlists)
+            if s.words.coverFlowPlaylists && s.coverFlowShows == .all {
+                refreshIfStale(.playlists)
+                // CLA-247: a list never read in this session, with its read running: the open
+                // holds in its loading look, so the playlists are there when the covers show.
+                if !s.playlistsLoaded && s.refreshing.contains(playlists) {
+                    if !top.loading { s.tok += 1; top.loading = true; top.token = s.tok }
+                    s.coverFlowHoldAt = now
+                }
+            }
+            // CLA-335 (Jason "Ok" 12-15, A, the phone): the All list never read, with its read
+            // running (the launch read, or the one just started): the open holds too, so its covers
+            // show once, complete. At most `coverFlowAllHoldLimit`; a later answer still joins
+            // (`keepAlbums`). The Mac is unchanged (not approved there).
+            let all = Playlist.allSongsID
+            if s.features.readAhead && s.albumsHaveAll && !s.loadedTracks.contains(all),
+                let read = s.artReads[all], read != s.coverFlowAllHoldRead {  // once per read
+                if !top.loading { s.tok += 1; top.loading = true; top.token = s.tok }
+                s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true; s.coverFlowAllHoldRead = read
+            }
+            if !top.loading { placeCoverFlow() }
+        case .playlists: open(.playlists)
+        case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
+        case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
+        case .artist(let id):
+            // CLA-406: its albums, with "All" on top. Never loads: the albums are known.
+            if opensAlbums(ofArtist: id) { return open(.artistAlbums(artist: id)) }
+            open(.tracks(playlist: s.artistList(id)))  // CLA-259: or its popular songs
+        case .artistSongs(let id): open(.tracks(playlist: id))  // CLA-406: all songs of the artist
+        case .albums: open(.albums); readAllForAlbums()
+        case .album(let id): open(.tracks(playlist: id))
+        case .likedSongs: open(.tracks(playlist: Playlist.likedSongsID))
+        case .shuffleSongs: shuffleSongs()
+        case .settings: s.stack.append(Frame(screen: .settings)); s.pendingService = nil
+        case .search:  // CLA-183: an empty query and no row selected
+            s.searchQuery = ""; s.searchPicked = false
+            s.stack.append(Frame(screen: .search))
+        case .foundSong(let id, let list):
+            if s.offline { return toast(offlineStart) }
+            play(list, id)
+        case .playlist(let id): open(.tracks(playlist: id))
+        case .track(let id):
+            if s.offline { return toast(offlineStart) }
+            guard let list = top.screen.songList else { return }
+            // Card CR: a gray row (its file is missing) plays nothing.
+            if s.tracks(in: list).first(where: { $0.id == id })?.missing == true { return toast(missingFile) }
+            play(list, id)
+        case .service: s.pendingService = s.features.service(after: s.pendingService ?? s.service)  // applied when Settings closes
+        case .shuffle: toggleShuffle()
+        case .repeatMode: setRepeat(s.repeatMode.next)
+        case .skin: s.skin = s.skin.next  // not in the Settings rows until Dark and Aqua exist
+        case .songsScope: s.songsScope = s.songsScope.next  // CLA-223
+        case .deviceColor:  // CLA-196: the shown body's colors, in a loop
+            let colors = s.shownBody.colors
+            s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
+        case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
+        case .clicker: s.clicker.toggle()
+        case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
+        case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
+        case .darkMode: s.darkMode = s.darkMode.next  // the skin draws the new look at once
+        case .keepScreenOn: s.keepScreenOn.toggle()  // CLA-226: the phone shell sets the idle timer
+        case .offlineMode: s.offlineSetting.toggle()  // CLA-365: no toast; open lists change at once
+        case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
+        case .wheelColor: s.wheelColor = s.wheelColor.next  // the skin redraws the wheel at once
+        case .bodies:  // CLA-408: it opens on the current build
+            s.stack.append(Frame(screen: .bodies))
+            top.sel = BodyBuild.allCases.firstIndex(of: s.bodyBuild) ?? 0
+        case .build(let build):  // the turn already changed the device: back to Settings, or on to Custom
+            if build == .custom { s.stack.append(Frame(screen: .customBody)) } else { s.stack.removeLast() }
+        case .customShell: s.custom.shell = s.custom.shell.next
+        case .customWheel: s.stack.append(Frame(screen: .bodyColor(.wheel)))
+        case .customTextMode: s.custom.text = s.custom.text == nil ? s.custom.shownText : nil  // from Auto's color
+        case .customText: s.stack.append(Frame(screen: .bodyColor(.text)))
+        case .haptics: s.haptics = s.haptics.next  // the next tap uses it (PhoneHaptics)
+        case .settingsGroup(let group): s.stack.append(Frame(screen: .settingsGroup(group)))  // CLA-373: MENU comes back
+        case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
+        case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
+        case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
+        case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
+            s.setBody(body)
+            colorStep()
+        case .color(let color):  // card AW: a press saves the color, then the music pick (card BM, 257)
+            s.color = color
+            afterColor()
+        case .pickService(let service):
+            if service != s.service { use(service); fx.append(.setService(service)) }
+            if service == .spotify {
+                // Today's Log In. After a log out on Apple Music, a Spotify login that is
+                // still stored goes on with no browser: "Signing in…" first. In the first
+                // setup, the launch already tried the stored login.
+                s.stack.append(Frame(screen: .login))
+                if s.setupDone { s.authAttempt += 1; s.restoring = true; fx.append(.restoreSession(token: s.authAttempt)) }
+            } else {
+                // Change 258: the macOS prompt shows over this screen. Its answer comes
+                // back with this screen's token.
+                s.authAttempt += 1
+                s.stack[s.stack.count - 1].token = s.authAttempt
+                logIn()
+            }
+        case .openPrivacy: fx.append(.openPrivacy)
+        case .getNewBeta:  // the warning closes; the ended screen stays
+            fx.append(.getNewBeta)
+            if top.screen == .betaSoon || top.screen == .betaNew { s.stack.removeLast() }
+        case .later: s.stack.removeLast()
+        case .openActivate, .openActivateAgain, .useAnotherEmail: openActivatePage()
+        case .tryActivateAgain:  // 324 (mail busy) opens the page again, because the email is typed there; 327 asks
+            if s.activation == .offline { startActivateChecks(); askActivation(Effect.checkActivation, pressed: true) } else { openActivatePage() }
+        case .sendAgain: let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.sendActivationAgain, pressed: true, check: false)
+        case .checkMail:  // 322, 325, 326: the checks start again
+            let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.checkActivation, pressed: true)
+        case .cancelActivate: cancelActivate()
+        case .quit: fx.append(.quit)
+        case .useSpotify: switchService(to: .spotify)  // change 262
+        case .checkLibrary:  // card CR: the screen stays until the new read finds songs
+            if s.refreshing.insert(Playlist.libraryID).inserted { fx.append(.refreshTracks(playlist: Playlist.libraryID)) }
+        case .pickYourMusic: logOut()  // card CR: as a log out on Apple Music, to Pick Your Music
+        case .about:
+            // Card BF: it opens at the top. The scroll bar shows from 0.3 s for 1.5 s.
+            s.stack.append(Frame(screen: .about))
+            s.aboutAt = now; s.scrollUntil = now + 0.3 + scrollBarTime
+            s.aboutFounder = s.founderNow == true  // #1360: decided once, at open
+            s.aboutWaveAt = now + AppState.aboutWaveDelay; s.aboutIdleAt = 0  // change 210: it waves hello
+        case .license(let i): s.stack.append(Frame(screen: .license(i)))  // change 213: its text
+        case .activatedAs: break  // card BF.2: the one row of Activation does nothing
+        case .logOut: s.stack.append(Frame(screen: .confirm))
+        case .cancel:
+            if top.screen == .auth { fx.append(.cancelLogIn) }
+            s.stack.removeLast()
+        case .confirmLogOut: logOut()
+        case .signIn: signInFromSettings()
+        case .signOut: s.stack.append(Frame(screen: .confirm))
+        case .confirmSignOut: signOutOfMyPod()
         }
     }
 }
 
 extension ReducerRun {
     /// CLA-406: Center on artist `id` opens its albums: on Artists, with the Artists setting My
-    /// Songs, when its albums are known and there are two or more. Else its songs, as before.
+    /// Songs, when its albums are known and there is one or more (#1467, Jason 20:55 JST 12-28:
+    /// "half screen for even 1 is more consistent"). Else its songs, as before.
     private func opensAlbums(ofArtist id: String) -> Bool {
         guard s.features.artistAlbums, s.stack.last?.screen == .artists, !s.artistsOpenPopular else { return false }
-        return (s.artistAlbums(id)?.count ?? 0) >= 2
+        return s.artistAlbums(id)?.isEmpty == false
     }
 }

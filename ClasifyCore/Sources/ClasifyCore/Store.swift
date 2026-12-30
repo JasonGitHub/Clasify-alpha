@@ -232,7 +232,7 @@ public final class Store {
     @ObservationIgnored private var fetches: [Int: Task<Void, Never>] = [:]  // in flight, by token
     /// Counts service switches. A background read with no token that ends after a switch is
     /// dropped, so the old service's lists never show on the new one (CLA-103).
-    @ObservationIgnored private var serviceGen = 0
+    @ObservationIgnored private(set) var serviceGen = 0
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
@@ -260,6 +260,7 @@ public final class Store {
     /// the finger's moves themselves never click. `onWheelStep` stays the wheel's own step.
     @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
     @ObservationIgnored var flowStepper: Task<Void, Never>?
+    @ObservationIgnored let letterEnd = LetterEnd()  // #1491: the big letter's exact end on the iPhone
     /// #1240: the album screen strip's glide after a lift, one click and tap per album that it
     /// brings to the middle (`innerSteps`); a new finger action or another glide ends it.
     @ObservationIgnored var innerTicker: Task<Void, Never>?
@@ -277,15 +278,15 @@ public final class Store {
     @ObservationIgnored var halfCovers = HalfCoverClock.shared
     /// CLA-336: the play log line per Cover Flow finger gesture.
     @ObservationIgnored var flowLog = FlowGestureLog()
+    @ObservationIgnored private var listTurnLog = ListTurnLog()  // #1491
     /// Way A, PR 4: every write of `state` (each send, the library writer) and the case names of
     /// the last ones, so a prepared landing knows whether the state moved since its copy.
     @ObservationIgnored var writes = 0
     @ObservationIgnored var lastWrites = [String](repeating: "", count: Store.writesKept)
     /// Tests (way A, PR 5): runs after each try's copy is made, with the try number from 1.
     @ObservationIgnored var afterPrepare: (@MainActor (Action, Int) -> Void)?
-    /// Way A, PR 5: a prepared send is making its copy or landing; the others wait in line.
-    @ObservationIgnored var landingBusy = false
-    @ObservationIgnored var landingLine: [CheckedContinuation<Void, Never>] = []
+    /// Way A, PR 5: the last prepared send in line; the next one waits for it.
+    @ObservationIgnored var lastLanding: Task<Void, Never>?
 
     /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
     /// the play log's "taps" count.
@@ -661,15 +662,38 @@ public final class Store {
             state = prepared.state
             effects = prepared.effects
         } else {
-            effects = reduce(&state, action, env)
+            effects = reduce(&state, action, InputAge.seconds > 0 ? inputEnv() : env)
         }
+        afterReduce(action, before: before, effects: effects)
+    }
+
+    /// CLA-414: the store's clock at the time the finger made this input (`InputAge`).
+    @inline(never) private func inputEnv() -> Dependencies {
+        let made = env.now() - InputAge.seconds
+        var env = env
+        env.now = { made }
+        return env
+    }
+
+    /// What follows the reducer: the log, the timeline, the saves, the sounds and the effects. In its
+    /// own function, so `reduce` does not pay for its debug stack frame (reducer stack limit).
+    @inline(never) private func afterReduce(_ action: Action, before: AppState, effects: [Effect]) {
         // CLA-393: a progress report that changed nothing is not a write, so a copy being
         // prepared stays good (the library reports at the end of every list read).
         if Self.changedNothing(action, from: before, to: state, effects: effects) { unwrote() }
-        let now = env.now()
+        let now = env.now() - InputAge.seconds
         // How long the state before this action held: read before the action changes it.
         let stateSeconds = timeline.stateSeconds(at: now)
         timeline.record(action, from: before, to: state, at: now)
+        marksSavesAndSounds(action, from: before, now: now)
+        logPlay(action, from: before, effects: effects, now: now)
+        if before.letterUntil != state.letterUntil { letterEnd.follow(self) }
+        for effect in effects { runEffect(effect, for: action, before: before, now: now, stateSeconds: stateSeconds) }
+    }
+
+    /// The steps before the effects run, in this order: the control and finish marks, the settings
+    /// and resume saves, the wheel and Cover Flow sounds, and their log lines.
+    private func marksSavesAndSounds(_ action: Action, from before: AppState, now: Double) {
         // Only a real return of control: the reducer ignores `.controlBack` with no loss open (Codex on #529).
         if case .controlBack = action, before.controlLostAt != nil { after?.back = true }
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
@@ -690,236 +714,271 @@ public final class Store {
         }
         // #1240: the album screen's strip, as Cover Flow's finger (`innerFlowSound`).
         if action.isFlow, state.innerShows { innerFlowSound(action, from: before, now: now) }
+        if playLog.isOn {  // #1491: the wheel's steps in Artists, Albums and Songs
+            for line in listTurnLog.record(action, from: before, to: state, moved: wheelMoved(from: before, to: state), now: now) {
+                playLog.add(line)
+            }
+        }
         if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
             for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
                 playLog.add(line)
             }
         }
-        logPlay(action, from: before, effects: effects, now: now)
-        for effect in effects {
-            switch effect {
-            case .load(let id, let context, let autoplay, let gen):
-                player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
-            case .loadAt(let id, let context, let at, let gen):  // CLA-331
-                player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
-            case .pause: player.pause()
-            case .resume: player.resume()
-            case .stop: player.stop()
-            case .quitPlayer: player.quit()
-            case .next(let gen): player.next(generation: gen)
-            case .prev(let gen): player.prev(generation: gen)
-            case .setShuffle(let on): player.setShuffle(on)
-            case .setRepeat(let mode): player.setRepeat(mode)
-            case .seek(let t, let gen): player.seek(to: t, generation: gen)
-            case .setVolume(let v): player.setVolume(v)
-            // A stale token is ignored by the reducer.
-            case .fetchPlaylists(let token):
-                let (library, log, cause) = (self.library, playLog, Self.caseName(action))
-                fetches[token] = Task { [weak self] in
-                    let started = ContinuousClock.now
-                    log.add("read playlists start, from \(cause)")
-                    let result = await library.playlists()
-                    log.add("read playlists end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
-                    self?.fetches[token] = nil
-                    if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: ""))) }
-                    await self?.sendPrepared(.playlistsLoaded(token: token, playlists: result))
-                }
-            case .fetchArtists(let token):
-                let (library, log) = (self.library, playLog)
-                log.add("read artists start, from \(Self.caseName(action))")
-                fetches[token] = Task { [weak self] in
-                    let started = ContinuousClock.now
-                    let result = await library.artists()
-                    log.add("read artists \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
-                    self?.fetches[token] = nil
-                    if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: AppState.artistsKey))) }
-                    await self?.sendPrepared(.artistsLoaded(token: token, artists: result))
-                }
-            case .fetchTracks(let token, let id):
-                let (library, log, cause) = (self.library, playLog, Self.caseName(action))
-                fetches[token] = Task { [weak self] in
-                    let started = ContinuousClock.now
-                    log.add("read list \(Playlist.logName(id)) start, from \(cause)")
-                    let result = await library.tracks(of: id)
-                    log.add("read list \(Playlist.logName(id)) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
-                    self?.fetches[token] = nil
-                    if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
-                    await self?.sendPrepared(.tracksLoaded(token: token, playlist: id, tracks: result))
-                }
-            case .refreshPlaylists:
-                // CLA-235: which action asks for a quiet reread of the playlist list (a start
-                // read it twice, and once more about a minute later).
-                playLog.add("playlists reread, from \(Self.caseName(action))")
-                let (library, gen) = (self.library, serviceGen)
-                Task(priority: .utility) { [weak self] in
-                    let result = await library.rereadPlaylists()
-                    guard let self, self.serviceGen == gen else { return }
-                    await self.sendPrepared(.playlistsRefreshed(result)) { [weak self] in self?.serviceGen == gen }
-                }
-            case .refreshTracks(let id):
-                playLog.add("list \(Self.listName(id)) reread, from \(Self.caseName(action))")  // CLA-235, CLA-401: no IDs
-                let (library, gen) = (self.library, serviceGen)
-                Task(priority: .utility) { [weak self] in
-                    let result = await library.reread(id)
-                    guard let self, self.serviceGen == gen else { return }
-                    await self.sendPrepared(.tracksRefreshed(playlist: id, tracks: result)) { [weak self] in self?.serviceGen == gen }
-                }
-            case .refreshArtists:
-                playLog.add("artists reread, from \(Self.caseName(action))")  // CLA-235
-                let (library, gen) = (self.library, serviceGen)
-                Task(priority: .utility) { [weak self] in
-                    let result = await library.rereadArtists()
-                    guard let self, self.serviceGen == gen else { return }
-                    self.send(.artistsRefreshed(result))
-                }
-            case .readArtTracks(let token, let id):
-                playLog.add("quiet read \(Self.listName(id)), from \(Self.caseName(action))")  // CLA-235, CLA-401: no IDs
-                let library = self.library
-                Task(priority: .utility) { [weak self] in
-                    let result = await library.tracks(of: id)
-                    await self?.sendPrepared(.artTracksRead(token: token, playlist: id, tracks: result))
-                }
-            case .readResumeSong(let list, let id):  // CLA-331
-                let (library, gen) = (self.library, serviceGen)
-                Task { [weak self] in
-                    var tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
-                    // CLA-338 (build 101): a one-song answer is the saved song, even under another
-                    // ID (after a hold-Center add, the library copy answers under its library ID).
-                    // It keeps the saved ID, so Play loads it as before the add.
-                    if let only = tracks, only.count == 1, only[0].id != id { tracks = [Self.keyed(only[0], as: id)] }
-                    guard let self, self.serviceGen == gen else { return }  // another service's read
-                    self.send(.resumeRead(list: list, track: id, tracks: tracks))
-                }
-            case .readTrack(let id):
-                let (library, gen) = (self.library, serviceGen)
-                Task { [weak self] in
-                    let track = await library.track(id)
-                    guard let self, self.serviceGen == gen else { return }
-                    self.send(.trackRead(id, track))
-                }
-            case .addToLibrary(let id):
-                let (writer, gen) = (libraryWriter, serviceGen)
-                Task { [weak self] in
-                    // CLA-320: the writer's start comes before its end, from the same task.
-                    let result = await writer?.add(id, willAdd: { [weak self] in
-                        guard let self, self.serviceGen == gen else { return }
-                        self.send(.libraryAddStarted(track: id))
-                    }) ?? .failed
-                    guard let self, self.serviceGen == gen else { return }  // the service changed
-                    self.send(.libraryAddEnded(result, track: id))
-                }
-            case .prefetch:
-                playLog.add("prefetch, from \(Self.caseName(action))")  // CLA-235
-                let library = self.library, gen = serviceGen
-                Task(priority: .utility) { [weak self] in
-                    let count = await library.prefetch()
-                    guard let self, self.serviceGen == gen else { return }  // another service's count
-                    self.send(.libraryCounted(count))
-                }
-            case .firstRunCovers(let limit):
-                let library = self.library, gen = serviceGen
-                Task(priority: .userInitiated) { [weak self] in
-                    let started = ContinuousClock.now
-                    let read = await library.firstRunCovers(limit: limit)
-                    guard let self, self.serviceGen == gen else { return }  // another service's covers
-                    self.playLog.add("first run: covers \(read.albums.count) of \(read.libraryAlbums) albums at \(PlayLog.ms(since: started)) ms")
-                    self.send(.firstRunCovers(read.albums, albums: read.libraryAlbums))
-                }
-            case .firstRunMenuCovers(let covers):
-                let prefetch = onPrefetchCovers, gen = serviceGen
-                Task(priority: .userInitiated) { [weak self] in
-                    let started = ContinuousClock.now
-                    await prefetch?(covers)
-                    guard let self, self.serviceGen == gen else { return }  // another service's covers
-                    self.playLog.add("first run: menu covers \(covers.count) in at \(PlayLog.ms(since: started)) ms")
-                    self.send(.firstRunMenuCoversLoaded)
-                }
-            case .logIn(let token): logIn(token, activating: false)
-            case .logInActivating(let token): logIn(token, activating: true)
-            case .getSpotifyApp: onGetSpotifyApp?()
-            case .getPremium: onGetPremium?()
-            case .openPrivacy: onOpenPrivacy?()
-            case .flowSteps(let token, let times): stepFlow(token: token, times: times)
-            case .openMail: onOpenMail?()
-            case .openMusicApp: openMusicApp()
-            case .buyApp(let flow): onBuyApp?(flow)
-            case .restoreApp(let flow): onRestoreApp?(flow)
-            case .getNewBeta: onGetNewBeta?()
-            case .quit: onQuit?()
-            case .showWindow: onShowWindow?()
-            case .hideWindow: onHideWindow?()
-            case .track(let event): track(event, before: before, at: now, stateSeconds: stateSeconds)
-            case .openActivatePage(let request):
-                guard let activator else { break }
-                let flow = state.activateFlow
-                Task { [weak self] in
-                    let url = await activator.pageURL()
-                    guard let self, self.state.activateFlow == flow else { return }  // Cancel or MENU came first
-                    switch url {
-                    case .success(let url): self.onOpenActivatePage?(url)
-                    case .failure(let failure): self.send(.activation(.offline, request: request, failure: failure))
-                    }
-                }
-            case .openJoinPage(let flow, let signIn):
-                guard let activator else { break }
-                Task { [weak self] in
-                    let url = await activator.joinURL()
-                    guard let self, self.state.payFlow == flow else { return }  // Cancel or MENU came first
-                    switch url {
-                    case .success(let url): self.onOpenActivatePage?(signIn ? OpenLink.signInPage(url) : url)
-                    case .failure: self.send(.joinFailed(flow: flow))
-                    }
-                }
-            case .signOutOfMyPod:
-                guard let activator else { break }
-                Task { [weak self] in
-                    let ok = await activator.signOut()
-                    self?.send(.signedOutOfMyPod(ok: ok))
-                }
-            case .sendActivationAgain(let request):
-                guard let activator else { break }
-                Task { [weak self] in
-                    let answer = await activator.sendAgain()
-                    self?.send(Store.answer(answer, request: request))
-                }
-            case .checkActivation(let request):
-                guard let activator else { break }
-                Task { [weak self] in
-                    let answer = await activator.status()
-                    self?.send(Store.answer(answer, request: request))
-                }
-            case .claimKey(let key, let request):
-                guard let activator else { break }
-                Task { [weak self] in
-                    let answer = await activator.claim(key)
-                    self?.send(Store.answer(answer, request: request))
-                }
-            case .checkLatestBeta:
-                guard let betaFeed else { break }
-                Task { [weak self] in  // the read runs off the main actor; only its answer comes back
-                    guard let build = await betaFeed.latestBuild() else { return }
-                    self?.send(.latestBeta(build))
-                }
-            case .cancelLogIn:
-                let library = self.library
-                Task { await library.cancelLogIn() }
-            case .restoreSession(let token, let ask):
-                let library = self.library
-                Task { [weak self] in
-                    guard let self else { return }
-                    let result = self.passing(await library.restoreSession(asking: ask), token: token)
-                    switch result {
-                    case .notPremium: self.send(.notPremium(token: token))
-                    case .denied: self.send(.accessDenied(token: token))
-                    case .ok, .failed: self.send(.restored(token: token, ok: result == .ok))
-                    }
-                }
-            case .logOut: library.logOut()
-            case .setService(let service):
-                serviceGen += 1
-                onSetService?(service)
-                send(.libraryWords(library.words))
+    }
+
+    /// Runs one effect of `action`. `before`, `now` and `stateSeconds` are `afterReduce`'s, for the
+    /// log lines and the analytics event.
+    private func runEffect(_ effect: Effect, for action: Action, before: AppState, now: Double, stateSeconds: Int?) {
+        switch effect {
+        case .load(let id, let context, let autoplay, let gen):
+            player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
+        case .loadAt(let id, let context, let at, let gen):  // CLA-331
+            player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
+        case .pause: player.pause()
+        case .resume: player.resume()
+        case .stop: player.stop()
+        case .quitPlayer: player.quit()
+        case .next(let gen): player.next(generation: gen)
+        case .prev(let gen): player.prev(generation: gen)
+        case .setShuffle(let on): player.setShuffle(on)
+        case .setRepeat(let mode): player.setRepeat(mode)
+        case .seek(let t, let gen): player.seek(to: t, generation: gen)
+        case .setVolume(let v): player.setVolume(v)
+        // A stale token is ignored by the reducer.
+        case .fetchPlaylists(let token): fetchPlaylists(token: token, for: action)
+        case .fetchArtists(let token): fetchArtists(token: token, for: action)
+        case .fetchTracks(let token, let id): fetchTracks(token: token, of: id, for: action)
+        case .refreshPlaylists: refreshPlaylists(for: action)
+        case .refreshTracks(let id): refreshTracks(id, for: action)
+        case .refreshArtists: refreshArtists(for: action)
+        case .readArtTracks(let token, let id): readArtTracks(token: token, of: id, for: action)
+        case .readResumeSong(let list, let id): readResumeSong(id, in: list)
+        case .readTrack(let id):
+            let (library, gen) = (self.library, serviceGen)
+            Task { [weak self] in
+                let track = await library.track(id)
+                guard let self, self.serviceGen == gen else { return }
+                self.send(.trackRead(id, track))
             }
+        case .addToLibrary(let id):
+            let (writer, gen) = (libraryWriter, serviceGen)
+            Task { [weak self] in
+                // CLA-320: the writer's start comes before its end, from the same task.
+                let result = await writer?.add(id, willAdd: { [weak self] in
+                    guard let self, self.serviceGen == gen else { return }
+                    self.send(.libraryAddStarted(track: id))
+                }) ?? .failed
+                guard let self, self.serviceGen == gen else { return }  // the service changed
+                self.send(.libraryAddEnded(result, track: id))
+            }
+        case .prefetch:
+            playLog.add("prefetch, from \(Self.caseName(action))")  // CLA-235
+            let library = self.library, gen = serviceGen
+            Task(priority: .utility) { [weak self] in
+                let count = await library.prefetch()
+                guard let self, self.serviceGen == gen else { return }  // another service's count
+                self.send(.libraryCounted(count))
+            }
+        case .firstRunCovers(let limit):
+            let library = self.library, gen = serviceGen
+            Task(priority: .userInitiated) { [weak self] in
+                let started = ContinuousClock.now
+                let read = await library.firstRunCovers(limit: limit)
+                guard let self, self.serviceGen == gen else { return }  // another service's covers
+                self.playLog.add("first run: covers \(read.albums.count) of \(read.libraryAlbums) albums at \(PlayLog.ms(since: started)) ms")
+                self.send(.firstRunCovers(read.albums, albums: read.libraryAlbums))
+            }
+        case .firstRunMenuCovers(let covers):
+            let prefetch = onPrefetchCovers, gen = serviceGen
+            Task(priority: .userInitiated) { [weak self] in
+                let started = ContinuousClock.now
+                await prefetch?(covers)
+                guard let self, self.serviceGen == gen else { return }  // another service's covers
+                self.playLog.add("first run: menu covers \(covers.count) in at \(PlayLog.ms(since: started)) ms")
+                self.send(.firstRunMenuCoversLoaded)
+            }
+        case .logIn(let token): logIn(token, activating: false)
+        case .logInActivating(let token): logIn(token, activating: true)
+        case .getSpotifyApp: onGetSpotifyApp?()
+        case .getPremium: onGetPremium?()
+        case .openPrivacy: onOpenPrivacy?()
+        case .flowSteps(let token, let times): stepFlow(token: token, times: times)
+        case .openMail: onOpenMail?()
+        case .openMusicApp: openMusicApp()
+        case .buyApp(let flow): onBuyApp?(flow)
+        case .restoreApp(let flow): onRestoreApp?(flow)
+        case .getNewBeta: onGetNewBeta?()
+        case .quit: onQuit?()
+        case .showWindow: onShowWindow?()
+        case .hideWindow: onHideWindow?()
+        case .track(let event): track(event, before: before, at: now, stateSeconds: stateSeconds)
+        case .openActivatePage(let request):
+            guard let activator else { break }
+            let flow = state.activateFlow
+            Task { [weak self] in
+                let url = await activator.pageURL()
+                guard let self, self.state.activateFlow == flow else { return }  // Cancel or MENU came first
+                switch url {
+                case .success(let url): self.onOpenActivatePage?(url)
+                case .failure(let failure): self.send(.activation(.offline, request: request, failure: failure))
+                }
+            }
+        case .openJoinPage(let flow, let signIn):
+            guard let activator else { break }
+            Task { [weak self] in
+                let url = await activator.joinURL()
+                guard let self, self.state.payFlow == flow else { return }  // Cancel or MENU came first
+                switch url {
+                case .success(let url): self.onOpenActivatePage?(signIn ? OpenLink.signInPage(url) : url)
+                case .failure: self.send(.joinFailed(flow: flow))
+                }
+            }
+        case .signOutOfMyPod:
+            guard let activator else { break }
+            Task { [weak self] in
+                let ok = await activator.signOut()
+                self?.send(.signedOutOfMyPod(ok: ok))
+            }
+        case .sendActivationAgain(let request):
+            guard let activator else { break }
+            Task { [weak self] in
+                let answer = await activator.sendAgain()
+                self?.send(Store.answer(answer, request: request))
+            }
+        case .checkActivation(let request):
+            guard let activator else { break }
+            Task { [weak self] in
+                let answer = await activator.status()
+                self?.send(Store.answer(answer, request: request))
+            }
+        case .claimKey(let key, let request):
+            guard let activator else { break }
+            Task { [weak self] in
+                let answer = await activator.claim(key)
+                self?.send(Store.answer(answer, request: request))
+            }
+        case .checkLatestBeta:
+            guard let betaFeed else { break }
+            Task { [weak self] in  // the read runs off the main actor; only its answer comes back
+                guard let build = await betaFeed.latestBuild() else { return }
+                self?.send(.latestBeta(build))
+            }
+        case .cancelLogIn:
+            let library = self.library
+            Task { await library.cancelLogIn() }
+        case .restoreSession(let token, let ask):
+            let library = self.library
+            Task { [weak self] in
+                guard let self else { return }
+                let result = self.passing(await library.restoreSession(asking: ask), token: token)
+                switch result {
+                case .notPremium: self.send(.notPremium(token: token))
+                case .denied: self.send(.accessDenied(token: token))
+                case .ok, .failed: self.send(.restored(token: token, ok: result == .ok))
+                }
+            }
+        case .logOut: library.logOut()
+        case .setService(let service):
+            serviceGen += 1
+            onSetService?(service)
+            send(.libraryWords(library.words))
+        }
+    }
+}
+
+/// The library reads of `runEffect`, one method each.
+extension Store {
+    private func fetchPlaylists(token: Int, for action: Action) {
+        let (library, log, cause) = (self.library, playLog, Self.caseName(action))
+        fetches[token] = Task { [weak self] in
+            let started = ContinuousClock.now
+            log.add("read playlists start, from \(cause)")
+            let result = await library.playlists()
+            log.add("read playlists end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
+            self?.fetches[token] = nil
+            if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: ""))) }
+            await self?.sendPrepared(.playlistsLoaded(token: token, playlists: result))
+        }
+    }
+
+    private func fetchArtists(token: Int, for action: Action) {
+        let (library, log) = (self.library, playLog)
+        log.add("read artists start, from \(Self.caseName(action))")
+        fetches[token] = Task { [weak self] in
+            let started = ContinuousClock.now
+            let result = await library.artists()
+            log.add("read artists \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
+            self?.fetches[token] = nil
+            if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: AppState.artistsKey))) }
+            await self?.sendPrepared(.artistsLoaded(token: token, artists: result))
+        }
+    }
+
+    private func fetchTracks(token: Int, of id: String, for action: Action) {
+        let (library, log, cause) = (self.library, playLog, Self.caseName(action))
+        fetches[token] = Task { [weak self] in
+            let started = ContinuousClock.now
+            log.add("read list \(Playlist.logName(id)) start, from \(cause)")
+            let result = await library.tracks(of: id)
+            log.add("read list \(Playlist.logName(id)) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
+            self?.fetches[token] = nil
+            if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
+            await self?.sendPrepared(.tracksLoaded(token: token, playlist: id, tracks: result))
+        }
+    }
+
+    private func refreshPlaylists(for action: Action) {
+        // CLA-235: which action asks for a quiet reread of the playlist list (a start
+        // read it twice, and once more about a minute later).
+        playLog.add("playlists reread, from \(Self.caseName(action))")
+        let (library, gen) = (self.library, serviceGen)
+        Task(priority: .utility) { [weak self] in
+            let result = await library.rereadPlaylists()
+            guard let self, self.serviceGen == gen else { return }
+            await self.sendPrepared(.playlistsRefreshed(result)) { [weak self] in self?.serviceGen == gen }
+        }
+    }
+
+    private func refreshTracks(_ id: String, for action: Action) {
+        playLog.add("list \(Self.listName(id)) reread, from \(Self.caseName(action))")  // CLA-235, CLA-401: no IDs
+        let (library, gen) = (self.library, serviceGen)
+        Task(priority: .utility) { [weak self] in
+            let result = await library.reread(id)
+            guard let self, self.serviceGen == gen else { return }
+            await self.sendPrepared(.tracksRefreshed(playlist: id, tracks: result)) { [weak self] in self?.serviceGen == gen }
+        }
+    }
+
+    private func refreshArtists(for action: Action) {
+        playLog.add("artists reread, from \(Self.caseName(action))")  // CLA-235
+        let (library, gen) = (self.library, serviceGen)
+        Task(priority: .utility) { [weak self] in
+            let result = await library.rereadArtists()
+            guard let self, self.serviceGen == gen else { return }
+            self.send(.artistsRefreshed(result))
+        }
+    }
+
+    private func readArtTracks(token: Int, of id: String, for action: Action) {
+        playLog.add("quiet read \(Self.listName(id)), from \(Self.caseName(action))")  // CLA-235, CLA-401: no IDs
+        let library = self.library
+        Task(priority: .utility) { [weak self] in
+            let result = await library.tracks(of: id)
+            await self?.sendPrepared(.artTracksRead(token: token, playlist: id, tracks: result))
+        }
+    }
+
+    /// CLA-331
+    private func readResumeSong(_ id: String, in list: String) {
+        let (library, gen) = (self.library, serviceGen)
+        Task { [weak self] in
+            var tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
+            // CLA-338 (build 101): a one-song answer is the saved song, even under another
+            // ID (after a hold-Center add, the library copy answers under its library ID).
+            // It keeps the saved ID, so Play loads it as before the add.
+            if let only = tracks, only.count == 1, only[0].id != id { tracks = [Self.keyed(only[0], as: id)] }
+            guard let self, self.serviceGen == gen else { return }  // another service's read
+            self.send(.resumeRead(list: list, track: id, tracks: tracks))
         }
     }
 }

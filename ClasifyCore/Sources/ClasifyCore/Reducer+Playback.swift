@@ -88,22 +88,57 @@ extension ReducerRun {
     /// needs one full circle in one go (a turn back counts again). True when the letter shows
     /// after it. CLA-370: the thumb's follow counts its own 24-degree steps here too.
     @discardableResult mutating func countWheelStep(_ sign: Int) -> Bool {
-        let spin = s.features.fastSpin
+        let thumb = s.features.letterThumb
+        if let thumb, s.letterUntil > 0 { s.letterUntil = now + thumb.rest; return true }
+        let spin = top.screen == .coverFlow ? s.features.fastSpin : .phoneLists  // only the iPhone's lists count
         if spin.oneWay && s.coverFlowStepSign != sign { s.coverFlowSteps = [] }
         s.coverFlowStepSign = sign
         s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(spin.steps))
         let fast = s.coverFlowSteps.count == spin.steps && now - s.coverFlowSteps[0] <= spin.time
-        if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
+        if fast || s.letterUntil > 0 { s.letterUntil = now + (thumb?.rest ?? letterTime) }
+        // #1491: after these letters the next ones need a whole new turn.
+        if fast && thumb != nil { s.coverFlowSteps = []; s.letterSteps = 0 }
         return s.letterUntil > 0
+    }
+    /// #1473: a wheel step on Artists, Albums or Songs. It counts toward `FastSpin.phoneLists`.
+    /// While the letter shows, each second step goes to the first item of the next or previous
+    /// letter, on the top row (at the list's end: as high as the list allows). False: the step
+    /// moves rows, as on every other list, also at the last letter (#1491).
+    @inline(never) mutating func moveByLetter(_ d: Int) -> Bool {
+        guard d != 0, let list = s.letterList, list.count > 0 else { return false }
+        if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }  // before its tick
+        let jumps = s.letterUntil > 0
+        var sel = clamp(top.sel, 0, list.count - 1)
+        var scrolls = false
+        for _ in 0..<abs(d) {
+            if jumps { if let to = letterStep(d.signum(), from: sel, in: list) { sel = to } else { scrolls = true } }
+            countWheelStep(d.signum())
+        }
+        guard jumps, !scrolls || sel != top.sel else { return false }
+        if sel != top.sel {
+            top.sel = sel
+            top.off = min(sel, max(list.count - s.shownRows, 0))
+        }
+        s.scrollUntil = now + scrollBarTime
+        return true
+    }
+    /// #1473: another screen came, so the lists' letter and its count end, also for MENU back.
+    @inline(never) mutating func letterAfter(_ was: Screen) {
+        guard s.features.letterLists, was != top.screen else { return }
+        switch was {
+        case .artists, .albums, .tracks: s.letterUntil = 0; s.coverFlowSteps = []
+        default: break
+        }
     }
     mutating func moveCoverFlow(_ d: Int, wheel: Bool) {
         guard !top.loading, !top.error, d != 0 else { return }
         let albums = s.coverFlowAlbums
         guard !albums.isEmpty else { return }
         var sel = clamp(top.sel, 0, albums.count - 1)
+        if s.lettersFollowThumb && now > s.letterUntil { s.letterUntil = 0 }  // before its tick
         for _ in 0..<abs(d) {
-            if wheel && s.letterUntil > 0 {
-                sel = AppState.letterJump(from: sel, by: d.signum(), in: albums)
+            if wheel && s.letterUntil > 0, let to = letterStep(d.signum(), from: sel, in: LetterList(albums)) {
+                sel = to
             } else {
                 sel = clamp(sel + d.signum(), 0, albums.count - 1)
             }
@@ -249,65 +284,7 @@ extension ReducerRun {
     }
     @inline(never) mutating func applyPlayback() {
         switch action {
-        case .tick:
-            // CLA-338: an early Play waited its longest for the last run's song: Shuffle Songs.
-            if s.resumePlayDue(at: now) {
-                s.resumeBox.value.playOnRestore = false
-                s.resumeBox.value.waiting = nil; s.resumeBox.value.reading = false
-                shuffleSongs()
-            }
-            // CLA-247: Cover Flow waited its longest for the playlist list: it opens with the albums.
-            if let end = s.coverFlowHoldEnd, now >= end { endCoverFlowHold(atLimit: true) }
-            // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
-            // screen, which stays. A song that plays stops; it plays again after "It's yours.".
-            if s.freeTimeDue(at: now) {
-                settleFreeTime()
-                // Codex on #621: the time ends while Settings > Sign in waits; the song stops too
-                // and plays again after "It's yours.".
-                if s.freeTimeUp && s.isPlaying && s.stack.contains(where: { $0.screen == .pay }) {
-                    s.payResume = s.current
-                    s.payTrack = s.current.flatMap { s.track($0) }
-                    stop()
-                }
-            }
-            if s.payLockDue { payWall(resume: s.isPlaying ? s.current : nil) }
-            if s.toastUntil > 0 && now > s.toastUntil { s.toast = ""; s.toastUntil = 0 }
-            if s.readOverdue(at: now) {  // CLA-170: a silent read
-                s.readsPending = s.readsPending.filter { now - $0.value < readWait }
-            }
-            // Card BA, change 195: the tip after 3 pulses, then the end after 10 s.
-            if s.hint != nil && s.hintDue > 0 && now >= s.hintDue { if s.hintTip { endHint(done: true) } else { s.hintTip = true } }
-            if s.namesHold > 0 && now >= s.namesHold { endHeldRead() }  // change 191: every name has shown
-            if s.beatUntil > 0 && now >= s.beatUntil {  // "You’re in" moves on
-                s.beatUntil = 0
-                if top.screen == .loggedIn { setupNext() }
-                if top.screen == .spotifyApp && s.spotifyApp == true { leaveSpotifyApp() }
-                if top.screen == .premium && s.premiumFound { setupNext() }
-                if top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
-            }
-            firstRunExit()  // the iPhone's first run fades to the main menu
-            if top.screen == .activate { activateTick() }
-            if top.screen == .pay {
-                // Codex on #621: the Mac joined while the new-version notice covered the pay screen.
-                if s.activated && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
-                payTick()
-            }
-            if s.artUntil > 0 && now > s.artUntil {  // the covers follow the row
-                s.artUntil = 0
-                if let row = s.halfRow { s.artRow = row }
-            }
-            if s.artLoopUntil > 0 && now > s.artLoopUntil {  // CLA-303: the next set, after a loop
-                // CLA-226 (Codex on #873): not while the phone's screen is dark. The dark copy holds
-                // the covers still at the dark time; a new set would make that held cover jump.
-                if env.artMoves() && !s.backlightDark { s.renewArt() } else { s.artLoopUntil = s.nextArtLoop(after: now) }
-            }
-            // The volume bar hides, and a slider goes back to the progress bar.
-            if s.overlayUntil > 0 && now > s.overlayUntil { s.overlayUntil = 0; s.nowMode = .volume }
-            if s.scrollUntil > 0 && now > s.scrollUntil { s.scrollUntil = 0 }
-            if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }
-            restWheelFollow()
-            offlineTick()  // CLA-365
-            checkBeta()
+        case .tick: tick()
 
         case .position(let t, let gen):
             // Soon after a seek, a position far from the target is from an earlier seek.
@@ -391,39 +368,7 @@ extension ReducerRun {
             s.trackReads.remove(id)
             keepExtra(track)
 
-        case .resumeRead(let list, let id, let tracks):
-            // CLA-331: only the read that the restore waits on (not one from before a sign-out).
-            guard s.resumeBox.value.reading, let spot = s.resumeBox.value.waiting, spot.list == list, spot.track == id else { return }
-            s.resumeBox.value.reading = false
-            // CLA-338: an early Play: the song plays if it is found, else Shuffle Songs, as before.
-            let play = s.resumeBox.value.playOnRestore
-            s.resumeBox.value.playOnRestore = false
-            guard let tracks else {
-                s.resumeBox.value.failed = true  // tried again later
-                if play { s.resumeBox.value.waiting = nil; shuffleSongs() }
-                return
-            }
-            s.resumeBox.value.waiting = nil
-            // The song is gone from its list: nothing shows, as at a first start.
-            guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else {
-                if play && s.current == nil { shuffleSongs() }
-                return
-            }
-            keepExtra(song)  // its words and cover, with no change to the lists
-            s.current = TrackRef(playlist: list, track: id)
-            s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
-            s.isPlaying = false; s.heldWords = nil
-            s.resumeBox.value.pick = s.current  // paused: Play loads it (`playResumePick`)
-            // CLA-348: its list reads quietly later (`resumeListRead`), so the count fills in.
-            if !list.isEmpty, !s.loadedTracks.contains(list) { s.resumeBox.value.list = list }
-            // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
-            // picked; an untouched menu stays on the top row (CTO Q3).
-            for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
-            if play, let pick = s.resumeBox.value.pick {  // CLA-338: Now Playing opens, as for Play on a list
-                s.nowMode = .volume
-                s.stack.append(Frame(screen: .now))
-                playResumePick(pick)
-            }
+        case .resumeRead(let list, let id, let tracks): resumeRead(list, id, tracks)
 
         case .adopted(let id, let pl, let playing, let t, let gen):
             // CLA-331 (Codex on #895): a restored song that was not loaded yet gives way to the
@@ -476,6 +421,111 @@ extension ReducerRun {
             s.beforeLoad = nil; s.loadPending = false; s.startAskedAt = nil
             if top.screen != .spotifyApp { toast(msg) }
         default: break
+        }
+    }
+
+    /// `.tick`: every wait and hide time that is over ends here.
+    /// Out of `applyPlayback`, with its own debug stack frame.
+    @inline(never) private mutating func tick() {
+        // CLA-338: an early Play waited its longest for the last run's song: Shuffle Songs.
+        if s.resumePlayDue(at: now) {
+            s.resumeBox.value.playOnRestore = false
+            s.resumeBox.value.waiting = nil; s.resumeBox.value.reading = false
+            shuffleSongs()
+        }
+        // CLA-247: Cover Flow waited its longest for the playlist list: it opens with the albums.
+        if let end = s.coverFlowHoldEnd, now >= end { endCoverFlowHold(atLimit: true) }
+        // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
+        // screen, which stays. A song that plays stops; it plays again after "It's yours.".
+        if s.freeTimeDue(at: now) {
+            settleFreeTime()
+            // Codex on #621: the time ends while Settings > Sign in waits; the song stops too
+            // and plays again after "It's yours.".
+            if s.freeTimeUp && s.isPlaying && s.stack.contains(where: { $0.screen == .pay }) {
+                s.payResume = s.current
+                s.payTrack = s.current.flatMap { s.track($0) }
+                stop()
+            }
+        }
+        if s.payLockDue { payWall(resume: s.isPlaying ? s.current : nil) }
+        if s.toastUntil > 0 && now > s.toastUntil { s.toast = ""; s.toastUntil = 0 }
+        if s.readOverdue(at: now) {  // CLA-170: a silent read
+            s.readsPending = s.readsPending.filter { now - $0.value < readWait }
+        }
+        // Card BA, change 195: the tip after 3 pulses, then the end after 10 s.
+        if s.hint != nil && s.hintDue > 0 && now >= s.hintDue { if s.hintTip { endHint(done: true) } else { s.hintTip = true } }
+        if s.namesHold > 0 && now >= s.namesHold { endHeldRead() }  // change 191: every name has shown
+        if s.beatUntil > 0 && now >= s.beatUntil {  // "You’re in" moves on
+            s.beatUntil = 0
+            if top.screen == .loggedIn { setupNext() }
+            if top.screen == .spotifyApp && s.spotifyApp == true { leaveSpotifyApp() }
+            if top.screen == .premium && s.premiumFound { setupNext() }
+            if top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
+        }
+        firstRunExit()  // the iPhone's first run fades to the main menu
+        if top.screen == .activate { activateTick() }
+        if top.screen == .pay {
+            // Codex on #621: the Mac joined while the new-version notice covered the pay screen.
+            if s.activated && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
+            payTick()
+        }
+        if s.artUntil > 0 && now > s.artUntil {  // the covers follow the row
+            s.artUntil = 0
+            if let row = s.halfRow { s.artRow = row }
+        }
+        if s.artLoopUntil > 0 && now > s.artLoopUntil {  // CLA-303: the next set, after a loop
+            // CLA-226 (Codex on #873): not while the phone's screen is dark. The dark copy holds
+            // the covers still at the dark time; a new set would make that held cover jump.
+            if env.artMoves() && !s.backlightDark { s.renewArt() } else { s.artLoopUntil = s.nextArtLoop(after: now) }
+        }
+        // The volume bar hides, and a slider goes back to the progress bar.
+        if s.overlayUntil > 0 && now > s.overlayUntil { s.overlayUntil = 0; s.nowMode = .volume }
+        if s.scrollUntil > 0 && now > s.scrollUntil { s.scrollUntil = 0 }
+        if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }
+        restWheelFollow()
+        offlineTick()  // CLA-365
+        checkBeta()
+    }
+
+    /// `.resumeRead`: the read of the last run's song ended.
+    /// Out of `applyPlayback`, with its own debug stack frame.
+    @inline(never) private mutating func resumeRead(_ list: String, _ id: String, _ tracks: [Track]?) {
+        // CLA-331: only the read that the restore waits on (not one from before a sign-out).
+        guard s.resumeBox.value.reading, let spot = s.resumeBox.value.waiting, spot.list == list, spot.track == id else { return }
+        s.resumeBox.value.reading = false
+        // CLA-338: an early Play: the song plays if it is found, else Shuffle Songs, as before.
+        let play = s.resumeBox.value.playOnRestore
+        s.resumeBox.value.playOnRestore = false
+        guard let tracks else {
+            s.resumeBox.value.failed = true  // tried again later
+            if s.isHalf(top.screen) { s.refreshArt() }  // CLA-415: the library's covers, which waited for the song
+            if play { s.resumeBox.value.waiting = nil; shuffleSongs() }
+            return
+        }
+        s.resumeBox.value.waiting = nil
+        // The song is gone from its list: nothing shows, as at a first start.
+        guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else {
+            if s.isHalf(top.screen) { s.refreshArt() }  // CLA-415
+            if play && s.current == nil { shuffleSongs() }
+            return
+        }
+        keepExtra(song)  // its words and cover, with no change to the lists
+        s.current = TrackRef(playlist: list, track: id)
+        s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
+        s.isPlaying = false; s.heldWords = nil
+        s.resumeBox.value.pick = s.current  // paused: Play loads it (`playResumePick`)
+        // CLA-348: its list reads quietly later (`resumeListRead`), so the count fills in.
+        if !list.isEmpty, !s.loadedTracks.contains(list) { s.resumeBox.value.list = list }
+        // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
+        // picked; an untouched menu stays on the top row (CTO Q3).
+        for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
+        // CLA-415: the covers follow the new top row now. After `artDelay`, as for a turn of the wheel, a list
+        // that lands in between gives the covers of the row that was on top before, for a moment.
+        if top.screen == .main { s.artRow = s.mainRow }
+        if play, let pick = s.resumeBox.value.pick {  // CLA-338: Now Playing opens, as for Play on a list
+            s.nowMode = .volume
+            s.stack.append(Frame(screen: .now))
+            playResumePick(pick)
         }
     }
 }

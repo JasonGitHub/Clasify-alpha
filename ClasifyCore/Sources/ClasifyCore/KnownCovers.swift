@@ -13,7 +13,9 @@ extension AppState {
     /// read could not find. Looks only for those songs: first in the list's own last read, then
     /// in the other lists, then the songs from outside the library, then the remembered IDs, and
     /// stops once each one is found. A kept song no longer counts as unknown.
-    func keepingKnownCovers(_ tracks: [Track], in id: String) -> [Track] {
+    func keepingKnownCovers(_ read: [Track], in id: String) -> [Track] {
+        // #1425: the whole list came before its names (`CoverReads.Answers.full`).
+        let tracks = loadedTracks.contains(id) ? read : coverReads.answers[id]?.full ?? read
         var missing = Set(tracks.lazy.filter { $0.coverID == nil && $0.coverUnknown }.map(\.id))
         guard !missing.isEmpty else { return tracks }
         var known: [String: (cover: String, large: String?)] = [:]
@@ -32,14 +34,22 @@ extension AppState {
         if let own { look(library[own].tracks) }
         for (i, list) in library.enumerated() where i != own && !missing.isEmpty { look(list.tracks) }
         if !missing.isEmpty { look(extraTracks) }
+        // #1425: a part of the first read's covers that came before its names.
+        for song in missing { if let c = coverReads.landed(song) { known[song] = (c.small, c.large); missing.remove(song) } }
+        let none = coverReads.answers.values.reduce(into: Set<String>()) { $0.formUnion(missing.intersection($1.none)) }
+        missing.subtract(none)
         if !missing.isEmpty {
             let remembered = rememberedCoverIDs
             for song in missing { if let c = remembered.covers(of: song) { known[song] = (c.small, c.large) } }
         }
-        guard !known.isEmpty else { return tracks }
+        guard !known.isEmpty || !none.isEmpty else { return tracks }
         return tracks.map { t in
-            guard t.coverID == nil, let k = known[t.id] else { return t }
+            guard t.coverID == nil else { return t }
             var kept = t
+            guard let k = known[t.id] else {
+                if none.contains(t.id) { kept.coverUnknown = false }
+                return kept
+            }
             kept.coverID = k.cover
             kept.largeCoverID = k.large
             kept.coverUnknown = false
@@ -52,16 +62,38 @@ extension AppState {
     mutating func fillRememberedCovers() {
         let remembered = rememberedCoverIDs
         guard !remembered.table.isEmpty else { return }
-        func fill(_ tracks: inout [Track]) {
-            guard tracks.contains(where: { $0.coverID == nil && $0.coverUnknown }) else { return }
-            for i in tracks.indices where tracks[i].coverID == nil && tracks[i].coverUnknown {
-                guard let c = remembered.covers(of: tracks[i].id) else { continue }
-                tracks[i].coverID = c.small
-                tracks[i].largeCoverID = c.large
-                tracks[i].coverUnknown = false
+        fillUnknownCovers { remembered.covers(of: $0) }
+    }
+
+    /// Each read song whose cover is not known takes the one that `cover` gives it, by song ID; one
+    /// in `none` has no cover. `overOwn` (#1453, this launch's answer): a song with an own cover,
+    /// remembered from the last launches, takes the answer too. Nothing else of a song changes. The lists are written once: each
+    /// write makes the album lists again (`AlbumListCache`).
+    mutating func fillUnknownCovers(none: Set<String> = [], overOwn: Bool = false, _ cover: (String) -> (small: String, large: String?)?) {
+        func filled(_ tracks: [Track]) -> [Track]? {
+            var out = tracks, changed = false
+            for i in out.indices {
+                let own = overOwn && out[i].coverID.map(LibraryCover.isOne) == true
+                guard own || (out[i].coverID == nil && out[i].coverUnknown) else { continue }
+                if let c = cover(out[i].id) {
+                    if own && out[i].coverID == c.small { continue }
+                    out[i].coverID = c.small
+                    out[i].largeCoverID = c.large
+                } else if !none.contains(out[i].id) {
+                    continue
+                } else {
+                    (out[i].coverID, out[i].largeCoverID) = (nil, nil)
+                }
+                out[i].coverUnknown = false
+                changed = true
             }
+            return changed ? out : nil
         }
-        for i in library.indices { fill(&library[i].tracks) }
-        fill(&extraTracks)
+        var lists = library, changed = false
+        for i in lists.indices {
+            if let tracks = filled(lists[i].tracks) { lists[i].tracks = tracks; changed = true }
+        }
+        if changed { library = lists }
+        if let tracks = filled(extraTracks) { extraTracks = tracks }
     }
 }

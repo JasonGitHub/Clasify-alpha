@@ -76,7 +76,7 @@ public enum ListBuilds {
     /// The store's read results: their reducer and store time is "read applied: <case> 7.2 ms".
     public static func isReadResult(_ action: Action) -> Bool {
         switch action {
-        case .playlistsLoaded, .tracksLoaded, .artistsLoaded, .playlistsRefreshed, .tracksRefreshed, .artTracksRead: true
+        case .playlistsLoaded, .tracksLoaded, .artistsLoaded, .playlistsRefreshed, .tracksRefreshed, .artTracksRead, .coversFound: true
         default: false
         }
     }

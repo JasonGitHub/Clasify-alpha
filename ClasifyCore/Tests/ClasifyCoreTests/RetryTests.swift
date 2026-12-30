@@ -118,4 +118,70 @@ struct RetryTests {
         #expect(Retry.coverWait(failures: 2) == .seconds(30))
         #expect(Retry.coverWait(failures: 7) == .seconds(30))
     }
+
+    // MARK: Four requests at a time (#1425)
+
+    /// A fake catalog that answers after some turns, the first of a group last. `atMost`: it
+    /// refuses a request that comes while so many others run.
+    @MainActor final class FakeCatalog {
+        var running = 0, most = 0, asked: [Int] = [], waits: [Duration] = []
+        var atMost = Int.max, broken: Set<Int> = []
+        func read(_ batch: Int) async throws -> Int {
+            asked.append(batch)
+            running += 1
+            defer { running -= 1 }
+            most = max(most, running)
+            let refused = running > atMost
+            for _ in 0..<(20 - batch) { await Task.yield() }
+            if refused || broken.contains(batch) { throw Failed() }
+            return batch * 10
+        }
+    }
+
+    private func readAtOnce(_ count: Int, _ fake: FakeCatalog) async -> (values: [Int], failed: Bool, tries: [Int: Int]) {
+        var tries: [Int: Int] = [:]
+        let read = await Retry.batches(Array(0..<count), atOnce: 4, sleep: { fake.waits.append($0) },
+                                       tried: { tries[$0] = $1.count }) { try await fake.read($0) }
+        return (read.values, read.failed, tries)
+    }
+
+    @Test func fourAtATimeKeepTheOrderOfTheBatches() async {
+        let fake = FakeCatalog()
+        let read = await readAtOnce(10, fake)
+        #expect(read.values == (0..<10).map { $0 * 10 })
+        #expect(!read.failed)
+        #expect(fake.most == 4)
+        #expect(fake.asked.first == 0 && fake.asked.count == 10)
+        #expect(read.tries == Dictionary(uniqueKeysWithValues: (0..<10).map { ($0, 1) }))
+    }
+
+    @Test func aRefusedRequestReadsAgainAndTheRestGoOneAtATime() async {
+        let fake = FakeCatalog()
+        fake.atMost = 2
+        let read = await readAtOnce(10, fake)
+        #expect(read.values == (0..<10).map { $0 * 10 })  // nothing lost, still in order
+        #expect(!read.failed)
+        #expect(fake.asked == [0, 1, 2, 3, 4, 3, 4, 5, 6, 7, 8, 9])  // one group, then alone
+        #expect(read.tries[3] == 2 && read.tries[5] == 1)
+    }
+
+    @Test func aBatchThatFailsForGoodInAGroupIsSkippedAndTheRestTryOnce() async {
+        let fake = FakeCatalog()
+        fake.broken = [2, 7]
+        let read = await readAtOnce(9, fake)
+        #expect(read.values == [0, 10, 30, 40, 50, 60, 80])
+        #expect(read.failed)
+        #expect(fake.waits == [.seconds(1), .seconds(3)])  // batch 2 only
+        #expect(read.tries[2] == 4 && read.tries[7] == 1)
+    }
+
+    @Test func anUnreachableCatalogIsNeverAskedFourAtATime() async {
+        let fake = FakeCatalog()
+        fake.broken = Set(0..<12)
+        let read = await readAtOnce(12, fake)
+        #expect(read.values.isEmpty && read.failed)
+        #expect(fake.most == 1)
+        #expect(fake.waits == [.seconds(1), .seconds(3)])
+        #expect(fake.asked.count == 3 + 11)
+    }
 }

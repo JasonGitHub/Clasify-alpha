@@ -25,7 +25,7 @@ extension AppState {
     public var artistRows: [Playlist] { albumLists.artistRows { makeArtistRows() } }
 
     private func makeArtistRows() -> [Playlist] {
-        guard albumsHaveAll, artistsLoaded else { return artists }
+        guard albumsHaveAll, artistsLoaded, !outsideWaits else { return artists }
         let known = Set(artists.map { Album.SortKey($0.name).name })
         var seen: Set<String> = [], outside: [Playlist] = []
         for track in allTracks(in: Playlist.allSongsID) where !track.artist.isEmpty {  // CLA-365: rows filter offline later (`showsOffline`)

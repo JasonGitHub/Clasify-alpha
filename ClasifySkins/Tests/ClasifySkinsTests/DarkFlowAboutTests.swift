@@ -22,14 +22,14 @@ extension PocketSnapshotTests {
     }
 
     /// The whole phone at 3x with the palette of `look`, as `PocketScreen` gets it in the app.
-    func darkFlowShot(_ state: AppState, _ phone: Phone, _ name: String, _ look: ScreenGlass) throws -> NSBitmapImageRep {
+    func darkFlowShot(_ state: AppState, _ phone: Phone, _ name: String, _ look: ScreenGlass, time: Double = 1) throws -> NSBitmapImageRep {
         var s = state
         s.phoneLook = look
         let skin = PocketSkin(state: s, interactive: false, phone: true)
             .environment(\.pocketPalette, .set(look))
             .environment(\.phoneSafeArea, phone.safe)
             .environment(\.artwork, Self.darkFlowArt)
-            .environment(\.animationTime, 1)
+            .environment(\.animationTime, time)
             .environment(\.aboutBarReady, true)
             .frame(width: phone.size.width, height: phone.size.height)
         let renderer = ImageRenderer(content: skin)
@@ -87,6 +87,43 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// #1460: the time when each pose stands whole and still, with About opened at 0, and a point
+    /// (pixels of the 440 px picture) in the middle of a gap in the headband.
+    static let cappyPoses: [(pose: AboutPose, time: Double, gap: (x: Int, y: Int))] = [
+        (.wave, 0.5, (245, 32)), (.stand, 2, (244, 31)), (.think, 6, (244, 31)), (.boba, 12, (243, 31)), (.sleep, 24.5, (153, 193)),
+    ]
+
+    /// #1460: Dark draws the dark picture of each pose, and White the picture it always had. The
+    /// ground is black, so the old picture's white gap shows, and the dark one's clear gap does not.
+    /// Pictures for the MATCH: `dark-flow-<phone>-cappy-<pose>-<look>@3x.png`.
+    @Test func darkDrawsTheDarkCappyInEveryPose() throws {
+        #expect(Set(Self.cappyPoses.map(\.pose)) == Set(AboutPose.allCases))
+        #expect(PocketAbout.poses.count == AboutPose.allCases.count && PocketAbout.darkPoses.count == AboutPose.allCases.count)
+        for (pose, time, gap) in Self.cappyPoses {
+            #expect(PocketAbout.pictureName(pose, dark: false) == "about-hp-\(pose)")
+            #expect(PocketAbout.pictureName(pose, dark: true) == "about-hp-dark-\(pose)")
+            let state = aboutState(off: 2)
+            #expect(state.aboutPose(at: time).pose == pose)
+            /// The gap's grey, 0 to 255. Cappy is 110 pt here, so 4x is one pixel per picture pixel.
+            func level(_ palette: PocketPalette) throws -> Double {
+                let scene = PhoneAboutEnd(state: state, cappy: 110)
+                    .environment(\.pocketPalette, palette).environment(\.pocketMeasures, .phone).environment(\.animationTime, time)
+                    .background(Color.black)
+                let renderer = ImageRenderer(content: scene)
+                renderer.scale = 4
+                let grey = CoverEdgeTests.Grey(try #require(renderer.cgImage))
+                return grey[(grey.width - 440) / 2 + gap.x, gap.y]
+            }
+            let dark = try level(.dark), white = try level(.white)
+            #expect(dark < 10 && white > 240, "\(pose): the headband's gap is \(dark) in Dark, \(white) in White")
+            for phone in Self.phones where phone.name != "16" {
+                for look in [ScreenGlass.white, .dark] {
+                    _ = try darkFlowShot(aboutState(off: 2, glass: look), phone, "cappy-\(pose)", look, time: time)
+                }
+            }
+        }
+    }
+
     /// White and the Mac draw the values that the views had before the palette.
     @Test func whiteAndTheMacKeepTheBuiltColors() {
         for p in [PocketPalette.mac, .white] {
@@ -99,7 +136,7 @@ extension PocketSnapshotTests {
             #expect(p.aboutLines == .init(hex: [(0, 0x9aa4ae), (0.3, 0x76808a), (0.52, 0x46505a), (0.7, 0x5a646e), (1, 0xa7b1bb)]))
             #expect(p.plateBelow == Color(hex: 0xffffff, opacity: 0.9) && p.plateAbove == Color(hex: 0x000000, opacity: 0.18))
             #expect(p.textBelow == Color(hex: 0xffffff, opacity: 0.85) && p.textAbove == Color(hex: 0x000000, opacity: 0.12))
-            #expect(p.cappyShadow == Color(hex: 0x1b1f24, opacity: 0.2) && p.value == Color(hex: 0x1f6fd1))
+            #expect(p.cappyShadow == Color(hex: 0x1b1f24, opacity: 0.2) && !p.darkCappy && p.value == Color(hex: 0x1f6fd1))
             #expect(p.ink == Color(hex: 0x1b1f24) && p.scrollBar == Color(hex: 0x5d6772))
             #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
         }

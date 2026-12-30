@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle } from "../src/activation";
 import { noMail } from "../src/mailer";
+import { openKey } from "../src/openkey";
 import { brandIconPath, markPaid } from "../src/stripe";
 
 // CLA-175 stage 1: Buy and Bought with a fake Stripe. No network.
@@ -235,5 +236,39 @@ describe("Bought", () => {
     expect((await markPaid(env.DB, paid, clock, newID)).stored).toBe(true);
     expect((await markPaid(env.DB, paid, clock + 1, newID)).stored).toBe(false);
     expect(await account()).toEqual({ state: "pending", seat: 0, paid_at: clock });
+  });
+});
+
+// The same answers with the "Open myPod" key on (#1486): "paid" also carries the purchase's key, no other answer
+// does. A payment from the app is in claims.test.ts.
+describe("Bought with OPEN_KEY \"1\"", () => {
+  const keyed = { ...stripeEnv, OPEN_KEY: "1" } as Env;
+  const bought = async (session: string, e = keyed) => (await call("/v1/bought", { session }, { env: e })).json;
+
+  it("paid: the purchase's key, the same each time, also with sales off and on the test server; the account is as with it off", async () => {
+    const paid = { result: "paid", key: await openKey("test-open-key-secret", sid) };
+    expect(await bought(sid)).toEqual(paid);
+    expect(await bought(sid, { ...keyed, SALES: "0" })).toEqual(paid);
+    expect(await account()).toEqual({ state: "pending", seat: 0, paid_at: clock });
+    expect(await payments()).toHaveLength(1);
+    answer = () => json(session({ livemode: false }));
+    expect(await bought(sid, { ...keyed, TEST_SERVER: "1" })).toEqual(paid);
+  });
+
+  it("a completed $0 order has its own key", async () => {
+    const other = "cs_live_z9Y8x7W6v5U4t3S2";
+    answer = () => json(session({ payment_status: "no_payment_required", amount_total: 0, payment_intent: null, id: other }));
+    expect(await bought(other)).toEqual({ result: "paid", key: await openKey("test-open-key-secret", other) });
+  });
+
+  it("not paid, pending or refunded: no key", async () => {
+    answer = () => json(session({ status: "open", payment_status: "unpaid" }));
+    expect(await bought(sid)).toEqual({ result: "not found" });
+    answer = () => json(session({ payment_status: "unpaid" }));
+    expect(await bought(sid)).toEqual({ result: "pending" });
+    answer = () => json(session());
+    await bought(sid);
+    await env.DB.prepare("UPDATE payments SET state = 'refunded'").run();
+    expect(await bought(sid)).toEqual({ result: "not found" });
   });
 });

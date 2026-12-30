@@ -44,6 +44,34 @@ public enum PhoneScreen: Equatable, Sendable {
 /// the display's size, not the window's, decides.
 public enum SidewaysMask {
     public static func allows(_ sidewaysAllowed: Bool, displayShortSide side: Double) -> Bool {
-        sidewaysAllowed && side > 0 && (side < PhoneScreen.phoneMaxSide || side >= PhoneScreen.innerMinSide)
+        sidewaysAllowed && DisplayKind(shortSide: side).turns
     }
+}
+
+/// Which display the app is on, by the display's short side in points, which does not change
+/// when it turns. One place for the size bounds (`PhoneScreen.phoneMaxSide`, `innerMinSide`,
+/// `iPadMinSide`), which `SidewaysMask`, `PhoneScreen.turning`, `sent`, the fold cover and
+/// `InnerTurn` all read.
+public enum DisplayKind: Equatable, Sendable {
+    /// No display known yet (short side 0 or less).
+    case unknown
+    /// A phone: short side under `phoneMaxSide` (every iPhone is at most 440).
+    case phone
+    /// The Duo's outer display (466): from `phoneMaxSide` up to `innerMinSide`. It never turns.
+    case duoOuter
+    /// The Duo's inner display (669): from `innerMinSide` up to `iPadMinSide`.
+    case duoInner
+    /// An iPad running the iPhone app: from `iPadMinSide` (744, the iPad mini).
+    case iPad
+
+    public init(shortSide side: Double) {
+        if !(side > 0) { self = .unknown }  // also NaN, as the old `side > 0` checks
+        else if side < PhoneScreen.phoneMaxSide { self = .phone }
+        else if side < PhoneScreen.innerMinSide { self = .duoOuter }
+        else if side < PhoneScreen.iPadMinSide { self = .duoInner }
+        else { self = .iPad }
+    }
+
+    /// Whether the app may turn away from upright on this display at all (`SidewaysMask`).
+    public var turns: Bool { self == .phone || self == .duoInner || self == .iPad }
 }

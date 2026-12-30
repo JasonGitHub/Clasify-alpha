@@ -221,7 +221,8 @@ struct CoverDiskTests {
         let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.append($0) },
                                    logInterval: .milliseconds(20), splitEvery: .milliseconds(150))
         _ = await store.data(for: Self.apple)
-        #expect(lines.sizes == 1 && lines.totals == 1)  // with the first line
+        // With the first line. #1507: on a slow runner the 150 ms timer can already add a second size line.
+        #expect(lines.sizes >= 1 && lines.totals == 1)
         await store.store(Data(count: 10), for: Self.apple)  // a change: a "covers on disk" line, no size line of its own
         for _ in 0..<300 where lines.totals < 2 { try await Task.sleep(for: .milliseconds(10)) }
         // Nothing changes from here: the size line still comes on its timer.

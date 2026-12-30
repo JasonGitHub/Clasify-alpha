@@ -96,31 +96,39 @@ extension ReducerRun {
             guard s.inner.open, songs.indices.contains(row) else { return }
             innerPlay(album.id, songs[row])
         case .barPlay:
-            // Nothing played yet: the bar's song, the middle album's first. Else the bar's Play is
-            // the lock card's key (`.transport(.playPause)`). An entry with no song known yet (a
-            // playlist not read) reads first, and its first song plays when it comes, as the
-            // front's Cover Flow start does. An album's songs from the albums list play at once.
-            guard s.current == nil else { return }
-            if let song = s.tracks(in: album.id).first(where: { !$0.missing }) { return innerPlay(album.id, song) }
-            innerReadSongs(album.id, plays: true)
+            barPlay(album)
         case .barSongTap:
-            // The bar's song goes to its album; in the middle already, it opens.
-            let albums = s.coverFlowAlbums
-            guard let id = s.innerPlayingAlbum ?? (s.current == nil ? album.id : nil),
-                let index = albums.firstIndex(where: { $0.id == id }) else { return }
-            if id == album.id {
-                s.inner.drag = nil; s.inner.glide = nil
-                if !s.inner.open { innerOpen(true) }
-                return
-            }
-            if s.inner.open || s.inner.page != nil { innerOpen(false) }
-            s.inner.drag = nil
-            s.inner.glide = CoverFlowSpring(at: s.innerPlace(at: now), speed: s.inner.glide?.speed(at: now) ?? 0,
-                                            target: Double(index), now: now, response: InnerStripPhysics.glideResponse)
-            s.inner.middle = id
-            s.inner.movedAt = now  // #1259 way B
+            barSongTap(album)
         default: break
         }
+    }
+
+    @inline(never) private mutating func barPlay(_ album: Album) {
+        // Nothing played yet: the bar's song, the middle album's first. Else the bar's Play is
+        // the lock card's key (`.transport(.playPause)`). An entry with no song known yet (a
+        // playlist not read) reads first, and its first song plays when it comes, as the
+        // front's Cover Flow start does. An album's songs from the albums list play at once.
+        guard s.current == nil else { return }
+        if let song = s.tracks(in: album.id).first(where: { !$0.missing }) { return innerPlay(album.id, song) }
+        innerReadSongs(album.id, plays: true)
+    }
+
+    @inline(never) private mutating func barSongTap(_ album: Album) {
+        // The bar's song goes to its album; in the middle already, it opens.
+        let albums = s.coverFlowAlbums
+        guard let id = s.innerPlayingAlbum ?? (s.current == nil ? album.id : nil),
+            let index = albums.firstIndex(where: { $0.id == id }) else { return }
+        if id == album.id {
+            s.inner.drag = nil; s.inner.glide = nil
+            if !s.inner.open { innerOpen(true) }
+            return
+        }
+        if s.inner.open || s.inner.page != nil { innerOpen(false) }
+        s.inner.drag = nil
+        s.inner.glide = CoverFlowSpring(at: s.innerPlace(at: now), speed: s.inner.glide?.speed(at: now) ?? 0,
+                                        target: Double(index), now: now, response: InnerStripPhysics.glideResponse)
+        s.inner.middle = id
+        s.inner.movedAt = now  // #1259 way B
     }
 
     /// The albums list was never read and no read of the inner screen runs: it reads it, as
@@ -249,41 +257,44 @@ extension ReducerRun {
     /// The window became the inner display held wide (`open`), or stopped being it (a fold, or
     /// the inner display turned upright). Plan F1, F4, F5, F7 (accepted 01:13 JST 12-23).
     @inline(never) mutating func innerFolded(open: Bool) {
+        if open { unfolded() } else { folded() }
+    }
+    @inline(never) private mutating func unfolded() {
         let albums = s.coverFlowAlbums
-        if open {
-            s.inner.drag = nil; s.inner.glide = nil; s.inner.open = false
-            s.inner.move = nil; s.inner.page = nil; s.inner.picked = false
-            // F4: an album that was open at the fold is in the middle again, closed.
-            if s.inner.keepMiddle { s.inner.keepMiddle = false; return }
-            // F1: the playing song's album; nothing played: the front's last Cover Flow album.
-            // Designer 2 (12-23): the playlist when the song plays from one on the strip; else the
-            // song's album, by `coverFlowAlbumID` (a playlist or Favorite Songs song, Codex on #1188).
-            let playing = s.innerPlayingAlbum
-            let pick = [playing, s.coverFlowAlbum].compactMap { $0 }.first { id in albums.contains { $0.id == id } }
-            s.inner.middle = pick
-            s.inner.movedAt = now  // #1259 way B: an unfold rests from here
-        } else {
-            // F5: a swipe or a glide stops on the nearest album; F4: an open album closes.
-            if !albums.isEmpty && (s.inner.drag != nil || s.inner.glide != nil) {
-                let last = Double(albums.count - 1)
-                let place = min(max(s.innerPlace(at: now), 0), last)
-                s.inner.middle = albums[Int(place.rounded())].id
-            }
-            // F5: a page swipe or an open move stops at the nearer end.
-            if s.inner.page != nil || s.inner.move != nil { s.inner.open = s.innerFold(at: now) >= 0.5 }
-            s.inner.keepMiddle = s.inner.open
-            s.inner.drag = nil; s.inner.glide = nil; s.inner.open = false
-            s.inner.move = nil; s.inner.page = nil
-            // F3 (Jason 01:13 JST 12-23): a song picked here: the outer shows Now Playing over
-            // the screen it had, and MENU goes back to it.
-            if s.inner.picked, s.current != nil, s.top.screen != .now {
-                // Codex on #1179 (CTO 12-23): never over a list that still loads, whose read
-                // would be dropped under Now Playing: that list goes, so MENU shows the one under it.
-                while s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
-                s.nowMode = .volume
-                s.stack.append(Frame(screen: .now))
-            }
-            s.inner.picked = false
+        s.inner.drag = nil; s.inner.glide = nil; s.inner.open = false
+        s.inner.move = nil; s.inner.page = nil; s.inner.picked = false
+        // F4: an album that was open at the fold is in the middle again, closed.
+        if s.inner.keepMiddle { s.inner.keepMiddle = false; return }
+        // F1: the playing song's album; nothing played: the front's last Cover Flow album.
+        // Designer 2 (12-23): the playlist when the song plays from one on the strip; else the
+        // song's album, by `coverFlowAlbumID` (a playlist or Favorite Songs song, Codex on #1188).
+        let playing = s.innerPlayingAlbum
+        let pick = [playing, s.coverFlowAlbum].compactMap { $0 }.first { id in albums.contains { $0.id == id } }
+        s.inner.middle = pick
+        s.inner.movedAt = now  // #1259 way B: an unfold rests from here
+    }
+    @inline(never) private mutating func folded() {
+        let albums = s.coverFlowAlbums
+        // F5: a swipe or a glide stops on the nearest album; F4: an open album closes.
+        if !albums.isEmpty && (s.inner.drag != nil || s.inner.glide != nil) {
+            let last = Double(albums.count - 1)
+            let place = min(max(s.innerPlace(at: now), 0), last)
+            s.inner.middle = albums[Int(place.rounded())].id
         }
+        // F5: a page swipe or an open move stops at the nearer end.
+        if s.inner.page != nil || s.inner.move != nil { s.inner.open = s.innerFold(at: now) >= 0.5 }
+        s.inner.keepMiddle = s.inner.open
+        s.inner.drag = nil; s.inner.glide = nil; s.inner.open = false
+        s.inner.move = nil; s.inner.page = nil
+        // F3 (Jason 01:13 JST 12-23): a song picked here: the outer shows Now Playing over
+        // the screen it had, and MENU goes back to it.
+        if s.inner.picked, s.current != nil, s.top.screen != .now {
+            // Codex on #1179 (CTO 12-23): never over a list that still loads, whose read
+            // would be dropped under Now Playing: that list goes, so MENU shows the one under it.
+            while s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
+            s.nowMode = .volume
+            s.stack.append(Frame(screen: .now))
+        }
+        s.inner.picked = false
     }
 }

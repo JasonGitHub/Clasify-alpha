@@ -91,6 +91,7 @@ extension ReducerRun {
         s.startToken = nil; s.startOnCovers = false  // a late read must not fill the next account's library
         s.rememberedArt = []  // CLA-202: the last account's covers do not show for the next one
         s.rememberedCoverIDs = RememberedCoverIDs()  // CLA-367: nor its cover IDs (the app removes the file)
+        s.coverReadsBox.value = CoverReads()  // #1425: nor covers still on their way
         s.firstRunBox.value = FirstRunFlow()  // the first run's flow was that account's: no exit after it (Codex on set #1011)
     }
     /// Makes `service` the active one. CLA-168: `volume` is the active service's volume; on
@@ -154,45 +155,7 @@ extension ReducerRun {
                 }
             }
 
-        case .restored(let token, let ok):
-            guard s.restoring, s.authAttempt == token else { return }  // from before a reset
-            s.restoring = false
-            // CLA-120: the main menu showed while the stored login was checked. With none, the
-            // login screen shows, as before.
-            let onMain = !s.signedIn && s.setupDone && s.stack.first?.screen == .main
-            guard ok else {
-                if onMain && s.platform == .phone && s.service == .appleMusic {
-                    // #1289 (Jason's OK 16:27 JST 12-24): on the phone this is an iPhone never
-                    // asked for access (refused access is `.accessDenied`). The built first run
-                    // plays again: Hello, whose press asks, then "Music" to the main menu. Only
-                    // `setupDone` changes (saved, true again at the end of Music).
-                    s.setupDone = false
-                    s.stack = [Frame(screen: .hello)]; s.helloAt = now; firstRunOpens()
-                } else if onMain {
-                    s.stack = [Frame(screen: .login)]
-                }
-                return
-            }
-            s.signedIn = true; fx.append(.prefetch)
-            if onMain && top.loading {  // a list opened meanwhile: its read starts now
-                s.tok += 1
-                if s.shuffleToken == top.token { s.shuffleToken = s.tok }
-                if s.startToken == top.token { s.startToken = s.tok }
-                top.token = s.tok
-                fetch(top.screen)
-            }
-            // CLA-250 (Codex on #756): Albums or Cover Flow opened meanwhile: the All list's
-            // albums read now too.
-            if top.screen == .albums || top.screen == .coverFlow || top.screen == .artists
-                || top.screen.artistOfAlbums != nil { readAllForAlbums() }  // CLA-406
-            // During setup, Hello and the color pick stay. The login screen goes on, and so does
-            // Access is off after access was turned on (card BM, 258).
-            if top.screen == .login || top.screen == .accessOff { setupNext() }
-            if top.screen == .premium {
-                // "Check again" found Premium: the green check for a beat, then on (screen 135).
-                s.premiumFound = true; s.premiumAt = now
-                s.beatUntil = now + AppState.beatTime
-            }
+        case .restored(let token, let ok): sessionRestored(token, ok: ok)
 
         case .notPremium(let token):
             // Only for the login or restore that runs now, or a session that is in. A late one
@@ -335,22 +298,70 @@ extension ReducerRun {
             s.arrived = true
             if top.screen == .hello { s.helloAt = now; firstRunOpens() }  // Hello starts as the device lands
 
-        case .reset:
-            stop()
-            let (tok, gen, auth, art) = (s.tok, s.playGen, s.authAttempt, s.artTok)  // keep counters so callbacks from before the reset stay stale
-            let nav = (s.navSeq, s.wholeSeq, s.wholeCame)  // keep the screen's identity, so the skin does not slide the reset screen in
-            let settings = s.settings  // saved settings stay
-            let (battery, spotifyApp, beta) = (s.battery, s.spotifyApp, s.beta)  // the Mac and the build, which a reset does not change
-            let words = s.words  // the active service's library, which a reset does not change
-            let use = s.launchUse  // CLA-203: this launch's counts go on (Codex on #531)
-            let writer = s.hasLibraryWriter  // #809: the app's library writer stays
-            let shape = s.phoneScreen  // the window's shape, which a reset does not change
-            let look = (s.systemDark, s.artistAlbumsOff, s.bodyBuildOff, s.bodyBuild, s.custom)  // the iPhone's look too
-            s = AppState(platform: s.platform)  // CLA-202: the device stays
-            s.launchUse = use; s.hasLibraryWriter = writer; s.phoneScreen = shape; (s.systemDark, s.artistAlbumsOff, s.bodyBuildOff, s.bodyBuild, s.custom) = look  // before the settings below
-            s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq, s.wholeCame) = nav; s.settings = settings
-            s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
+        case .reset: resetDevice()
         default: break
         }
+    }
+
+    /// `.restored`: the check of the stored login ended.
+    /// Out of `applySession`, with its own debug stack frame.
+    @inline(never) private mutating func sessionRestored(_ token: Int, ok: Bool) {
+        guard s.restoring, s.authAttempt == token else { return }  // from before a reset
+        s.restoring = false
+        // CLA-120: the main menu showed while the stored login was checked. With none, the
+        // login screen shows, as before.
+        let onMain = !s.signedIn && s.setupDone && s.stack.first?.screen == .main
+        guard ok else {
+            if onMain && s.platform == .phone && s.service == .appleMusic {
+                // #1289 (Jason's OK 16:27 JST 12-24): on the phone this is an iPhone never
+                // asked for access (refused access is `.accessDenied`). The built first run
+                // plays again: Hello, whose press asks, then "Music" to the main menu. Only
+                // `setupDone` changes (saved, true again at the end of Music).
+                s.setupDone = false
+                s.stack = [Frame(screen: .hello)]; s.helloAt = now; firstRunOpens()
+            } else if onMain {
+                s.stack = [Frame(screen: .login)]
+            }
+            return
+        }
+        s.signedIn = true; fx.append(.prefetch)
+        if onMain && top.loading {  // a list opened meanwhile: its read starts now
+            s.tok += 1
+            if s.shuffleToken == top.token { s.shuffleToken = s.tok }
+            if s.startToken == top.token { s.startToken = s.tok }
+            top.token = s.tok
+            fetch(top.screen)
+        }
+        // CLA-250 (Codex on #756): Albums or Cover Flow opened meanwhile: the All list's
+        // albums read now too.
+        if top.screen == .albums || top.screen == .coverFlow || top.screen == .artists
+            || top.screen.artistOfAlbums != nil { readAllForAlbums() }  // CLA-406
+        // During setup, Hello and the color pick stay. The login screen goes on, and so does
+        // Access is off after access was turned on (card BM, 258).
+        if top.screen == .login || top.screen == .accessOff { setupNext() }
+        if top.screen == .premium {
+            // "Check again" found Premium: the green check for a beat, then on (screen 135).
+            s.premiumFound = true; s.premiumAt = now
+            s.beatUntil = now + AppState.beatTime
+        }
+    }
+
+    /// `.reset`: a new state that keeps the counters, the settings, the Mac and the build.
+    /// Out of `applySession`, with its own debug stack frame.
+    @inline(never) private mutating func resetDevice() {
+        stop()
+        let (tok, gen, auth, art) = (s.tok, s.playGen, s.authAttempt, s.artTok)  // keep counters so callbacks from before the reset stay stale
+        let nav = (s.navSeq, s.wholeSeq, s.wholeCame)  // keep the screen's identity, so the skin does not slide the reset screen in
+        let settings = s.settings  // saved settings stay
+        let (battery, spotifyApp, beta) = (s.battery, s.spotifyApp, s.beta)  // the Mac and the build, which a reset does not change
+        let words = s.words  // the active service's library, which a reset does not change
+        let use = s.launchUse  // CLA-203: this launch's counts go on (Codex on #531)
+        let writer = s.hasLibraryWriter  // #809: the app's library writer stays
+        let shape = s.phoneScreen  // the window's shape, which a reset does not change
+        let look = (s.systemDark, s.artistAlbumsOff, s.newFastSpinOn, s.bodyBuildOff, s.listFirstOff, s.bodyBuild, s.custom)  // the iPhone's look too
+        s = AppState(platform: s.platform)  // CLA-202: the device stays
+        s.launchUse = use; s.hasLibraryWriter = writer; s.phoneScreen = shape; (s.systemDark, s.artistAlbumsOff, s.newFastSpinOn, s.bodyBuildOff, s.listFirstOff, s.bodyBuild, s.custom) = look  // before the settings below
+        s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq, s.wholeCame) = nav; s.settings = settings
+        s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
     }
 }

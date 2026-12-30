@@ -58,7 +58,10 @@ final class TinyCoverTier {
     /// Runs on the main actor when a build ends (not when `drop` stopped it).
     var built: (@MainActor () -> Void)?
 
-    func build(_ items: [CoverFlowTiny.Item], file: @escaping @Sendable (String) -> URL?, added: @escaping @MainActor @Sendable () -> Void) {
+    /// `own` (#1453): the picture of a cover stored with a song, which has no file.
+    func build(_ items: [CoverFlowTiny.Item], file: @escaping @Sendable (String) -> URL?,
+               own: @escaping @MainActor @Sendable (String) async -> TinyImage? = { _ in nil },
+               added: @escaping @MainActor @Sendable () -> Void) {
         guard building == nil, !items.isEmpty else { return }
         let generation = self.generation
         building = Task.detached(priority: .utility) { [weak self] in
@@ -76,11 +79,13 @@ final class TinyCoverTier {
                         break
                     }
                 }
+                let picture = data == nil ? await Self.first(item.sources.filter(LibraryCover.isOne), own) : nil
+                if picture != nil { sources.small += 1 }
                 readSeconds += CACurrentMediaTime() - readStart
-                if let data {
+                if data != nil || picture != nil {
                     files += 1
                     let start = CACurrentMediaTime()
-                    let image = Self.thumbnail(data)
+                    let image = data.map { Self.thumbnail($0) } ?? picture.flatMap { Self.scaled($0.image) }
                     decodeSeconds += CACurrentMediaTime() - start
                     if let image {
                         made += 1
@@ -105,9 +110,15 @@ final class TinyCoverTier {
         }
     }
 
-    private func keep(_ batch: [(String, TinyImage)], generation: Int, added: @MainActor @Sendable () -> Void) {
+    nonisolated private static func first(_ ids: [String], _ own: @MainActor @Sendable (String) async -> TinyImage?) async -> TinyImage? {
+        for id in ids { if let picture = await own(id) { return picture } }
+        return nil
+    }
+
+    private func keep(_ batch: [(String, TinyImage)], generation: Int, renew: Bool = false, added: @MainActor @Sendable () -> Void) {
         guard generation == self.generation else { return }
-        for (key, tiny) in batch where images[key] == nil {
+        for (key, tiny) in batch where renew || images[key] == nil {
+            if let old = images[key] { bytes -= old.bytesPerRow * old.height }
             images[key] = tiny.image
             bytes += tiny.image.bytesPerRow * tiny.image.height
             version += 1
@@ -123,13 +134,19 @@ final class TinyCoverTier {
     }
 
     /// A cover that loaded and has no copy yet gets one, made from the loaded image off the main actor.
-    func add(_ key: String, from image: CGImage, added: @escaping @MainActor @Sendable () -> Void) {
-        guard images[key] == nil else { return }
+    /// `renew` (#1453): a picture stored with a song can change and keep its ID, so its copy from the
+    /// file is replaced when the loaded picture is another one.
+    func add(_ key: String, from image: CGImage, renew: Bool = false, added: @escaping @MainActor @Sendable () -> Void) {
+        let old = images[key].map { TinyImage(image: $0) }
+        guard old == nil || renew else { return }
         let generation = self.generation
         let full = TinyImage(image: image)
         Task.detached(priority: .utility) { [weak self] in
             guard let tiny = Self.scaled(full.image) else { return }
-            await self?.keep([(key, TinyImage(image: tiny))], generation: generation, added: added)
+            if let old {
+                guard Self.pixels(of: tiny, key: key) != Self.pixels(of: old.image, key: key) else { return }
+            }
+            await self?.keep([(key, TinyImage(image: tiny))], generation: generation, renew: old != nil, added: added)
         }
     }
 

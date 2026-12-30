@@ -463,7 +463,7 @@ extension FirstRunLightPictures {
 /// The CTO's ask after build 129: the hint labels as the screen draws them (window read-back, not
 /// `ImageRenderer`), MENU and Next on Now Playing and Play on the main menu, for the before and
 /// after pictures. The white copy must sit on the label.
-@MainActor @Suite(.serialized) struct HintCopyWindow {
+@MainActor @Suite(.serialized, .windowTurn) struct HintCopyWindow {
     @Test func theHintLabelsOnScreen() async throws {
         let phone = PocketSnapshotTests.phones[2]
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)

@@ -343,7 +343,7 @@ extension AppState {
     func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
-        for track in albumTracks {
+        for track in withoutExtraOwnCovers(albumTracks) {
             guard let album = track.album?.id, !seen.contains(album), let cover = track.coverID else { continue }
             seen.insert(album)
             if let id = large ? track.largeCoverID : cover { covers[album] = id }
@@ -354,16 +354,16 @@ extension AppState {
         // reread), else the one the library found with the list (`coverFromSong`). One look-up
         // per playlist, stopping at the first song with a cover.
         for playlist in coverFlowPlaylists {
-            if let cover = Self.coverFlowCover(playlist), let id = large ? cover.large : cover.small { covers[playlist.id] = id }
+            if let cover = coverFlowCover(playlist), let id = large ? cover.large : cover.small { covers[playlist.id] = id }
         }
         return covers
     }
 
     /// The small and large cover that Cover Flow shows for a playlist (CLA-220, CLA-254, see
     /// `albumCoverIDs`). Nil: no cover.
-    static func coverFlowCover(_ playlist: Playlist) -> (small: String, large: String?)? {
+    func coverFlowCover(_ playlist: Playlist) -> (small: String, large: String?)? {
         let own = playlist.coverID != nil && !playlist.coverFromSong
-        if !own, let song = Playlist.songCover(playlist.tracks) { return song }
+        if !own, let song = Playlist.songCover(playlist.tracks, serverFirst: features.ownCovers) { return song }
         return playlist.coverID.map { ($0, playlist.largeCoverID) }
     }
 
