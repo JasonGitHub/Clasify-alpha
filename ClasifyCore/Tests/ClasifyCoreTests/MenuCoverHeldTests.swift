@@ -109,4 +109,24 @@ import ClasifyCore
         act(.menu)
         #expect(s.top.screen == .main && s.mainArt == waits)
     }
+
+    /// Codex on #1560: a playlist that loads while the menu is closed gives more covers than the few
+    /// that waited. The menu opens with the first one that waited, and a full set.
+    @Test func aSmallSetThatWaitedGrowsWithItsPool() {
+        var s = Self.state(albums: 1)
+        let one = s.library[0].tracks
+        let more = one + (1..<3).map(Self.track)
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "Mix", tracks: one))
+        s.loadedTracks.insert("applemusic:playlist:p")
+        let env = Dependencies(now: { 1001 }, random: { n in 424_243 % n })
+        s.top.sel = s.rows(for: s.top).firstIndex { $0 == .playlists } ?? 0
+        s.artRow = .playlists
+        s.refreshArt()
+        _ = reduce(&s, .select, env)
+        #expect(s.menuArt.map(\.coverID) == ["small0"])
+        s.library[s.library.count - 1].tracks = more
+        _ = reduce(&s, .menu, env)
+        #expect(s.mainArt.first?.coverID == "small0")
+        #expect(Set(s.mainArt.map(\.coverID)) == ["small0", "small1", "small2"])
+    }
 }

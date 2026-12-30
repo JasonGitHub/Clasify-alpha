@@ -80,10 +80,15 @@ extension AppState {
     /// The iPhone's main menu opens again: it takes `menuArt`, when all its covers are still in the
     /// pool of the selected row. False: `refreshArt` picks, as at the first open.
     mutating func takeMenuArt() -> Bool {
-        let set = menuArt
+        var set = menuArt
         menuArt = []
         guard !set.isEmpty, rememberedArt.isEmpty, let pool = menuPool(mainRow),
               Set(set.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) else { return false }
+        // More covers came while the menu was closed: they follow the ones that waited.
+        if set.count < mainArtCount {
+            let there = Set(set.compactMap(\.coverID))
+            set += Self.albums(pool.filter { !there.contains($0.coverID ?? "") }, seed: artSeed, count: mainArtCount - set.count)
+        }
         mainArt = set
         artPicked = mainRow == .playlists ? nil : artSeed
         return true
