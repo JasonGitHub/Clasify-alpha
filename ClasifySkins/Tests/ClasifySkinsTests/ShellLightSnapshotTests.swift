@@ -29,7 +29,8 @@ extension PocketSnapshotTests {
         for (size, scale) in screens {
             for metal in ShellMetal.allCases {
                 let name = "\(metal) \(Int(size.width))"
-                let renderer = ImageRenderer(content: PocketSkin.device(metal == .graphite ? .black : .silver, size: size, radius: 40))
+                let body = PocketSkin.device(metal == .graphite ? .black : .silver, size: size, radius: 40)
+                let renderer = ImageRenderer(content: body.frame(width: size.width, height: size.height))
                 renderer.scale = CGFloat(scale)
                 let mac = try #require(renderer.cgImage), phone = try #require(ShellImages().picture(metal, size: size, scale: CGFloat(scale)))
                 try #require(mac.width == phone.width && mac.height == phone.height, "\(name)")
