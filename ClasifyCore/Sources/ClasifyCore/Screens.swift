@@ -112,6 +112,9 @@ public struct Frame: Equatable, Sendable {
     public var token = 0
     /// CLA-190: the engine's error number of this screen's failed read (`.readFailed`).
     public var failStatus: Int32?
+    /// CLA-448: the last mixed color of the Wheel Color screen, while a ready one is on the wheel.
+    /// It goes with the screen and is never saved.
+    var mixedWheel: BodyColor?
 
     public init(screen: Screen, loading: Bool = false, token: Int = 0) {
         self.screen = screen; self.loading = loading; self.token = token

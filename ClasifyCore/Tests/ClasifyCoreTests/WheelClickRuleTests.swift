@@ -125,11 +125,12 @@ import Testing
         }
     }
 
-    /// The iPhone's color screen: Strength and Brightness have two ends. The color bar is a ring: it has none.
+    /// The iPhone's color screen: Strength and Brightness have two ends, and so has the row of ready
+    /// colors (CLA-448, `eachStepClicksUntilTheEndAndThenNone`). The color bar is a ring: it has none.
     @Test func theColorBarsClickUntilTheirEnds() {
         for part in [BodyColorPart.wheel, .text] {
             for bar in BodyColorBar.allCases {
-                let r = Rig(.bodyColor(part), .phone) { $0.top.sel = bar.rawValue }
+                let r = Rig(.bodyColor(part), .phone) { $0.top.sel = bar.rawValue + (part == .wheel ? 1 : 0) }
                 _ = r.turn(-1)
                 let on = r.turn(1), back = r.turn(-1)
                 if bar == .color {

@@ -16,7 +16,7 @@ extension PocketSnapshotTests {
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
         #expect(s.rows(for: s.top).map { Labels.row($0, on: .settings, in: s).label }
-            == ["Shuffle", "Repeat", "Offline Mode", "Music", "Screen", "Wheel", "Lock Screen", "About"])
+            == ["Shuffle", "Repeat", "Offline Mode", "Music", "Screen", "Body", "Wheel", "Lock Screen", "About"])
         for group in SettingsGroup.allCases {
             #expect(Labels.row(.settingsGroup(group), on: .settings, in: s) == Labels.RowText(label: group.title, opens: true))
             #expect(Labels.title(.settingsGroup(group), in: s) == group.title)
@@ -26,7 +26,7 @@ extension PocketSnapshotTests {
         }
         #expect(labels(.music) == ["Library", "Artists", "Cover Flow", "Audio Quality"])
         #expect(labels(.screen) == ["Dark Mode", "Brightness", "Stay On"])
-        #expect(labels(.wheel) == ["Color", "Clicker", "Haptics"])  // Wheel › Color; Haptics last (the phone only)
+        #expect(labels(.wheel) == ["Clicker", "Haptics"])  // CLA-408: the color is in Body
         // The Mac keeps its words: "Screen On" never shows there, and it has no group.
         var mac = sampleState()
         mac.stack = [Frame(screen: .main), Frame(screen: .settings)]
