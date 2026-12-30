@@ -17,8 +17,6 @@ extension AppState {
     /// With none of these, the playing track's cover. Tracks with no cover are left out.
     public mutating func refreshArt() {
         let playing = current.flatMap { track($0) }.flatMap { $0.coverID == nil ? nil : $0 }
-        let liked = tracks(in: albumsList)
-        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365
         var pool: [Track]
         switch artRow {
         case .playlist(let id)?, .artist(let id)?, .artistSongs(let id)?, .album(let id)?:
@@ -30,10 +28,7 @@ extension AppState {
         case .nowPlaying?:
             pool = []
         case .playlists?:
-            pool = library.filter { !Playlist.isHidden($0.id) && loadedTracks.contains($0.id) }
-                .flatMap(\.tracks).filter { offline?.has($0) ?? true }  // CLA-365: offline, downloaded songs only
-            if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
-            pool = withoutExtraOwnCovers(pool)
+            pool = playlistsArtPool
         default:
             if resumeSongComes, !rememberedArt.isEmpty { return }  // CLA-415: the remembered covers stay for it
             pool = artPool  // CLA-303: Cover Flow's albums and playlists
@@ -54,6 +49,43 @@ extension AppState {
         if picks.isEmpty, let playing { picks = [playing] }
         mainArt = takeOverRemembered(picks)
         artPicked = fromPool ? artSeed : nil
+    }
+
+    /// The songs that the Playlists row's covers come from (see `refreshArt`).
+    private var playlistsArtPool: [Track] {
+        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365
+        var pool = library.filter { !Playlist.isHidden($0.id) && loadedTracks.contains($0.id) }
+            .flatMap(\.tracks).filter { offline?.has($0) ?? true }  // CLA-365: offline, downloaded songs only
+        if !pool.contains(where: { $0.coverID != nil }) { pool = tracks(in: albumsList) }
+        return withoutExtraOwnCovers(pool)
+    }
+
+    /// The covers that the main menu's `row` picks from; nil for a row with its own covers.
+    private func menuPool(_ row: Row?) -> [Track]? {
+        if row == .playlists { return playlistsArtPool }
+        return row.map(Self.renews) ?? true ? artPool : nil
+    }
+
+    /// The iPhone's main menu closes: it opens next time with the covers that show now. When they
+    /// are another row's (the selection just moved), with new ones of the selected row.
+    mutating func pickMenuArt(seed: () -> Int) {
+        guard platform == .phone, rememberedArt.isEmpty, let pool = menuPool(mainRow) else { menuArt = []; return }
+        let renews = { (row: Row?) in row.map(Self.renews) ?? true }
+        if artRow == mainRow || (renews(artRow) && renews(mainRow)), !mainArt.isEmpty { menuArt = mainArt; return }
+        artSeed = seed(); artSkip = []; artAvoid = nil; artPicked = nil
+        menuArt = Self.artSet(pool, skip: [], avoid: nil, seed: artSeed, count: mainArtCount)
+    }
+
+    /// The iPhone's main menu opens again: it takes `menuArt`, when all its covers are still in the
+    /// pool of the selected row. False: `refreshArt` picks, as at the first open.
+    mutating func takeMenuArt() -> Bool {
+        let set = menuArt
+        menuArt = []
+        guard !set.isEmpty, rememberedArt.isEmpty, let pool = menuPool(mainRow),
+              Set(set.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) else { return false }
+        mainArt = set
+        artPicked = mainRow == .playlists ? nil : artSeed
+        return true
     }
 
     /// #1425: for a row whose songs have no cover yet, while covers are on their way (`CoverReads`):
