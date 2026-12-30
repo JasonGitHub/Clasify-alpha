@@ -94,6 +94,14 @@ public final class CatalogCoverReader {
         return await own?.adding(to: covers) ?? covers
     }
 
+    /// CLA-438: the cover of `song` is known from this run or the last ones, so `covers` gives it with
+    /// no ask and no wait. By a catalog ID only: an ISRC's answer must also match the album.
+    public func knows(_ song: Song, saved: (String) -> CatalogCover?) -> Bool {
+        guard case .id = song.key else { return false }
+        if let mine = known[song.key] { return mine.songs.contains { $0.cover != nil } }
+        return saved(song.id).map { !LibraryCover.isOne($0.small) } ?? false
+    }
+
     /// #1425 (`Features.listFirst`): `covers`, but it answers after `wait` at the latest, with the
     /// covers known by then; the other songs are `unknown`. The rest goes on by itself: `land` gets
     /// each part as it comes, and `rest` ends with the whole result. `rest` is nil when every cover
