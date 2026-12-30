@@ -88,13 +88,16 @@ public enum CustomLook {
         return 0.2126 * pow(r / 255, 2.2) + 0.7152 * pow(g / 255, 2.2) + 0.0722 * pow(b / 255, 2.2)
     }
 
+    /// A light wheel has dark marks, and in a metal shell the drawing of the Mac's Silver wheel.
+    public static func isLight(_ code: UInt32) -> Bool { luminance(code) > 0.2 }
+
     /// Wheel Text "Auto": an old wheel color keeps its own marks; any other color gets dark marks
     /// when it is light (luminance above 0.2), else light ones. CLA-445: a pure white wheel in a
     /// `metal` shell is the Mac's silver one, so it gets the Mac's marks.
     public static func autoText(on code: UInt32, metal: Bool = false) -> UInt32 {
         if metal && code == 0xffffff { return 0x8d939a }
         if let old = old(code) { return old.marks }
-        return luminance(code) > 0.2 ? code.mixed(to: 0, by: 0.74) : code.mixed(to: 255, by: 0.78)
+        return isLight(code) ? code.mixed(to: 0, by: 0.74) : code.mixed(to: 255, by: 0.78)
     }
 }
 

@@ -386,12 +386,7 @@ struct ClickWheel: View {
             if let flat {
                 FlatRing(flat: flat, size: wheelSize)
             } else {
-                Circle()
-                    .fill(BL.wheel(black: black))
-                    .overlay { Circle().fill(BL.wheelShade(black: black, radius: wheelSize / 2)) }
-                    .overlay { Circle().strokeBorder(Color.black.opacity(BL.wheelInnerRing(black: black)), lineWidth: 1) }
-                    .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
-                    .frame(width: wheelSize, height: wheelSize)
+                BLRing(black: black, size: wheelSize)
             }
             if flat != nil {
                 // CLA-202 classic feel: the phone's labels scale with its wheel.
@@ -471,16 +466,7 @@ struct ClickWheel: View {
     }
 
     private var blCenter: some View {
-        Circle()
-            .fill(LinearGradient(stops: BL.center(black: black, down: pressed == .center), startPoint: .top, endPoint: .bottom))
-            .overlay { Circle().fill(BL.centerShade(black: black, radius: buttonRadius)) }
-            .overlay {
-                TopCrescent().fill(Color.black.opacity(BL.centerTopLine(black: black)), style: FillStyle(eoFill: true))
-                    .clipShape(Circle())
-            }
-            .tinted(buttonTint)
-            .background { Circle().fill(Color.black.opacity(BL.centerRing(black: black))).padding(-0.5) }
-            .frame(width: buttonRadius * 2, height: buttonRadius * 2)
+        BLCenter(black: black, radius: buttonRadius, down: pressed == .center, tint: buttonTint)
             .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
             .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
     }
