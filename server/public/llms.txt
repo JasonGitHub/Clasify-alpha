@@ -14,8 +14,6 @@
 ## Links
 
 - [Home and download](https://getmypod.app/): what myPod does, the price, and the download for Mac.
-- [myPod for iPhone](https://getmypod.app/iphone/): the iPhone app; Apple Music, iOS 18 or later, on the App Store.
-- [Guide: your own music on your iPhone](https://getmypod.app/iphone/own-music/): put your own songs and MP3s on an iPhone from a Mac or a Windows PC, and play them in myPod.
 - [Apple Music](https://getmypod.app/apple-music/): myPod with Apple Music.
 - [Music on your Mac](https://getmypod.app/mac-music/): myPod with the songs in the Music app.
 - [Questions](https://getmypod.app/faq/): answers about music services, requirements, price and help.
