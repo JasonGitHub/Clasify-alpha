@@ -62,7 +62,6 @@ import Testing
     }
 
 
-
     @Test func eachBuildsWheelReadsItsParts() {
         let flats = Self.finished.map { ClickWheel.Flat.phone(parts: .of($0)) }
         #expect(flats.map(\.flush) == [false, false, true, true, true])
@@ -259,9 +258,30 @@ import Testing
         }
     }
 
+    /// CLA-445: Invisible Red and Custom on Invisible (a new color, and an old one with its own bottom)
+    /// keep the ring and the center from before, byte for byte.
+    @Test func theOtherInvisibleBuildsAreAsBefore() throws {
+        func custom(_ code: UInt32) -> BuildParts { .of(.custom, custom: CustomBody(wheel: BodyColor(code: code))) }
+        let builds: [(BuildParts, UInt32, UInt32, UInt32)] = [
+            (.of(.invisibleRed), 0xa11d1a, 0x820d0e, 0xf3e4e2), (custom(0xffffff), 0xffffff, 0xdbdbdb, 0x424242),
+            (custom(0x338033), 0x338033, 0x2c6e2c, 0xd2e3d2), (custom(0x363b4f), 0x363b4f, 0x2e3345, 0xa3a9bb),
+        ]
+        for (parts, top, bottom, marks) in builds {
+            let flat = ClickWheel.Flat.phone(parts: parts), name = String(top, radix: 16)
+            #expect(flat.label == Color(hex: marks) && flat.metal == nil && parts.shell == .black && parts.border == .built, "\(name)")
+            #expect(try draw(FlatRing(flat: flat, size: Self.side)).bytes == draw(OldRing(colors: [Color(hex: top), Color(hex: bottom)])).bytes, "\(name)")
+            for down in [false, true] {
+                let center = FlatCenter(flat: flat, wheelSize: Self.side, radius: Self.button, down: down, glowFrom: nil, centerLight: true)
+                #expect(try draw(center.padding(50)).bytes == draw(OldCenter(down: down, glow: false).padding(50)).bytes, "\(name), down \(down)")
+            }
+        }
+    }
+
     private struct OldRing: View {
+        var colors = ClickWheel.Flat.phone.ring
+
         var body: some View {
-            Circle().fill(LinearGradient(colors: ClickWheel.Flat.phone.ring, startPoint: .top, endPoint: .bottom))
+            Circle().fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
                 .overlay { Circle().strokeBorder(ClickWheel.Flat.ringEdge, lineWidth: 1) }
                 .frame(width: BuildWheelTests.side, height: BuildWheelTests.side)
         }
