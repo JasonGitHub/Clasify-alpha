@@ -12,9 +12,10 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn: Reduce Motion \(UIAccessibility.isReduceMotionEnabled ? "on" : "off"), "
                            + "letters in lists \(s.features.letterLists ? "on" : "off")")
         let films = await filmed("start")
+        step("film started", films)
         typealias Turn = (name: String, degrees: Double, frames: Int, swipes: Int)
         let turns: [Turn] = [("quick", 18, 60, 1), ("fast", 40, 30, 1), ("swipes", 22, 8, 8)]
-        let flow: Turn = ("flow", 18, 40, 1), list: Turn = ("quick", 18, 30, 1)
+        let flow: Turn = ("flow", 18, 40, 1), list: Turn = ("quick", 18, 60, 1)
         for (look, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             Self.keyWindow?.overrideUserInterfaceStyle = style
             // The control, in Dark: the inputs inside the touch event, as before CLA-414's fix.
@@ -29,7 +30,7 @@ extension SimWalkRun {
         await one("dark now albums", list) { $0 == .albums }
         step("film playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
         await one("dark now playlist", ("quick", 18, 20, 1)) { if case .playlist(let p) = $0 { p == SimWalkLarge.playlist } else { false } }
-        if films { _ = await filmed("stop") }
+        if films { step("film written", await filmed("stop")) }
         PlayLog.shared.add("simwalk film: walk took \(Int(elapsed)) s")
     }
 

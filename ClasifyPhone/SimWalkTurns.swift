@@ -54,7 +54,7 @@ extension SimWalkRun {
         let clicks = SimWalkSound.clickedAt.count, drawings = Drawings(rest: rest)
         // Check only: the finger's place comes from the clock, as a real finger's does. A frame that the
         // app misses does not slow it down, and each swipe starts at its own time.
-        var ends: [Double] = [], begins: [Double] = []
+        var ends: [Double] = [], begins: [Double] = [], letters: [String] = []
         if link {
             let period = frames + 6, start = ProcessInfo.processInfo.systemUptime
             var finger: WalkFinger?, swipe = -1, last = 0
@@ -75,6 +75,7 @@ extension SimWalkRun {
             }
             await Self.eachFrame {
                 let frame = Int((ProcessInfo.processInfo.systemUptime - start) * 60 + 0.5), k = frame % period
+                if let letter = self.s.listLetter ?? self.s.coverFlowLetter, letters.last != letter { letters.append(letter) }
                 if frame / period != swipe { end() }
                 guard frame / period < swipes else { return false }
                 if k >= frames { end() } else if finger == nil {
@@ -128,7 +129,7 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn \(name): move to drag event median \(Self.ms(lag.isEmpty ? 0 : lag[lag.count / 2])) ms, longest \(Self.ms(lag.last ?? 0)) ms, "
                            + "swipe gaps \(swipeGaps.joined(separator: " ")), "
                            + "step gaps \(stepGaps.joined(separator: " "))")
-        PlayLog.shared.add("simwalk turn \(name): steps \(made.count), clicks \(clicked.count), rows moved \(s.top.sel - from), by the finger's times \(rows(made)), "
+        PlayLog.shared.add("simwalk turn \(name): steps \(made.count), clicks \(clicked.count), letters \(letters.joined()), rows moved \(s.top.sel - from), by the finger's times \(rows(made)), "
                            + "by the times they came \(rows(Array(clicked))), gaps over 0.11 s: finger \(zip(made, made.dropFirst()).count { $1 - $0 >= 0.11 }), "
                            + "came \(zip(clicked, clicked.dropFirst()).count { $1 - $0 >= 0.11 })")
         let ok = drawings.faults == 0 && drawings.count > 20 && s.top.sel > from + 25
