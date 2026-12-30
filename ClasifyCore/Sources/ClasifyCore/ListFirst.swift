@@ -34,10 +34,6 @@ public final class ListFirst {
              turn: @escaping @MainActor () async -> Void) {
             self.wanted = wanted; self.found = found; self.turn = turn
         }
-
-        /// CLA-438: for one song read alone (`Library.resumeSong`): its cover has the same wait as a
-        /// list's names. A later one comes with its list's own read.
-        public static func oneSong() -> Early { Early(wanted: { [] }, found: { _ in }, turn: {}) }
     }
 
     /// The next read of `list` is its first one, so it gives its names first. A later one waits for

@@ -11,7 +11,7 @@ import Testing
         var library: String?, catalog: String?
         var libraryFails = false, catalogFails = false, catalogHeld = false
         var lists: [(id: String, songs: [String])] = []
-        var heldLists: Set<String> = []
+        var heldLists: Set<String> = [], coverNotKnown: Set<String> = []
         private(set) var catalogAsks = 0, songReads: [String] = [], mostAtOnce = 0
         private var atOnce = 0
         private let songs = SharedReads<String, [String]>()
@@ -42,7 +42,7 @@ import Testing
                     return self.catalog
                 },
                 playlists: { self.lists.map(\.id) },
-                inPlaylist: { await self.read($0).first { $0 == song } },
+                inPlaylist: { await self.read($0).first { $0 == song && !self.coverNotKnown.contains($0) } },
                 kept: {
                     for songs in await self.songs.values() where songs.contains(song) { return song }
                     return nil
@@ -138,5 +138,63 @@ import Testing
         _ = await phone.read("a")
         phone.lists = []
         #expect(await phone.soon("1") == "in a playlist")
+    }
+
+    /// A song whose cover is not known goes the way it went before: the catalog, then the whole list.
+    /// So it never shows sooner with an empty cover.
+    @Test func aSongWithNoKnownCoverGoesTheOldWay() async {
+        let phone = Phone()
+        phone.lists = [("a", ["1"])]
+        phone.coverNotKnown = ["1"]
+        #expect(await phone.soon("1") == nil)
+        #expect(await phone.resume("1") == "in its whole list")
+        let known = Phone()
+        known.lists = phone.lists
+        known.coverNotKnown = ["1"]
+        known.catalog = "1"
+        #expect(await known.soon("1") == "by ID")
+    }
+
+    /// "Known" = the cover reader gives that cover with no ask: from the last runs, or from this one.
+    /// Not one that is only a picture on the phone, and not a song with no catalog ID.
+    @Test func aKnownCoverNeedsNoAsk() async {
+        let (songs, catalog) = CatalogCoverReaderTests.library(2), reader = CatalogCoverReader()
+        let song = songs[0], cover = CatalogCoverReaderTests.cover("saved")
+        #expect(!reader.knows(song, saved: { _ in nil }))
+        #expect(!reader.knows(.init(id: "i.0", album: nil, key: .isrc("R0")), saved: { _ in cover }))
+        #expect(!reader.knows(song, saved: { _ in LibraryCover.covers(persistentID: 1) }))
+        #expect(reader.knows(song, saved: { _ in cover }))
+        let read = await reader.covers(for: [song], saved: { _ in cover }, now: 0) { catalog.ask($0) }
+        #expect(read.covers == ["i.0": cover] && catalog.requests == 0)
+        _ = await reader.covers(for: [songs[1]], saved: { _ in nil }, now: 0) { catalog.ask($0) }
+        #expect(reader.knows(songs[1], saved: { _ in nil }))
+    }
+
+    /// The song on Now Playing after an early Play, found before any list: its cover is there from its
+    /// first moment, and it stays the same while the lists land, also with their covers still to come.
+    @Test func theSongsCoverIsThereFromItsFirstMoment() {
+        let song = LaunchCoversTests.song, all = Playlist.allSongsID
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.service = .appleMusic; s.words = .appleMusic
+        s.resumeWaiting = ResumeSpot(service: .appleMusic, list: all, track: song.id, t: 5)
+        send(&s, .launch, now: 1000)
+        send(&s, .restored(token: s.authAttempt, ok: true), now: 1000)
+        send(&s, .play, now: 1000.3)
+        #expect(s.current == nil)
+        send(&s, .resumeRead(list: all, track: song.id, tracks: [song]), now: 1000.5)
+        func check(_ step: String) {
+            #expect(s.top.screen == .now && s.current == TrackRef(playlist: all, track: song.id), "\(step)")
+            let shown = s.current.flatMap { s.track($0) }
+            #expect(shown?.coverID == song.coverID && shown?.largeCoverID == song.largeCoverID, "\(step)")
+            #expect(s.mainArt.isEmpty || s.mainArt.first?.coverID != nil, "\(step)")
+        }
+        check("found")
+        let bare = Track(id: song.id, title: song.title, artist: song.artist, duration: 200, album: song.album, coverUnknown: true)
+        for list in [Playlist.libraryID, all] {
+            guard let token = s.artReads[list] else { continue }
+            send(&s, .artTracksRead(token: token, playlist: list, tracks: list == all ? LaunchCoversTests.own + [bare] : LaunchCoversTests.own), now: 1001)
+            check("read \(list)")
+        }
+        #expect(s.loadedTracks.contains(all))
     }
 }

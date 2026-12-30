@@ -7,9 +7,11 @@ public final class ResumeSearch<Song: Sendable> {
     let catalog: @MainActor () async throws -> Song?
     /// The playlists that can hold the song, by ID, with no wait for their covers.
     let playlists: @MainActor () async -> [String]
-    /// The song in the songs of a playlist, or nil.
+    /// The song in the songs of a playlist, or nil. Also nil for a song whose cover is not known yet:
+    /// it goes the way it went before (the catalog, then its whole list), so it never shows sooner
+    /// with an empty cover.
     let inPlaylist: @MainActor (String) async -> Song?
-    /// The song in the playlist reads that are kept already.
+    /// The song in the playlist reads that are kept already, asked when there is no playlist to search.
     let kept: @MainActor () async -> Song?
 
     /// How many playlists were read for it (log only).
@@ -50,7 +52,7 @@ public final class ResumeSearch<Song: Sendable> {
             left -= 1
             if left == 0 { break }
         }
-        if let song = await kept() { return .inPlaylist(song) }
+        if asked == 0, let song = await kept() { return .inPlaylist(song) }
         return .none(failed: failed)
     }
 

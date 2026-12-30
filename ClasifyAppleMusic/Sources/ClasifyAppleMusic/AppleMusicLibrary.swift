@@ -587,7 +587,10 @@ public final class AppleMusicLibrary: Library {
             catalog: { try await AppleMusicReads.catalogSong(id) },
             playlists: { await Self.playlists(for: list) },
             // The shared read, which the list's own read uses too, so no playlist is read twice.
-            inPlaylist: { (try? await AppleMusicReads.songs(ofPlaylist: $0))?.first { AppleMusicID.song($0.id) == id } },
+            inPlaylist: {
+                let song = (try? await AppleMusicReads.songs(ofPlaylist: $0))?.first { AppleMusicID.song($0.id) == id }
+                return song.flatMap { AppleMusicReads.coverKnown($0) ? $0 : nil }
+            },
             kept: { await AppleMusicReads.playlistSong(id) })
         let failed: Bool
         switch await search.find() {
@@ -595,7 +598,7 @@ public final class AppleMusicLibrary: Library {
             done("found by ID"); other(song); return await AppleMusicReads.tracks([song])
         case .inPlaylist(let song):
             done("found in a playlist read, \(search.asked) playlists asked,")
-            return await AppleMusicReads.tracks([song], early: .oneSong())
+            return await AppleMusicReads.tracks([song])
         case .none(let error): failed = error
         }
         guard !list.isEmpty else { done(failed ? "read by ID failed" : "not found by ID"); return failed ? nil : [] }
