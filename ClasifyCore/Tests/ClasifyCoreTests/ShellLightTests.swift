@@ -26,10 +26,13 @@ import Testing
         paint.line = [Self.grey(0, 0, 0.5), Self.grey(0.25, 0, 0)]
         let light = Self.light(paint)
         // Row 199.5 of 400: at 0.49875 of the height. Column 0: no side shade. Row 0: half as light.
-        #expect(Self.near(light.color(0, 199).x, 255 * (1 - 0.49875 / 0.5)) && Self.near(light.color(0, 199).y, 127.5))
+        let red: Double = 255 * (1 - 0.49875 / 0.5)
+        #expect(Self.near(light.color(0, 199).x, red) && Self.near(light.color(0, 199).y, 127.5))
         #expect(Self.near(light.color(0, 399).z, 255) && Self.near(light.color(0, 399).x, 0), "flat after the last stop")
-        #expect(Self.near(light.color(150, 300).z, 255 * (1 - 0.4 * (150.5 / 200 - 0.5) / 0.5)))
-        #expect(Self.near(light.color(0, 0).y, 127.5 * (0.5 + 0.5 * 0.00125 / 0.25)))
+        let across: Double = (150.5 / 200 - 0.5) / 0.5, shaded: Double = 255 * (1 - 0.4 * across)
+        #expect(Self.near(light.color(150, 300).z, shaded))
+        let down: Double = 0.00125 / 0.25, lined: Double = 127.5 * (0.5 + 0.5 * down)
+        #expect(Self.near(light.color(0, 0).y, lined))
     }
 
     /// The edge line is 1 point wide on every side, square on an SE, and follows a round corner.
@@ -55,13 +58,14 @@ import Testing
             paint.grain = 0.5
             return paint
         }
-        let o = 0.5 * 128 / 255
+        let o: Double = 0.5 * 128 / 255
         for (tone, over) in [(0.2, 0.4), (0.8, 1.0)] {  // white over: 2a, and 1 - 2(1 - a)(1 - 1)
             let light = Self.light(grained(tone))
-            #expect(Self.near(light.color(2, 2).x, 255 * (tone * (1 - o) + over * o)))
+            let plain: Double = 255 * tone, mixed: Double = plain + 255 * o * (over - tone)
+            #expect(Self.near(light.color(2, 2).x, mixed))
             #expect(light.color(2, 2) == light.color(100, 200) && light.color(2, 2) == light.color(4, 2))
-            #expect(Self.near(light.color(3, 2).x, 255 * tone) && Self.near(light.color(2, 3).x, 255 * tone))
-            #expect(Self.near(light.color(0, 0).x, 255 * tone), "none on the edge line")
+            #expect(Self.near(light.color(3, 2).x, plain) && Self.near(light.color(2, 3).x, plain))
+            #expect(Self.near(light.color(0, 0).x, plain), "none on the edge line")
         }
         // At 3 pixels a point the tile is 3 pixels wide.
         let three = Self.light(grained(0.2), scale: 3)
@@ -78,7 +82,8 @@ import Testing
         #expect(data.count == 200 * 400 * 4)
         for (x, y) in [(0, 0), (20, 20), (100, 77), (199, 399)] {
             let i = (y * 200 + x) * 4, c = light.color(x, y)
-            #expect([data[i], data[i + 1], data[i + 2], data[i + 3]] == [UInt8(c.z.rounded()), UInt8(c.y.rounded()), UInt8(c.x.rounded()), 255])
+            let want: [UInt8] = [UInt8(c.z.rounded()), UInt8(c.y.rounded()), UInt8(c.x.rounded()), 255]
+            #expect(Array(data[i..<(i + 4)]) == want)
         }
     }
 

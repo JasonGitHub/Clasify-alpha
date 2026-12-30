@@ -48,10 +48,13 @@ extension PocketSnapshotTests {
                         }
                     }
                 }
-                let mean = Double(off) / Double(count), block = Double(blocks.map(abs).max() ?? 0) / Double(48 * 48 * 3)
+                let mean: Double = Double(off) / Double(count)
+                let block: Double = Double(blocks.map { abs($0) }.max() ?? 0) / Double(48 * 48 * 3)
                 print("shell against the Mac: \(name): most \(most) at \(at), mean \(mean), a 48 pixel square \(block)")
-                #expect(most <= (scale == 2 ? 2 : 6), "\(name): \(most) at \(at)")
-                #expect(mean < 1 && block < 1, "\(name): mean \(mean), a 48 pixel square \(block)")
+                let limit: Int = scale == 2 ? 2 : 6
+                #expect(most <= limit, "\(name): \(most) at \(at)")
+                #expect(mean < 1, "\(name)")
+                #expect(block < 1, "\(name)")
             }
         }
     }
@@ -62,7 +65,8 @@ extension PocketSnapshotTests {
         let renderer = ImageRenderer(content: PhoneShell(shell: .black).environment(\.shellImages, images).frame(width: size.width, height: size.height))
         let bytes = try srgbBytes(try #require(renderer.cgImage))
         #expect(bytes.count == 440 * 956 * 4)
-        #expect(stride(from: 0, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 0 && bytes[$0 + 1] == 0 && bytes[$0 + 2] == 0 })
+        let lit = bytes.indices.contains { (i: Int) -> Bool in i % 4 != 3 && bytes[i] != 0 }
+        #expect(!lit)
         #expect(!images.has(.graphite) && !images.has(.silver))
     }
 
@@ -79,7 +83,8 @@ extension PocketSnapshotTests {
                 for (x, y) in [(0, h / 2), (3, h / 2), (8, h / 2), (3, h - 4), (w / 2, h - 1), (w / 2, h - 8), (w - 5, h / 3)] {
                     // The sRGB bytes, as the PNG has them: `colorAt` shifts the dark greys (60 read as 77).
                     let color = try srgbPixel(image, x, y), own = try srgbPixel(shell, x, y)
-                    #expect(abs(color.r - own.r) <= 1 && abs(color.g - own.g) <= 1 && abs(color.b - own.b) <= 1, "\(phone.name) \(metal) \(x),\(y)")
+                    let off: Int = max(abs(color.r - own.r), abs(color.g - own.g), abs(color.b - own.b))
+                    #expect(off <= 1, "\(phone.name) \(metal) \(x),\(y)")
                 }
             }
         }
