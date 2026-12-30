@@ -20,6 +20,8 @@ import Testing
         let driver: MoveDriver
         let mode: ColorScheme
         let art: Artwork
+        /// The control for `after`: a door that never leaves, 30 points open.
+        var stays = false
         var body: some View {
             PocketScreen(state: model.state, bezel: false)
                 .environment(\.pocketMeasures, .phone)
@@ -30,6 +32,9 @@ import Testing
                 .environment(\.colorScheme, mode)
                 .environment(\.reduceMotionOverride, false)
                 .frame(width: Pocket.screenWidth, height: Move.size.height, alignment: .topLeading)
+                .overlay {
+                    if stays && model.state.top.screen != .main { Color.blue.offset(x: Pocket.paneWidth + 30) }
+                }
                 .clipped()
         }
     }
@@ -40,9 +45,11 @@ import Testing
     /// One window read: the seconds since the first press, the left edges in points of the door's
     /// blue cover and the old menu's green one (nil: not drawn), how blue the old menu's selected
     /// row is (0 without `oldRow`), the red marks, and how far the clock had the doors open (0...1):
-    /// `open` one tick before the read, `now` when the picture was taken.
+    /// `open` one tick before the read, `now` when the picture was taken. `clock`: the seconds of
+    /// the doors' move on the move clock one tick before the read, so the picture shows that or later.
+    /// `second`: the same for the second press's own move.
     struct Read {
-        let time: Double, open: Double, now: Double, door: Double?, old: Double?, oldRow: Int, marks: [Double], image: CGImage
+        let time: Double, clock: Double, second: Double, open: Double, now: Double, door: Double?, old: Double?, oldRow: Int, marks: [Double], image: CGImage
     }
 
     /// A picture's colors, RGBA, top row first.
@@ -73,9 +80,10 @@ import Testing
     }
 
     /// `oldRow`: the height of the old menu's selected row, as a part of the screen.
-    static func read(_ image: CGImage, at time: Double, open: Double = 0, now: Double = 0, oldRow: Double? = nil) -> Read {
+    static func read(_ image: CGImage, at time: Double, clock: Double = 0, second: Double = 0,
+                     open: Double = 0, now: Double = 0, oldRow: Double? = nil) -> Read {
         let pixels = Pixels(image)
-        return Read(time: time, open: open, now: now, door: pixels.left(2, by: 80), old: pixels.left(1, by: 25),
+        return Read(time: time, clock: clock, second: second, open: open, now: now, door: pixels.left(2, by: 80), old: pixels.left(1, by: 25),
                     oldRow: oldRow.map { pixels.blue(at: $0) } ?? 0, marks: Move.markers(image), image: image)
     }
 
@@ -95,10 +103,11 @@ import Testing
     }
 
     /// The main menu, Center on Cover Flow, and `second` (the state after the second press) `after`
-    /// seconds later. Reads the window for 1.3 s from the first press, and 1 s from the second, on the real clock.
+    /// seconds later. Reads the window for 1.3 s from the first press, and 1 s from the second, on
+    /// the real clock; on a stalled machine longer, until two reads are past both moves' ends on the move clock.
     /// `early`: whole-screen moves before the first press, 0.1 s apart, so none has ended at the next.
     static func open(_ name: String, mode: ColorScheme = .light, after: Double = 0,
-                     early: [(AppState) -> AppState] = [], second: ((AppState) -> AppState)?) async throws -> [Read] {
+                     early: [(AppState) -> AppState] = [], stays: Bool = false, second: ((AppState) -> AppState)?) async throws -> [Read] {
         let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 1, blue: 0))
         let blue = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 1))
         let grey = try #require(PocketSnapshotTests.solidImage(red: 0.5, green: 0.5, blue: 0.5))
@@ -114,7 +123,7 @@ import Testing
         let model = Move.Model(state: state, reduceMotion: false), driver = MoveDriver()
         let window = TestWindow.open(size: Move.size, Scene(
             model: model, driver: driver, mode: mode,
-            art: Artwork { $0 == "green" ? green : $0 == "blue" ? blue : grey }))
+            art: Artwork { $0 == "green" ? green : $0 == "blue" ? blue : grey }, stays: stays))
         defer { window.orderOut(nil); window.close() }
         for _ in 0..<40 {
             driver.tick(at: CACurrentMediaTime())
@@ -134,14 +143,23 @@ import Testing
         var opened = Move.go(model.state, to: [.main, .coverFlow])
         opened.mainArt = covers("blue")
         model.state = opened
-        var images: [(Double, Double, Double, CGImage)] = [], open = 0.0
+        var images: [(time: Double, clock: Double, second: Double, open: Double, now: Double, image: CGImage)] = [], open = 0.0
+        /// When a move began, on the move clock: the doors' move, or the second press's (`after` 1).
+        func start(_ after: Int) -> Double? { driver.moves.first { $0.seq == opened.navSeq + after }?.start }
+        /// The seconds of that move on the move clock; 0 until it begins.
+        func clock(_ after: Int) -> Double { start(after).map { driver.now - $0 } ?? 0 }
         var cut: Double? = second == nil ? 0 : nil
-        while CACurrentMediaTime() - begun < max(1.3, after + 1) {
+        /// Fewer than two pictures are past both moves' ends.
+        func short() -> Bool {
+            let past = images.filter { $0.clock > Self.end && (second == nil || $0.second > Self.flightEnd) }
+            return past.count < 2
+        }
+        while CACurrentMediaTime() - begun < max(1.3, after + 1) || (short() && CACurrentMediaTime() - begun < 10) {
             if cut == nil, let second, CACurrentMediaTime() - begun >= after {
                 cut = CACurrentMediaTime() - begun
                 model.state = second(model.state)
             }
-            let before = open
+            let before = open, seen = (clock(0), clock(1))
             driver.tick(at: CACurrentMediaTime())
             open = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
             try await BrightnessFadeTests.wait(1.0 / 120)
@@ -149,14 +167,29 @@ import Testing
             // (`MoveClock.begin`), so the clock is read again: the picture shows that time (run
             // 52317213702: ticked at 188 ms of the move, drawn at about 317 ms, when the doors are gone).
             let drawn = DoorsStage(side: -driver.progress(entering: opened.navSeq), forward: true).open
-            if let image = CoverEdgeTests.windowImage(window) { images.append((CACurrentMediaTime() - begun, before, drawn, image)) }
+            if let image = CoverEdgeTests.windowImage(window) {
+                images.append((CACurrentMediaTime() - begun, seen.0, seen.1, before, drawn, image))
+            }
         }
-        let reads = images.map { read($0.3, at: $0.0, open: $0.1, now: $0.2, oldRow: oldRow) }
+        let reads = images.map {
+            read($0.image, at: $0.time, clock: $0.clock, second: $0.second, open: $0.open, now: $0.now, oldRow: oldRow)
+        }
         for r in reads { save(r.image, name + String(format: "-%04d", Int(r.time * 1000))) }
         func text(_ x: Double?) -> String { x.map { String(format: "%.0f", $0) } ?? "-" }
         print("doors cut \(name): second press at \(Int((cut ?? 0) * 1000)) ms; ms:door/clock/drawn clock/old cover/old row/marks: "
               + reads.map { "\(Int($0.time * 1000)):\(text($0.door))/\(text(middle * (1 + $0.open)))/\(text(middle * (1 + $0.now)))/\(text($0.old))/\($0.oldRow)/" + $0.marks.map { String(format: "%.0f", $0) }.joined(separator: ",") }
                 .joined(separator: " "))
+        // When each move began, from the first press: a stalled Mac begins them late.
+        func ms(_ seconds: Double) -> Int { Int(seconds * 1000) }
+        let moves = driver.moves.filter { $0.seq >= opened.navSeq }.map { "\(ms($0.start - begun))+\(ms($0.length))" }
+        let clocks = reads.map { "\(ms($0.time)):\(ms($0.clock))" }
+        print("doors cut \(name) moves, begin+length ms: \(moves.joined(separator: " ")); ms:doors' clock ms: \(clocks.joined(separator: " "))")
+        let presses = [(0, 0.0)] + (second == nil ? [] : [(1, cut ?? 0)])
+        for (move, press) in presses {
+            let began = start(move).map { $0 - begun }
+            #expect(!beginsLate(began, press: press, reads: reads.map(\.time)),
+                    "\(name): press \(move + 1) at \(press) s, its move began at \(String(describing: began)) s")
+        }
         return reads
     }
 
@@ -176,10 +209,34 @@ import Testing
         return Move.go(s, to: [.main, .coverFlow, .now])
     }
 
+    /// The doors' move is over: 0.5 s, and 0.35 s for a reading that comes late on a busy machine.
+    static let end = DoorsStage.openTime + 0.35
+    /// The cover's flight to Now Playing is over: 0.45 s from its own begin, and the same 0.35 s.
+    static let flightEnd = PocketCoverFlow.leapTime + 0.35
+
+    /// A move begins within 0.3 s of its press. A stalled Mac draws nothing meanwhile, so there it
+    /// begins before the second read after the press. Nil: it never began.
+    static func beginsLate(_ began: Double?, press: Double, reads: [Double]) -> Bool {
+        guard let began else { return true }
+        let after = reads.filter { $0 > press }
+        return began - press > 0.3 && (after.count < 2 || began > after[1])
+    }
+
+    /// The reads after the doors' end, and those of them that still show the door or a screen that
+    /// moves. The time is the move clock's: a stalled Mac begins the move late (run 52636430715: 3
+    /// reads in 1.6 s, the door at 1213 ms exactly where the clock had it).
+    /// `time`: another time of the read, with its own `end`.
+    static func after(_ reads: [Read], by time: KeyPath<Read, Double> = \.clock,
+                      end: Double = DoorsCutTests.end) -> (reads: [Read], door: [Read], moving: [Read]) {
+        guard let last = reads.last?.image else { return ([], [], []) }
+        let late = reads.filter { $0[keyPath: time] > end }
+        return (late, late.filter { $0.door != nil }, late.filter { difference($0.image, last) >= 1 })
+    }
+
     /// The doors as approved: the right door only goes right, Cover Flow stays in its place, the
-    /// old menu never shows, and when the move is over (0.5 s, and 0.35 s for a reading that
-    /// comes late on a busy machine) the doors are gone and nothing moves.
-    static func expectDoors(_ reads: [Read], _ name: String) throws {
+    /// old menu never shows, and when the move is over (`end`) the doors are gone and nothing moves.
+    /// `flight`: the second press is the cover's flight, and the screen moves until that is over (`flightEnd`).
+    static func expectDoors(_ reads: [Read], _ name: String, flight: Bool = false) throws {
         let doors = reads.compactMap(\.door)
         #expect(!doors.isEmpty, "\(name): no read shows the door")
         #expect(doors.allSatisfy { $0 > middle - 2 }, "\(name): the right door went left: \(doors)")
@@ -195,11 +252,24 @@ import Testing
         #expect(reads[first...].dropFirst().allSatisfy { $0.oldRow < 40 },
                 "\(name): the old menu's list shows: \(reads[first...].map(\.oldRow))")
         #expect(reads.allSatisfy { $0.marks.allSatisfy { $0 <= 2 } }, "\(name): Cover Flow left its place")
-        let last = try #require(reads.last?.image)
-        for r in reads where r.time > DoorsStage.openTime + 0.35 {
-            #expect(r.door == nil, "\(name): the door still shows at \(r.time) s")
-            #expect(difference(r.image, last) < 1, "\(name): the screen still moves at \(r.time) s")
+        let after = Self.after(reads), still = flight ? Self.after(reads, by: \.second, end: flightEnd) : after
+        #expect(after.reads.count >= 2 && still.reads.count >= 2, "\(name): no two reads after the end")
+        for r in after.door { Issue.record("\(name): the door still shows at \(r.time) s, \(r.clock) s on the clock") }
+        for r in still.moving { Issue.record("\(name): the screen still moves at \(r.time) s, \(r.clock) s on the clock") }
+    }
+
+    /// Where two pictures differ, for the log: the mean, and the box in pixels (x, y, right, bottom).
+    static func change(_ a: CGImage, _ b: CGImage) -> String {
+        let a = CoverEdgeTests.Grey(a), b = CoverEdgeTests.Grey(b)
+        guard a.values.count == b.values.count, a.width == b.width else { return "other size" }
+        var box = (a.width, a.height, 0, 0), sum = 0.0
+        for i in a.values.indices {
+            let by = abs(a.values[i] - b.values[i]), x = i % a.width, y = i / a.width
+            sum += by
+            if by > 3 { box = (min(box.0, x), min(box.1, y), max(box.2, x + 1), max(box.3, y + 1)) }
         }
+        let mean = String(format: "%.2f", sum / Double(max(a.values.count, 1)))
+        return box.2 > 0 ? "\(mean)@\(box.0),\(box.1),\(box.2),\(box.3)" : mean
     }
 
     /// Control: one press.
@@ -219,8 +289,55 @@ import Testing
     @Test func aSecondPressInTheDark() async throws {
         try Self.expectDoors(try await Self.open("dark", mode: .dark, after: 0.13, second: Self.panel), "dark")
     }
+    /// The flight is judged from its own begin: in run 52652197872 the Mac began it 124 ms after the
+    /// press, and the song's text came to full strength just before 884 ms, near the old limit (850 ms
+    /// from the first press). `open` checks that it begins in time.
     @Test func playWhileTheDoorsOpen() async throws {
-        try Self.expectDoors(try await Self.open("play", after: 0.13, second: Self.now), "play")
+        let reads = try await Self.open("play", after: 0.13, second: Self.now)
+        if let last = reads.last?.image {
+            let changes = reads.filter { $0.time > 0.6 }.map { "\(Int($0.time * 1000)):\(Self.change($0.image, last))" }
+            print("doors cut play changes, ms:mean@box: \(changes.joined(separator: " "))")
+        }
+        try Self.expectDoors(reads, "play", flight: true)
+    }
+
+    /// Control for `after`: a door that really stays is found, in each read after the end.
+    @Test func aDoorThatStaysIsFound() async throws {
+        let after = Self.after(try await Self.open("stays", stays: true, second: nil))
+        #expect(after.reads.count >= 2)
+        #expect(after.door.count == after.reads.count, "\(after.door.count) of \(after.reads.count) reads show the door that stays")
+    }
+
+    /// The reads of the stalled Mac: by the wall time the door is late, by the move clock it is not.
+    /// The same door, and a screen that still moves, after the end on the clock are found.
+    @Test func aStalledMacIsNotALateDoor() throws {
+        let white = try #require(PocketSnapshotTests.solidImage(red: 1, green: 1, blue: 1))
+        let black = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 0))
+        func read(_ time: Double, clock: Double, door: Double?, _ image: CGImage) -> Read {
+            Read(time: time, clock: clock, second: clock - 0.2, open: 0, now: 0, door: door, old: nil, oldRow: 0, marks: [], image: image)
+        }
+        let stalled = [read(0.419, clock: 0, door: 150, white), read(1.213, clock: 0, door: 176, white),
+                       read(1.574, clock: 0.2, door: nil, black)]
+        let ended = [read(2.3, clock: 0.9, door: nil, black), read(2.4, clock: 1, door: nil, black)]
+        let wall = Self.after(stalled, by: \.time)
+        #expect(wall.door.count == 1 && wall.moving.count == 1)
+        let clock = Self.after(stalled + ended)
+        #expect(clock.reads.count == 2 && clock.door.isEmpty && clock.moving.isEmpty)
+        let stays = Self.after(stalled + [read(2.2, clock: 0.86, door: 176, white)] + ended)
+        #expect(stays.door.count == 1 && stays.moving.count == 1)
+        // The flight, begun 0.2 s after the doors: text that still fades 0.82 s into it is found, at 0.7 s not.
+        let fades = [read(2.3, clock: 0.9, door: nil, white), read(2.5, clock: 1.02, door: nil, white), read(2.6, clock: 1.1, door: nil, black)]
+        let flight = Self.after(fades, by: \.second, end: Self.flightEnd)
+        #expect(flight.reads.count == 2 && flight.moving.count == 1)
+    }
+
+    /// Control for `beginsLate`: a move that begins late, or never, is found; one that a stalled Mac
+    /// holds back until its next picture is not late.
+    @Test func aMoveThatBeginsLateIsFound() {
+        #expect(!Self.beginsLate(0.289, press: 0.165, reads: [0.116, 0.165, 0.36, 0.445]))
+        #expect(!Self.beginsLate(1.1, press: 0, reads: [0.419, 1.213, 1.574]))
+        #expect(Self.beginsLate(0.5, press: 0.1, reads: [0.15, 0.2, 0.3, 0.4, 0.55]))
+        #expect(Self.beginsLate(nil, press: 0.1, reads: [0.15, 0.2, 0.3, 0.4, 0.55]))
     }
 
     /// Cover Flow's glass after a second press: it stays under the song panel and under Now Playing
