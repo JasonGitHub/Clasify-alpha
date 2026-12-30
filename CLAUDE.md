@@ -44,6 +44,7 @@ Swift 6, Xcode + Swift Package Manager; librespot (Rust) builds with cargo. Mini
 - Spotify library reads use librespot, with no Web API fallback. The shared Web API client ID is quota-blocked.
 - Apple Music library reads use MusicKit.
 - Skins are SwiftUI (Jason decided, 2026-11-04 22:58 JST). Use small AppKit wrappers only where SwiftUI cannot do the job.
+- Accessibility work (VoiceOver and the like) is P4. Do not start any without Jason's approval (Jason decided 2026-12-30 14:31 JST).
 
 ## Architecture
 
