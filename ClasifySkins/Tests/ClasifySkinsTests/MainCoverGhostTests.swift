@@ -21,12 +21,13 @@ import Testing
     struct Scene: View {
         @ObservedObject var model: Model
         let red: CGImage, blue: CGImage
+        var green: CGImage?
         var body: some View {
-            let red = red, blue = blue
+            let red = red, blue = blue, green = green
             PocketScreen(state: model.state, bezel: false)
                 .environment(\.pocketMeasures, .phone)
                 .environment(\.reduceMotionOverride, false)  // the CI Mac has Reduce Motion on
-                .environment(\.artwork, Artwork { $0.contains("red") ? red : blue })
+                .environment(\.artwork, Artwork { $0.contains("red") ? red : $0.contains("green") ? green : blue })
                 .frame(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight, alignment: .topLeading)
                 .clipped()
         }
@@ -41,10 +42,10 @@ import Testing
     }
 
     /// An app start, signed in again, before any answer: the last run's cover (red) shows.
-    static func started() -> AppState {
+    static func started(song: Bool = true) -> AppState {
         var s = AppState(platform: .phone)
         s.setupDone = true; s.service = .appleMusic; s.words = .appleMusic
-        s.resumeWaiting = ResumeSpot(service: .appleMusic, list: list, track: song(0, "red").id, t: 5)
+        if song { s.resumeWaiting = ResumeSpot(service: .appleMusic, list: list, track: Self.song(0, "red").id, t: 5) }
         let env = Dependencies(now: { 200 }, random: { _ in 0 })
         _ = reduce(&s, .coversRemembered([RememberedCover(coverID: cover("red0", 300), largeCoverID: cover("red0", 800))]), env)
         _ = reduce(&s, .launch, env)
@@ -141,5 +142,78 @@ import Testing
     func theSongsCoverStaysAndItsPanGoesOn(start: Start) async throws {
         let shown = try await Self.run(start)
         #expect(shown.blue < 15 && shown.pans == 1, "\(shown)")
+    }
+
+    // MARK: - CLA-434: a second set just after the first
+
+    /// One read of the panel: its time after the second set came, and its color.
+    struct Look { let at: Double, red: Int, green: Int, blue: Int }
+
+    /// A start with no last song. The last run's cover is red. Albums gives one cover (blue), and as soon as
+    /// its fade shows, All gives one more (green), which comes first in the new set. `waits` false: the panel
+    /// gets that set at once, as before the fix. Nil when the Mac was too slow to read the fade before its middle.
+    static func smallLibrary(waits: Bool) async throws -> [Look]? {
+        let red = try #require(PocketSnapshotTests.solidImage(red: 1, green: 0, blue: 0))
+        let green = try #require(PocketSnapshotTests.solidImage(red: 0, green: 1, blue: 0))
+        let blue = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 1))
+        let one = song(1, "blue"), first = AppState.mix(0, cover("blue1", 300))
+        let more = try #require((2..<200).map { song($0, "green") }.first { AppState.mix(0, $0.coverID ?? "") < first })
+        let model = Model(started(song: false))
+        let window = TestWindow.open(size: CGSize(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight),
+                                     Scene(model: model, red: red, blue: blue, green: green))
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(1)
+        func look(_ at: Double) throws -> (look: Look, image: CGImage) {
+            let image = try #require(CoverEdgeTests.windowImage(window))
+            let p = try #require(K3DRimTests.rgba(image, image.width, image.height))
+            let i = (image.height * 4 / 5 * image.width + image.width * 3 / 4) * 4
+            return (Look(at: at, red: Int(p[i]), green: Int(p[i + 1]), blue: Int(p[i + 2])), image)
+        }
+        let start = try look(0).look
+        try #require(start.red > 200 && start.blue < 15, "the last run's cover: \(start)")
+        let library = try #require(model.state.artReads[Playlist.libraryID])
+        model.send(.artTracksRead(token: library, playlist: Playlist.libraryID, tracks: [one]), at: 201)
+        try #require(model.state.mainArt.map(\.coverID) == [one.coverID])
+        var seen = start
+        for _ in 0..<200 where seen.blue < 25 {
+            try await BrightnessFadeTests.wait(0.01)
+            seen = try look(0).look
+        }
+        guard seen.blue < 128 else { return nil }
+        // The fade runs: from here on the store's clock goes with it.
+        let clock = ContinuousClock(), began = clock.now
+        if waits {
+            let all = try #require(model.state.artReads[Playlist.allSongsID])
+            model.send(.artTracksRead(token: all, playlist: Playlist.allSongsID, tracks: [one, more]), at: 201)
+        } else {
+            model.state.mainArt = [more, one]
+        }
+        var looks: [Look] = []
+        while (looks.last?.at ?? 0) < 2 {
+            try await BrightnessFadeTests.wait(0.05)
+            let gone = clock.now - began
+            let at = Double(gone.components.seconds) + Double(gone.components.attoseconds) / 1e18
+            let (now, image) = try look(at)
+            looks.append(now)
+            if looks.count <= 20 { save(image, "small-library-\(waits ? "after" : "before")-\(Int(at * 1000))ms") }
+            if waits { model.send(.tick, at: 201 + at) }
+        }
+        #expect(model.state.mainArt.map(\.coverID) == [more.coverID, one.coverID])
+        print("CLA-434 \(waits ? "after" : "before") ms:red/green/blue "
+            + looks.map { "\(Int($0.at * 1000)):\($0.red)/\($0.green)/\($0.blue)" }.joined(separator: " "))
+        return looks
+    }
+
+    /// The second set does not fade in while the first one's fade still shows the cover before it: never three
+    /// covers at once. `waits` false is the check's control: there it shows three.
+    @Test(arguments: [false, true]) func aSecondSetWaitsForTheFade(waits: Bool) async throws {
+        var looks: [Look]?
+        for _ in 0..<3 where looks == nil { looks = try await Self.smallLibrary(waits: waits) }
+        let reads = try #require(looks, "the Mac never read the fade before its middle")
+        let three = reads.contains { $0.red > 30 && $0.green > 30 }
+        #expect(three == !waits)
+        if waits { #expect(reads.contains { $0.blue > 200 && $0.red < 30 && $0.green < 30 }, "the first set shows whole") }
+        let end = try #require(reads.last)
+        #expect(end.green > 200 && end.red < 15 && end.blue < 15, "at the end the new cover: \(end)")
     }
 }

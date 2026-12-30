@@ -647,7 +647,7 @@ extension ReducerRun {
                 s.artUntil = now + artDelay
             }
             if s.artFadeEnds(now: now, opened: opened) || opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
-                s.refreshArt()
+                s.refreshArt(now: now)
             }
             // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
             // menu's rows (see `refreshArt`), which nothing else reads at first open.
