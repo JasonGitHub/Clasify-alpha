@@ -98,6 +98,9 @@ public enum CustomLook {
         ReadyWheel(name: name, code: code, metal: metal ?? code)
     }
 
+    /// The wheel of the finished build with this shell: Invisible, Black or Silver.
+    static func shellWheel(_ shell: BodyShell) -> UInt32 { shell == .silver ? 0xffffff : readyWheels[2].code(on: shell) }
+
     /// The bottom color and the marks of a wheel that shipped: the seven old ones, and Invisible Red's.
     static func shipped(_ code: UInt32) -> (bottom: UInt32, marks: UInt32)? {
         code == 0xa11d1a ? (0x820d0e, 0xf3e4e2) : oldWheels.first { $0.top == code }.map { ($0.bottom, $0.marks) }
