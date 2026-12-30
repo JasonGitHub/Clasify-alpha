@@ -150,6 +150,7 @@ import Testing
             s.top.sel = part == .wheel ? 1 : 3
             send(&s, .select)
             #expect(s.top.screen == .bodyColor(part))
+            if part == .wheel { #expect(s.bodyColorBar == nil); send(&s, .select) }  // CLA-448: the row is first
             for bar in BodyColorBar.allCases {
                 #expect(s.bodyColorBar == bar)
                 let old = s
@@ -159,7 +160,7 @@ import Testing
                 #expect(part == .wheel ? s.custom.text == old.custom.text : s.custom.wheel == old.custom.wheel)
                 send(&s, .select)
             }
-            #expect(s.bodyColorBar == .color && s.top.screen == .bodyColor(part))  // after Brightness, Color again
+            #expect(s.bodyColorBar == (part == .wheel ? nil : .color) && s.top.screen == .bodyColor(part))  // after Brightness, the first again
         }
     }
 

@@ -35,7 +35,7 @@ extension ReducerRun {
                 return
             }
             if case .bodyColor(let part) = top.screen {  // CLA-408: the active bar; the device follows at once
-                s.custom.turn(part, s.bodyColorBar, by: d)
+                s.turnBodyColor(part, by: d)
                 return
             }
             if top.screen == .color || top.screen == .pickBody {
@@ -287,8 +287,8 @@ extension ReducerRun {
                 s.overlayUntil = now + (s.nowMode == .volume ? 1.5 : sliderTimeout)
                 return
             }
-            if case .bodyColor = top.screen {  // CLA-408: the next bar, then Color again
-                top.sel = (top.sel + 1) % BodyColorBar.allCases.count
+            if case .bodyColor(let part) = top.screen {  // CLA-408: the next bar, then the first; CLA-448: the row is first
+                top.sel = (top.sel + 1) % (BodyColorBar.allCases.count + (part == .wheel ? 1 : 0))
                 return
             }
             if firstRunCoversError() { return }  // the iPhone's first run still writes over the error screen
