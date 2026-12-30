@@ -60,7 +60,8 @@ moves() {
   xcrun clang -fobjc-arc -O1 -Wall -Werror -target "$(uname -m)-apple-macosx15.0" -c -o "$work/film_reader.o" "$here/film_reader.m"
   xcrun swiftc -O -wmo -target "$(uname -m)-apple-macosx15.0" -import-objc-header "$here/film_reader.h" -o "$work/film_moves" \
     "$here/moves_check.swift" "$here/moves_test.swift" "$here/film_moves.swift" "$work/film_reader.o" \
-    -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO
+    -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO \
+    -framework Foundation -framework CoreFoundation  # film_reader.m needs them; no Swift file imports them
   echo "moving screen: the check was built in $SECONDS s, load $(sysctl -n vm.loadavg)"
   "$work/film_moves" --test
   # A motion check with Reduce Motion on proves nothing. The app's own answer is in its log below.
