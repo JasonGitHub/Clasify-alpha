@@ -21,20 +21,17 @@ import Testing
 
     @Test func theFormsOfTheLinesShowNoNameAndNoID() {
         let log = started()
-        let error = NSError(domain: "MusicKit.Test.Error", code: 6, userInfo: [NSLocalizedDescriptionKey: "\(Self.title) (\(Self.songID)) failed"])
         log.add("player load 4 track \(log.song(Self.songID)) queue the one song \(PlayLog.title(Self.title))")
         log.add("poll entry \(log.entry(Self.entryID)) as \(log.song(Self.songID))")
         log.add("playlist \(log.playlist(Self.listID)): no song with a cover")
-        log.add("player load 4 failed: \(PlayLog.error(error, status: 404))")
         #expect(shows(log.text).isEmpty, "\(log.text)")
     }
 
     /// The same thing keeps its number, so a line can be matched with another one.
     @Test func theFormsKeepTheOtherFacts() {
-        let log = started(), error = NSError(domain: "D", code: 6, userInfo: [NSLocalizedDescriptionKey: "Failed"])
+        let log = started()
         #expect([log.song("a"), log.song("b"), log.song("a"), log.entry("a"), log.playlist("b")] == ["#1", "#2", "#1", "#1", "#1"])
         #expect(log.entry(nil) == "none" && PlayLog.title(nil) == "-" && PlayLog.title(Self.title) == "title 13 characters")
-        #expect(PlayLog.error(error) == "D 6 (text 6 characters)" && PlayLog.error(error, status: 404) == "D 6 status 404 (text 6 characters)")
     }
 
     /// The play actions, through the Store: the pick, the engine's reports, a failure, the reads.

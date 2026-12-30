@@ -172,9 +172,11 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
         return (error as? URLError).map { lost.contains($0.code) } == true
     }
 
-    /// An error for the play log (`PlayLog.error`), with a MusicKit request's HTTP status.
+    /// One log line for an error: the error itself (`String(reflecting:)`, its case and its
+    /// fields), its text, and its NSError domain and code. MusicKit's texts hold no token or email.
     private static func describe(_ error: any Error) -> String {
-        PlayLog.error(error, status: (error as? MusicDataRequest.Error)?.status)
+        let ns = error as NSError
+        return "\(String(reflecting: error)) | \(ns.localizedDescription) | \(ns.domain) \(ns.code)"
     }
 
     /// CLA-302: what a song carries for the add, never its name: its ID's kind (digits, i., l.

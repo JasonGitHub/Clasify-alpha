@@ -7,7 +7,7 @@ import Synchronization
 /// It is off until the app calls `start`. #836: the Mac app starts it too, with a copy of each
 /// line to the system log (`start(echo:)`); it shows nothing there either. Never log a
 /// token, the music user token or an email, nor a name or an ID (CLA-452): `PlayLogNumbers.swift`
-/// has the forms for a song, an entry, a playlist, a title and an error.
+/// has the forms for a song, an entry, a playlist and a title.
 public final class PlayLog: Sendable {
     /// The one log of the app. The Store, the player and the library write here.
     public static let shared = PlayLog()

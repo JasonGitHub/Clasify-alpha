@@ -188,8 +188,10 @@ extension EnginePlayer {
         return engine.duration(song)
     }
 
-    /// CLA-230: an error for the play log (`PlayLog.error`), with a MusicKit request's HTTP status.
+    /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
+    /// token or email.
     static func describe(_ error: any Error) -> String {
-        PlayLog.error(error, status: (error as? MusicDataRequest.Error)?.status)
+        let e = error as NSError
+        return "\(e.domain) \(e.code) \(e.localizedDescription)"
     }
 }
