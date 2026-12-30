@@ -40,7 +40,7 @@ public struct BodyColor: Equatable, Sendable {
     }
 }
 
-/// The three bars of the color screen, top to bottom. The active one is the frame's `sel`.
+/// The three bars of the color screen, top to bottom (`AppState.bodyColorBar`).
 public enum BodyColorBar: Int, CaseIterable, Sendable { case color, strength, brightness }
 
 /// What the color screen changes: the wheel, or the wheel's text and icons.
@@ -80,6 +80,43 @@ extension AppState {
         }
     }
 
-    /// The color screen's active bar.
-    public var bodyColorBar: BodyColorBar { BodyColorBar(rawValue: top.sel) ?? .color }
+    /// The color screen's active bar. The Wheel Color screen has the row of ready colors above its
+    /// bars (CLA-448): nil while the row is active.
+    public var bodyColorBar: BodyColorBar? {
+        top.screen == .bodyColor(.wheel) ? BodyColorBar(rawValue: top.sel - 1) : BodyColorBar(rawValue: top.sel) ?? .color
+    }
+
+    /// CLA-448: the row of ready colors on the Wheel Color screen. A mixed color is a tenth one at the
+    /// end, "Custom"; it stays there with the last mixed color until the screen closes.
+    public var readyRow: ReadyRow {
+        let place = custom.readyPlace, colors = CustomLook.readyWheels
+        let mixed = place == nil ? custom.wheel : top.mixedWheel
+        return ReadyRow(name: place.map { colors[$0].name } ?? BodyBuild.custom.title,
+                        codes: colors.map { $0.code(on: custom.shell) } + (mixed.map { [$0.code] } ?? []),
+                        chosen: place ?? colors.count, active: bodyColorBar == nil)
+    }
+
+    /// A wheel step on the color screen: the next ready color, one a step, or the active bar. At the
+    /// row's ends nothing moves, so nothing clicks (`wheelMoved`).
+    mutating func turnBodyColor(_ part: BodyColorPart, by steps: Int) {
+        if part == .wheel && custom.readyPlace == nil { top.mixedWheel = custom.wheel }
+        if let bar = bodyColorBar { return custom.turn(part, bar, by: steps) }
+        let row = readyRow, place = min(max(row.chosen + steps, 0), row.codes.count - 1)
+        guard place != row.chosen else { return }
+        if place < CustomLook.readyWheels.count { custom.pickReady(place) } else if let mixed = top.mixedWheel { custom.wheel = mixed }
+    }
+}
+
+/// What the row of ready colors shows (CLA-448).
+public struct ReadyRow: Equatable, Sendable {
+    /// The chosen color's name.
+    public var name: String
+    /// Nine, or ten with the person's own.
+    public var codes: [UInt32], chosen: Int
+    /// The wheel moves the row, not a bar.
+    public var active: Bool
+
+    public init(name: String, codes: [UInt32], chosen: Int, active: Bool) {
+        (self.name, self.codes, self.chosen, self.active) = (name, codes, chosen, active)
+    }
 }

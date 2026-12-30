@@ -80,7 +80,28 @@ public enum CustomLook {
         return OldWheel(color: color, top: top, bottom: bottom, marks: marks)
     }
 
-    static func old(_ code: UInt32) -> OldWheel? { oldWheels.first { $0.top == code } }
+    /// CLA-448 (Jason "build" 21:00 JST 12-30, Designer 2's ready-colors/spec.md): a wheel color
+    /// that a person picks as it is. `code` is its color on Invisible, `metal` on the other shells.
+    public struct ReadyWheel: Equatable, Sendable {
+        public let name: String, code: UInt32, metal: UInt32
+
+        public func code(on shell: BodyShell) -> UInt32 { shell == .invisible ? code : metal }
+    }
+    /// Every wheel color that shipped, light to dark to warm. The old Red is "Dark Red" here only,
+    /// next to Invisible Red's. Black in a metal shell is the wheel of Black and Silver Black.
+    public static let readyWheels: [ReadyWheel] = [
+        ready("White", 0xffffff), ready("Silver", 0xbabec1), ready("Black", 0x242424, metal: 0x202123),
+        ready("Midnight", 0x252d34), ready("Deep Blue", 0x363b4f), ready("Burgundy", 0x521a23),
+        ready("Dark Red", 0x7c1211), ready("Red", 0xa11d1a), ready("Cosmic Orange", 0xa75a26),
+    ]
+    private static func ready(_ name: String, _ code: UInt32, metal: UInt32? = nil) -> ReadyWheel {
+        ReadyWheel(name: name, code: code, metal: metal ?? code)
+    }
+
+    /// The bottom color and the marks of a wheel that shipped: the seven old ones, and Invisible Red's.
+    static func shipped(_ code: UInt32) -> (bottom: UInt32, marks: UInt32)? {
+        code == 0xa11d1a ? (0x820d0e, 0xf3e4e2) : oldWheels.first { $0.top == code }.map { ($0.bottom, $0.marks) }
+    }
 
     /// 0 for black, 1 for white.
     public static func luminance(_ code: UInt32) -> Double {
@@ -91,12 +112,13 @@ public enum CustomLook {
     /// A light wheel has dark marks, and in a metal shell the drawing of the Mac's Silver wheel.
     public static func isLight(_ code: UInt32) -> Bool { luminance(code) > 0.2 }
 
-    /// Wheel Text "Auto": an old wheel color keeps its own marks; any other color gets dark marks
-    /// when it is light (luminance above 0.2), else light ones. CLA-445: a pure white wheel in a
-    /// `metal` shell is the Mac's silver one, so it gets the Mac's marks.
+    /// Wheel Text "Auto": a shipped wheel color keeps its own marks; any other color gets dark marks
+    /// when it is light (luminance above 0.2), else light ones. CLA-445, CLA-448: in a `metal` shell
+    /// a pure white wheel is the Mac's silver one and #202123 its black one, with the Mac's marks.
     public static func autoText(on code: UInt32, metal: Bool = false) -> UInt32 {
         if metal && code == 0xffffff { return 0x8d939a }
-        if let old = old(code) { return old.marks }
+        if metal && code == 0x202123 { return 0xededed }
+        if let shipped = shipped(code) { return shipped.marks }
         return isLight(code) ? code.mixed(to: 0, by: 0.74) : code.mixed(to: 255, by: 0.78)
     }
 }
@@ -111,8 +133,24 @@ extension CustomBody {
     /// The wheel's color, on Invisible with its darker bottom, and the marks.
     public var look: WheelLook {
         let top = wheel.code, flush = shell != .invisible
-        let bottom = flush ? top : CustomLook.old(top)?.bottom ?? top.mixed(to: 0, by: 0.14)
+        let bottom = flush ? top : CustomLook.shipped(top)?.bottom ?? top.mixed(to: 0, by: 0.14)
         return WheelLook(top: top, bottom: bottom, marks: text?.code ?? CustomLook.autoText(on: top, metal: flush), flush: flush)
+    }
+
+    /// CLA-448: the place of the wheel's color in `readyWheels`, nil for a mixed one. Black has two codes.
+    public var readyPlace: Int? {
+        let code = wheel.code
+        return CustomLook.readyWheels.firstIndex { $0.code == code || $0.metal == code }
+    }
+
+    mutating func pickReady(_ place: Int) {
+        wheel = BodyColor(code: CustomLook.readyWheels[place].code(on: shell))
+    }
+
+    /// The Shell row's step. A black wheel takes the black of the new shell.
+    mutating func takeNextShell() {
+        shell = shell.next
+        if let place = readyPlace, CustomLook.readyWheels[place].code(on: shell) != wheel.code { pickReady(place) }
     }
 
     /// The person's text color, or the one that Auto shows. Wheel Text > Custom starts from it.
