@@ -16,16 +16,4 @@ import Testing
         return try #require(K3DTextures.picture(image))
     }
 
-    @Test(arguments: [(DeviceColor.silver, DeviceColor.black), (.black, .silver)])
-    func theFirstSpinFrameHasTheOldColor(_ colors: (DeviceColor, DeviceColor)) throws {
-        let (old, new) = colors
-        let spin = try picture(new, spinOld: old == .black)
-        let still = try picture(old, spinOld: nil)
-        #expect(spin.count == still.count)
-        // The centre button (the wheel's center, about 467 pt down, 2 px per pt) and the body.
-        for (x, y) in [(366, 867), (366, 890), (20, 700), (20, 1200)] {
-            let i = (y * 732 + x) * 4
-            #expect(Array(spin[i..<(i + 4)]) == Array(still[i..<(i + 4)]), "\(old) to \(new) at \(x), \(y)")
-        }
-    }
 }

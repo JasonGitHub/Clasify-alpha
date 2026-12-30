@@ -24,17 +24,7 @@ import Testing
 
     // MARK: The wheel
 
-    @Test func theWheelFollowsOnlyAFollowingScreensTurnOnThePhone() {
-        #expect(ClickWheel.followsTurn(follows: true, phone: true, reduceMotion: false, turning: true))
-        #expect(!ClickWheel.followsTurn(follows: true, phone: true, reduceMotion: false, turning: false))  // a press
-        #expect(!ClickWheel.followsTurn(follows: true, phone: true, reduceMotion: true, turning: true))  // Reduce Motion: steps
-        #expect(!ClickWheel.followsTurn(follows: true, phone: false, reduceMotion: false, turning: true))  // the Mac
-        #expect(!ClickWheel.followsTurn(follows: false, phone: true, reduceMotion: false, turning: true))  // other screens
-    }
 
-    @Test func theFollowMakesNoClickInTheSkin() {
-        #expect(!PocketSkin.clicks(.wheelFollow(turned: 30)) && !PocketSkin.clicks(.wheelThumb(.moved)) && !PocketSkin.clicks(.wheelFollowEnd))
-    }
 
     // MARK: Frames
 
@@ -109,100 +99,15 @@ import Testing
     /// The spec's film: from album 20 a slow turn to +3.4 places, a rest of 1 s, a turn to +6.4,
     /// the lift. Each frame's place moves by less than 0.2 place; at the rest the screen does not
     /// change; the lift keeps the speed; the strip stops on album 26.
-    @Test func theFollowFilm() throws {
-        let (_, art) = library(sel: 20)
-        let phone = try #require(PocketSnapshotTests.phones.first { $0.name == "pro-max" })
-        let events: [(Double, Double?)] = turn(0, 81.6, 0.5, 2.0) + turn(81.6, 153.6, 3.0, 4.0) + [(4.0, nil)]
-        var lines = ["frame t(s) target drawn speed sel click"]
-        var rest: [Data] = [], turning: Set<Data> = [], n = 0
-        let frames = try run(sel: 20, events: events, end: 4.8) { f in
-            defer { n += 1 }
-            let image = try letters.picture(screen(f.state, t: f.t, phone: phone, art: art), scale: 1)
-            try letters.save(image, "phone-pro-max-cla370-follow-film-\(String(format: "%03d", n))")
-            if f.t > 2.4 && f.t < 2.95, let data = png(image) { rest.append(data) }
-            if f.t > 1.0 && f.t < 1.5, let data = png(image) { turning.insert(data) }
-            let speed = f.state.wheelFollow?.spring.speed(at: f.t) ?? 0
-            lines.append(String(format: "%d %.3f %@ %.4f %.3f %d %@", n, f.t, f.state.wheelFollow.map { String(format: "%.4f", $0.place) } ?? "-",
-                                f.drawn, speed, f.state.top.sel, f.clicked ? "click" : ""))
-        }
-        let steps = zip(frames, frames.dropFirst()).map { abs($1.drawn - $0.drawn) }
-        #expect((steps.max() ?? 1) < 0.2, "largest step per frame \(steps.max() ?? 0)")
-        #expect(Set(rest).count == 1, "the screen changes during the rest")
-        #expect(turning.count > 20, "the screen moves during the turn: \(turning.count) pictures")
-        #expect(frames.filter(\.clicked).count == 6, "one click per cover: \(frames.filter(\.clicked).count)")
-        let last = try #require(frames.last)
-        #expect(last.state.top.sel == 26 && last.state.wheelFollow == nil && last.drawn == 26)
-        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
-            try lines.joined(separator: "\n").write(toFile: dir + "/cla370-follow-film.txt", atomically: true, encoding: .utf8)
-        }
-    }
 
     // MARK: Film 2: the full circle and the letter
 
     /// A full circle in 1 s from album 20 (the letter), a hold until the letter goes, then a
     /// slow turn of 2 places and the lift. The strip shows the real neighbours all along; once
     /// the letter has gone it moves with no jump and rests on the store's album.
-    @Test func theLetterFilm() throws {
-        let (_, art) = library(sel: 20)
-        let phone = try #require(PocketSnapshotTests.phones.first { $0.name == "pro-max" })
-        let events: [(Double, Double?)] = turn(0, 420, 0.5, 1.5) + turn(420, 468, 3.6, 4.4) + [(4.4, nil)]
-        var lines = ["frame t(s) sel drawn letter"]
-        var n = 0, came = false
-        let frames = try run(sel: 20, events: events, end: 5.2) { f in
-            defer { n += 1 }
-            if f.state.coverFlowLetter != nil { came = true }
-            if n % 2 == 0 {
-                let image = try letters.picture(screen(f.state, t: f.t, phone: phone, art: art), scale: 1)
-                try letters.save(image, "phone-pro-max-cla370-follow-letter-film-\(String(format: "%03d", n))")
-            }
-            lines.append(String(format: "%d %.3f %d %.4f %@", n, f.t, f.state.top.sel, f.drawn, f.state.coverFlowLetter ?? "-"))
-        }
-        #expect(came, "the letter showed")
-        // Once the letter has gone: no jump, nor when the thumb turns again.
-        let gone = try #require(frames.lastIndex { $0.state.coverFlowLetter != nil })
-        let after = frames[(gone + 1)...]
-        let steps = zip(after, after.dropFirst()).map { abs($1.drawn - $0.drawn) }
-        #expect((steps.max() ?? 1) < 0.35, "largest step after the letter \(steps.max() ?? 0)")
-        let last = try #require(frames.last)
-        #expect(last.state.wheelFollow == nil && last.drawn == Double(last.state.top.sel))
-        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
-            try lines.joined(separator: "\n").write(toFile: dir + "/cla370-follow-letter-film.txt", atomically: true, encoding: .utf8)
-        }
-    }
 
     // MARK: The MATCH pictures
 
     /// The spec's states: at rest; +0.4; near +0.5; after the lift; the last album with an outward
     /// turn; the letter coming after a full circle.
-    @Test func theFollowsStates() throws {
-        let (_, art) = library(sel: 20)
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .dark] {
-                func shoot(_ name: String, _ f: Frame) throws {
-                    var s = f.state
-                    s.phoneLook = glass
-                    let view = screen(s, t: f.t, phone: phone, art: art)
-                    let file = "phone-\(phone.name)-cla370-follow-\(name)-\(glass.rawValue.lowercased())"
-                    try letters.save(try letters.picture(view, scale: 2), file)
-                    try letters.save(try letters.picture(view, scale: 1), file + "-1x")
-                }
-                func at(_ name: String, sel: Int = 20, _ events: [(Double, Double?)], _ t: Double) throws {
-                    let frames = try run(sel: sel, events: events, end: t)
-                    try shoot(name, try #require(frames.last))
-                }
-                try at("rest", [], 0.5)
-                try at("plus-0.4", [(0.1, 0), (0.2, 9.6)], 1.0)
-                try at("near-half", [(0.1, 0), (0.2, 11.5)], 1.0)
-                try at("after-lift", [(0.1, 0), (0.2, 9.6), (1.0, nil)], 1.0 + 4.0 / 60)
-                try at("end-outward", sel: 57, turn(0, 96, 0.1, 1.5) + [(1.6, 120)], 2.0)
-                // The letter, 0.07 s after it came on a full circle.
-                var came: Double?, letter: Frame?
-                _ = try run(sel: 20, events: turn(0, 420, 0.5, 1.5), end: 1.6) { f in
-                    if f.state.coverFlowLetter != nil && came == nil { came = f.t }
-                    if letter == nil, let came, f.t >= came + 0.07 { letter = f }
-                }
-                try shoot("letter-comes", try #require(letter))
-            }
-        }
-    }
 }

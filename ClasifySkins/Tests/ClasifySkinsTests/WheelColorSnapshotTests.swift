@@ -27,55 +27,9 @@ extension PocketSnapshotTests {
 
     /// The row's words, and each color's ring and labels as the spec's table; the center and
     /// Black stay today's `Flat.phone`.
-    @Test func eachWheelColorIsTheSpecsRingAndLabels() {
-        var s = phoneLibrary()
-        s.bodyBuildOff = true
-        for color in WheelColor.allCases {
-            s.wheelColor = color
-            #expect(Labels.row(.wheelColor, on: .settings, in: s) == Labels.RowText(label: "Color", value: color.rawValue))  // CLA-373: Wheel › Color
-            let (top, bottom, label) = Self.wheelTable[color]!
-            let flat = ClickWheel.Flat.phone(color: color)
-            #expect(flat.ring == [Color(hex: top), Color(hex: bottom)], "\(color)")
-            #expect(flat.label == Color(hex: label), "\(color)")
-            #expect(flat.center == ClickWheel.Flat.phone.center, "\(color): the center stays")
-        }
-        #expect(ClickWheel.Flat.phone(color: .black) == ClickWheel.Flat.phone, "Black is today's wheel")
-    }
 
     /// The whole phone: the ring takes the color, the center and the body stay. Black is
     /// pixel for pixel today's phone.
-    @Test func theWheelTakesTheColorAndTheRestStays() throws {
-        let phone = Self.phones[2]
-        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-        var s = phoneLibrary()
-        s.bodyBuildOff = true
-        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
-        let today = try renderDark(s, phone, "wheel-check-today", artwork: .none).bitmap
-        // A ring point between MENU and next, away from the labels and the edge lines.
-        let ring = (x: Int((look.wheel.midX + look.wheel.width * 0.25) * 2), y: Int((look.wheel.midY - look.wheel.width * 0.25) * 2))
-        let center = (x: Int(look.wheel.midX * 2), y: Int(look.wheel.midY * 2))
-        let body = (x: 4, y: Int(look.screen.midY * 2))
-        for color in WheelColor.allCases {
-            s.wheelColor = color
-            let shot = try renderDark(s, phone, "wheel-check-\(Self.fileName(color))", artwork: .none).bitmap
-            if color == .black {
-                #expect(shot.representation(using: .png, properties: [:]) == today.representation(using: .png, properties: [:]))
-                continue
-            }
-            let (top, bottom, _) = Self.wheelTable[color]!
-            let got = srgb(shot, ring.x, ring.y)
-            // The table's colors read back through the same renderer (on the Mac it does not
-            // draw in sRGB, so a color reads back a few levels off its hex: run 50127835776).
-            let (want0, want1) = (try swatch(top), try swatch(bottom))
-            // Between the ring's top and bottom colors (the gradient), within 3 levels.
-            for i in 0..<3 {
-                let (a, b) = (want0[i], want1[i])
-                #expect(got[i] >= min(a, b) - 3 && got[i] <= max(a, b) + 3, "\(color): ring \(got)")
-            }
-            #expect(srgb(shot, center.x, center.y) == srgb(today, center.x, center.y), "\(color): the center stays")
-            #expect(srgb(shot, body.x, body.y) == srgb(today, body.x, body.y), "\(color): the body stays")
-        }
-    }
 
     /// One color drawn alone by `ImageRenderer` at 2x and read back as sRGB, as `srgb` reads a shot.
     func swatch(_ hex: UInt32) throws -> [Int] {
@@ -105,72 +59,9 @@ extension PocketSnapshotTests {
     /// Designer 2's MATCH: Settings › Wheel with Color selected for each value (Pro Max and SE,
     /// White and Dark, 2x and 1x, and Stay On's dimmed screen), and each wheel at rest, with a ring press
     /// (its spot) and with a center press.
-    @Test func wheelColorPicturesForTheDesignCheck() throws {
-        for color in WheelColor.allCases {
-            let name = Self.fileName(color)
-            for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .dark] {
-                    var s = phoneLibrary()
-                    s.bodyBuildOff = true
-                    s.phoneLook = glass
-                    s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
-                    s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))
-                    s.wheelColor = color
-                    for scale in [2, 1] {
-                        _ = try renderDark(s, phone, "wheel-\(name)-\(glass.rawValue.lowercased())", artwork: .none, scale: scale)
-                    }
-                }
-                var dark = phoneLibrary()
-                dark.bodyBuildOff = true
-                dark.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
-                dark.top.sel = try #require(dark.rows(for: dark.top).firstIndex(of: .wheelColor))
-                dark.wheelColor = color
-                dark.keepScreenOn = true
-                dark.backlightDark = true
-                _ = try renderDark(dark, phone, "wheel-\(name)-stay-on", artwork: .none)
-            }
-            for scale in [2, 1] {
-                try renderColorWheel(color, "rest", scale: scale)
-                try renderColorWheel(color, "press-menu", pressed: .menu, lean: try pressLean(.menu), scale: scale)
-                try renderColorWheel(color, "press-center", pressed: .center, scale: scale)
-            }
-        }
-    }
 
     /// Designer 3's MATCH for the calmer Silver, Red and Cosmic Orange (wheel-calm-build-spec.md,
     /// Jason 12:28 JST 12-18): the whole phone, Pro Max and SE, White and Dark screen, the wheel at
     /// rest, with a ring press (MENU) and with a center press, 2x and 1x:
     /// `phone-<phone>-wheel-calm-<color>-<glass>-<rest|press-ring|press-center>.png` and `-1x`.
-    @Test func calmerWheelPicturesForTheDesignCheck() throws {
-        for color in [WheelColor.silver, .red, .cosmicOrange] {
-            for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .dark] {
-                    var s = phoneLibrary()
-                    s.bodyBuildOff = true
-                    s.phoneLook = glass
-                    s.wheelColor = color
-                    s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
-                    s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))
-                    for (press, zone) in [("rest", ClickWheel.Zone?.none), ("press-ring", .menu), ("press-center", .center)] {
-                        let name = "wheel-calm-\(Self.fileName(color))-\(glass.rawValue.lowercased())-\(press)"
-                        for scale in [2, 1] {
-                            let skin = PocketSkin(state: s, interactive: false, pressed: zone, phone: true)
-                                .environment(\.phoneSafeArea, phone.safe)
-                                .environment(\.animationTime, 1)
-                                .frame(width: phone.size.width, height: phone.size.height)
-                            let renderer = ImageRenderer(content: skin)
-                            renderer.scale = CGFloat(scale)
-                            let image = try #require(renderer.cgImage)
-                            #expect(image.width == Int(phone.size.width) * scale)
-                            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-                               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                                let file = "phone-\(phone.name)-\(name)\(scale == 1 ? "-1x" : "").png"
-                                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

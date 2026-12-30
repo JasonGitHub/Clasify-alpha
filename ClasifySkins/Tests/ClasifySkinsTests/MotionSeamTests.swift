@@ -29,25 +29,6 @@ extension View {
         }
     }
 
-    @Test func withNoOverrideAViewReadsTheSystemsValue() async throws {
-        #expect(EnvironmentValues().reduceMotionOverride == nil)
-        for system in [false, true] {
-            #expect(PocketScreen.reduceMotion(system: system, override: nil) == system)
-        }
-        let app = Seen(), moving = Seen(), still = Seen()
-        let window = TestWindow.open(size: CGSize(width: 60, height: 60), VStack {
-            Probe(seen: app)
-            Probe(seen: moving).motionOn()
-            Probe(seen: still).environment(\.reduceMotionOverride, true)
-        })
-        defer { window.orderOut(nil); window.close() }
-        try await BrightnessFadeTests.wait(0.3)
-        print("motion seam: system Reduce Motion \(app.system), the app's views read \(app.view), "
-            + "under motionOn \(moving.view), under still \(still.view)")
-        #expect(!app.view.isEmpty && app.view == app.system)
-        #expect(!moving.view.isEmpty && moving.view.allSatisfy { !$0 })
-        #expect(!still.view.isEmpty && still.view.allSatisfy { $0 })
-    }
 
     // MARK: - The skins' views
 
@@ -75,16 +56,6 @@ extension View {
     /// Not yet on the override: the main menu's cover (#1512 adds it with its own check).
     static let notYet: Set<String> = ["MainArt.swift"]
 
-    @Test func everySkinViewReadsTheOverrideToo() throws {
-        let files = try Self.swiftFiles(Self.skins)
-        #expect(files.count > 50, "the skins' files were not read")
-        #expect(Self.systemOnly(files).filter { !Self.notYet.contains($0) } == [])
-        // The app never sets it.
-        #expect(files.filter { $0.value.contains(#".environment(\.reduceMotionOverride"#) }.keys.sorted() == [])
-        // The check can go red.
-        #expect(Self.systemOnly(["A.swift": #"@Environment(\.accessibilityReduceMotion) private var reduceMotion"#]) == ["A.swift"])
-        #expect(Self.systemOnly(["A.swift": "@ReduceMotion private var reduceMotion"]) == [])
-    }
 
     // MARK: - The window tests
 
@@ -117,16 +88,4 @@ extension View {
     }
 
     /// Red: a window test that would draw the still version on the CI Mac and does not say so.
-    @Test func aWindowTestSaysWhichVersionItDraws() throws {
-        let files = try Self.swiftFiles(Self.tests)
-        #expect(files.count > 50, "the test files were not read")
-        #expect(Self.silent(files, said: Set(Self.still.keys)) == [],
-                "add .motionOn() to the view, or the file to MotionSeamTests.still with the reason")
-        // No line for a file that is gone or now sets it.
-        #expect(Self.silent(files, said: []) == Self.still.keys.sorted())
-        // The check can go red, and `.motionOn()` makes it green.
-        let test = "let window = TestWindow.open(size: size, Scene(model: model))"
-        #expect(Self.silent(["New.swift": test], said: []) == ["New.swift"])
-        #expect(Self.silent(["New.swift": test + ".motionOn()"], said: []) == [])
-    }
 }

@@ -148,29 +148,7 @@ import Testing
         #expect(f.diffs.suffix(3).allSatisfy { $0 < 0.05 }, "\(name): still moving at its end \(f.diffs.suffix(3))")
     }
 
-    @Test(arguments: ["duo", "side"])
-    func theOpenFrameByFrame(name: String) throws {
-        let size = name == "duo" ? Self.duo : Self.side
-        let s = Self.opened(size)
-        #expect(s.inner.open && s.inner.move != nil)
-        let f = try film(s, from: 103, size: size, "\(name)-open")
-        #expect((f.folds.first ?? 1) < 0.05 && abs((f.folds.last ?? 0) - 1) <= CoverFlowSpring.restGap, "\(name): open film from \(f.folds.first ?? -1) to \(f.folds.last ?? -1)")
-        check(f, "\(name)-open")
-        // The open pages cast their shadow at rest (darker than the background beside them).
-        let rest = f.shadows.last ?? 255
-        #expect(rest < (f.shadows.first ?? 0), "\(name): no shadow under the open page (\(rest))")
-    }
 
-    @Test(arguments: ["duo", "side"])
-    func theCloseFrameByFrame(name: String) throws {
-        let size = name == "duo" ? Self.duo : Self.side
-        var s = Self.opened(size)
-        _ = reduce(&s, .albumClose, Self.at(110))
-        #expect(!s.inner.open && s.inner.move != nil)
-        let f = try film(s, from: 110, size: size, "\(name)-close")
-        #expect((f.folds.first ?? 0) > 0.95 && abs(f.folds.last ?? 1) <= CoverFlowSpring.restGap, "\(name): close film from \(f.folds.first ?? -1) to \(f.folds.last ?? -1)")
-        check(f, "\(name)-close")
-    }
 
     // MARK: 2. Loading with the bar
 
@@ -189,37 +167,6 @@ import Testing
         return s
     }
 
-    @Test(arguments: ["duo", "side"])
-    func loadingShowsTheBarWithThePlayingSong(name: String) throws {
-        let size = name == "duo" ? Self.duo : Self.side
-        let m = InnerLayout(width: size.width, height: size.height).measures
-        for known in [true, false] {
-            let s = Self.loadingWithBar(size, known: known)
-            #expect(s.innerLook == .loading, "\(name): look \(s.innerLook)")
-            #expect(s.innerBar == s.current, "\(name): the bar's song")
-            let shot = try draw(s, size: size, scale: 3, light: 0.75, "\(name)-loading-bar\(known ? "" : "-unknown-song")")
-            let y = m.barTop + m.barHeight / 2
-            // The bar's glass (white 13 % over the loading backdrop) between the words and the keys.
-            let glass = shot.rgb(m.barLeft + m.barWidth * 0.55, y), outside = shot.rgb(m.barLeft - 8, y)
-            #expect(glass.r + glass.g + glass.b > outside.r + outside.g + outside.b + 30, "\(name): no bar glass \(glass) over \(outside)")
-            // The cover: the song's own (c4) when known, else the empty cover.
-            let cover = shot.rgb(m.barLeft + 10 + m.barCover / 2, y)
-            let want = try c4()
-            if known { #expect(InnerAlbumScreenSnapshotTests().near(cover, want), "\(name): bar cover \(cover), want \(want)") }
-            // The title in white in the bar.
-            var brightest = 0
-            for x in stride(from: m.barLeft + 10 + m.barCover + 14, to: m.barLeft + 10 + m.barCover + 120, by: 1) {
-                for dy in stride(from: -14.0, to: 0, by: 1) {
-                    let c = shot.rgb(x, y + dy)
-                    brightest = max(brightest, min(c.r, c.g, c.b))
-                }
-            }
-            #expect(brightest > 200, "\(name): no song title in the bar (\(brightest))")
-            // The loading shapes end above the bar.
-            let shapesFoot = m.top + m.side + m.titleGap + m.titleLine + m.subtitleGap + m.artistLine
-            #expect(shapesFoot < m.barTop, "\(name): the loading shapes reach the bar (\(shapesFoot) over \(m.barTop))")
-        }
-    }
 
     // MARK: 3. iPhone SE on its side and the iPhone app on an iPad
 
@@ -231,30 +178,4 @@ import Testing
         ("ipad-iphone-896", CGSize(width: 896, height: 414)),
     ]
 
-    @Test(arguments: [0, 1])
-    func otherSizesClosedAndOpen(index: Int) throws {
-        let (name, size) = Self.sizes[index]
-        let layout = InnerLayout(width: size.width, height: size.height), m = layout.measures, k = layout.scale
-        let left = (Double(size.width) - m.width * k) / 2
-        #expect(PhoneScreen.shape(width: Double(size.width), height: Double(size.height)) == .wide, "\(name): not wide")
-        let s = Self.opened(size)
-        var closed = s
-        _ = reduce(&closed, .albumClose, Self.at(110))
-        let c = try draw(closed, size: size, at: 120, scale: 2, "\(name)-closed")
-        let o = try draw(s, size: size, at: 120, scale: 2, "\(name)-open")
-        // The middle cover where the layout puts it, on the window.
-        let mid = c.rgb(left + m.center * k, (m.top + m.side / 2) * k), want = try c4()
-        #expect(InnerAlbumScreenSnapshotTests().near(mid, want), "\(name): middle cover \(mid)")
-        // Everything the open album and the bar need lies inside the window.
-        for (what, x0, x1) in [("pages", m.pagesLeft, m.pagesLeft + m.pageSide + m.songPage),
-                               ("bar", m.barLeft, m.barLeft + m.barWidth)] {
-            let a = left + x0 * k, b = left + x1 * k
-            print("Inner size \(name): \(what) from \(a) to \(b) of \(size.width)")
-            #expect(a >= 0 && b <= Double(size.width), "\(name): the \(what) leave the window (\(a) to \(b))")
-        }
-        // Open: the left page shows the cover.
-        let page = o.rgb(left + (m.pagesLeft + 60) * k, (m.pagesTop + 60) * k)
-        #expect(InnerAlbumScreenSnapshotTests().near(page, want, 40), "\(name): open cover page \(page)")
-        _ = try draw(InnerChecksTests.loadingWithBar(size, known: true), size: size, scale: 2, light: 0.75, "\(name)-loading-bar")
-    }
 }

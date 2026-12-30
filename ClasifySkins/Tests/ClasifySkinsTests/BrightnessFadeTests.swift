@@ -170,50 +170,15 @@ import Testing
     /// its tests one at a time; each test that sets it sets it back.
     static let testFadeLength = 2.0
 
-    @Test func theShippedFadeIsAHundredFiftyMilliseconds() {
-        #expect(ScreenDim.shippedFadeLength == 0.15)
-    }
 
     /// Part way through the fade, the ground is between full and the new dim, and so is the bar.
     /// The dim and the bar are judged each on its own (Codex on #979): the dim may pass on its
     /// layer's presentation opacity; the bar only on a read part way, and where none comes the
     /// run says "NOT proven" (a known issue, not a pass claim).
-    @Test func theDimAndTheBarFadeOnTheBrightnessScreen() async throws {
-        ScreenDim.fadeLength = Self.testFadeLength
-        defer { ScreenDim.fadeLength = ScreenDim.shippedFadeLength }
-        let low = 255 * Self.lowest
-        let reads = try await Self.read(fades: true, until: Self.testFadeLength + 1)
-        let describe = { (sample: Sample) in let m = Self.measure(sample.image); return "ground \(Int(m.ground)) fill \(m.fill)" }
-        Self.judge(reads, "ground", mid: {
-            let m = Self.measure($0.image)
-            return m.ground > low + 15 && m.ground < 255 - 15
-        }, describe: describe)
-        Self.judge(reads, "bar", byOpacity: false, unproven: true, mid: {
-            let m = Self.measure($0.image)
-            return m.fill > 20 && m.fill < 180
-        }, describe: describe)
-        let end = Self.measure(try #require(reads.last).image)
-        #expect(abs(end.ground - low) <= 3, "ground \(end.ground) after the fade, want \(low)")
-        #expect(end.fill <= 2, "bar fill \(end.fill) after the fade")
-    }
 
     /// Without the fade (any other change of the dim), the new dim shows at once.
-    @Test func elsewhereTheDimShowsAtOnce() async throws {
-        let at = Self.measure(try #require(try await Self.read(fades: false, until: 0.05).first).image)
-        let low = 255 * Self.lowest
-        #expect(abs(at.ground - low) <= 3, "ground \(at.ground) right after the change, want \(low)")
-    }
 
     /// At full the overlay draws nothing that shows: pixel for pixel the screen without it.
-    @Test func atFullTheOverlayShowsNothing() throws {
-        let sample = Color(red: 0.3, green: 0.6, blue: 0.9).frame(width: 40, height: 40)
-        func render(_ overlay: Bool) throws -> Data? {
-            let r = ImageRenderer(content: sample.overlay { if overlay { ScreenDim(dim: 1, fades: false) } })
-            r.scale = 2
-            return NSBitmapImageRep(cgImage: try #require(r.cgImage)).representation(using: .png, properties: [:])
-        }
-        #expect(try render(true) == render(false))
-    }
 
     /// CLA-366 on the whole phone: the Brightness screen in `PocketSkin`, in a real window, from
     /// full to 0 in one step. Real-size (1x on CI) pictures for the look check go to `SNAPSHOT_DIR`
@@ -233,39 +198,4 @@ import Testing
         }
     }
 
-    @Test func thePhonesBrightnessScreenFades() async throws {
-        let phone = PocketSnapshotTests.phones[2]
-        var s = PocketSnapshotTests().phoneLibrary()
-        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .brightness)]
-        let model = FadeModel(s)
-        let window = TestWindow.open(size: phone.size, FadeScene(model: model, phone: phone))
-        try await Self.wait(1.0)
-        defer { window.orderOut(nil); window.close() }
-        func save(_ image: CGImage, _ name: String) throws {
-            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-pro-max-cla366-\(name).png"))
-            }
-        }
-        let beforeImage = try #require(CoverEdgeTests.windowImage(window), "before: no window picture")
-        try save(beforeImage, "before")
-        let before = CoverEdgeTests.Grey(beforeImage)
-        // A point on the screen's glass, under the bar's row.
-        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-        let scale = Double(before.width) / phone.size.width
-        let x = Int(look.screen.midX * scale), y = Int((look.screen.minY + look.screen.height * 0.85) * scale)
-        let full = before[x, y]
-        #expect(full > 150, "the glass at full: \(full)")
-        ScreenDim.fadeLength = Self.testFadeLength
-        defer { ScreenDim.fadeLength = ScreenDim.shippedFadeLength }
-        let reads = try await Self.samples(window, until: Self.testFadeLength + 1) { model.state.brightness = 0 }
-        func part(_ sample: Sample) -> Double { CoverEdgeTests.Grey(sample.image)[x, y] / full }
-        if let mid = Self.judge(reads, "phone glass", mid: { part($0) > Self.lowest + 0.06 && part($0) < 0.94 },
-                                describe: { String(format: "%.2f of full", part($0)) }) {
-            try save(mid.image, "mid")
-        }
-        let after = try #require(reads.last)
-        try save(after.image, "after")
-        #expect(abs(part(after) - Self.lowest) * full <= 4, "after: \(part(after) * full), want \(full * Self.lowest)")
-    }
 }

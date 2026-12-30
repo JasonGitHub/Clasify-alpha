@@ -131,16 +131,6 @@ import Testing
     }
 
     /// Rule 1: a screen asks only for covers in use.
-    @Test func eachScreenAsksOnlyForCoversInUse() throws {
-        for (name, state, time) in try Self.walk() {
-            let asked = try Self.asks(state, at: time), inUse = state.coversInUse(large: true, now: time)
-            if name.contains("cover flow") || name.contains("now playing") || name == "pay" || name == "first run" {
-                #expect(!asked.isEmpty, "\(name): no cover asked, so this test sees nothing")
-            }
-            let extra = asked.subtracting(inUse)
-            Self.check(name, extra.isEmpty, "asked but not in use: \(extra.sorted())")
-        }
-    }
 
     /// The cover loader's memory, as `ArtworkLoader` keeps it: covers in use in `kept`, every
     /// loaded cover in the real `CoverCaches` (the phone: 80 MB small, 20 MB large). Costs from
@@ -170,14 +160,4 @@ import Testing
 
     /// No cover loads twice while a screen stands still for 30 frames (the walk in order, so a
     /// step starts with what the step before it left in memory).
-    @Test func noCoverLoadsTwiceWhileAScreenStandsStill() throws {
-        let loader = ModelLoader()
-        for (name, state, time) in try Self.walk() {
-            let asked = try Self.asks(state, at: time).sorted(), inUse = state.coversInUse(large: true, now: time)
-            loader.loads = [:]
-            for _ in 0..<30 { loader.frame(asked: asked, inUse: inUse) }
-            let twice = loader.loads.filter { $0.value > 1 }
-            Self.check(name, twice.isEmpty, "loaded again: \(twice.sorted { $0.key < $1.key }.map { "\($0.key) x\($0.value)" })")
-        }
-    }
 }

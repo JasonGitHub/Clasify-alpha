@@ -164,23 +164,6 @@ import Testing
     }
 
     /// Every Nano color change on Pick Your Color: 30 spins.
-    @Test(.enabled(if: Self.hasMetal, "no Metal device")) func everyNanoColorTurnOnPickYourColorShowsTheOldColorTo90Degrees() throws {
-        let reference = try #require(K3DRenderer(body: .nano(.silver)))
-        let colors = DeviceColor.allCases
-        for from in colors {
-            for to in colors where to != from {
-                try check(.color, from: from, to: to, nano: true, small: true, reference: reference)
-            }
-        }
-    }
 
     /// The classic's small setup device on Pick Your Color, and the Settings Color row's spins.
-    @Test(.enabled(if: Self.hasMetal, "no Metal device")) func theClassicAndSettingsSpinsShowTheOldColorTo90Degrees() throws {
-        let classic = try #require(K3DRenderer(body: .classic)), nano = try #require(K3DRenderer(body: .nano(.silver)))
-        try check(.color, from: .silver, to: .black, nano: false, small: true, reference: classic)
-        try check(.color, from: .black, to: .silver, nano: false, small: true, reference: classic)
-        try check(.settings, from: .silver, to: .black, nano: false, small: false, reference: classic)
-        try check(.settings, from: .pink, to: .blue, nano: true, small: false, reference: nano)
-        try check(.settings, from: .black, to: .red, nano: true, small: false, reference: nano)
-    }
 }

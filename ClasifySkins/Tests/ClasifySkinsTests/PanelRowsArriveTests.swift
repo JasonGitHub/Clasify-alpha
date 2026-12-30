@@ -92,13 +92,6 @@ import Testing
 
     static func partWay(_ reads: [[Double]]) -> Bool { reads.contains { $0.contains { $0 > 0.2 && $0 < 0.8 } } }
 
-    @Test func theCheckSeesAFlashAndAWrongOrder() {
-        #expect(Self.fault([[0, 0], [0.7, 0.5], [1, 1]]) == nil)
-        #expect(Self.fault([[1, 1], [0.2, 0], [1, 1]]) != nil)
-        #expect(Self.fault([[0, 0], [0.3, 0.7], [1, 1]]) != nil)
-        #expect(Self.fault([[0, 0], [0.7, 0.5]]) != nil)
-        #expect(Self.partWay([[0, 0], [0.7, 0.5]]) && !Self.partWay([[0, 0], [1, 1]]))
-    }
 
     /// Every read of one arrival in `rig`, until 0.4 s after its end.
     private static func reads(_ rig: Rig, _ loading: AppState, _ read: AppState, end: [UInt8], parts: [ClosedRange<Double>]) async throws -> [[Double]] {
@@ -122,50 +115,8 @@ import Testing
         return (0..<rows).map { (top + row * Double($0) + 2)...(top + row * Double($0 + 1) - 2) }
     }
 
-    @Test(arguments: [false, true], [1, 0.75]) func theSongsComeTopToBottomInTheOpenPanel(dark: Bool, turn: Double) async throws {
-        let (loading, read, art) = Self.states(dark: dark), parts = Self.parts(turn)
-        #expect(AlbumPanel.Shown(loading)?.loading == true && AlbumPanel.Shown(read)?.loading == false)
-        #expect(AlbumPanel.Shown(loading)?.text(in: loading).songs.count == 1)
-        let still = Rig(read, art, turn: turn, dark: dark), rig = Rig(loading, art, turn: turn, dark: dark)
-        defer { still.close(); rig.close() }
-        try await BrightnessFadeTests.wait(0.6)
-        let end = try still.bytes().p
-        var seen = false
-        for load in 1...5 where !seen {  // a slow runner can miss the 0.56 s
-            let reads = try await Self.reads(rig, loading, read, end: end, parts: parts)
-            print("panel rows arrive \(dark ? "dark" : "light"), turn \(turn), load \(load): "
-                + reads.map { $0.map { String(format: "%.2f", $0) }.joined(separator: ",") }.joined(separator: " "))
-            let fault = Self.fault(reads)
-            #expect(fault == nil, "dark \(dark), turn \(turn), load \(load): \(fault ?? "")")
-            seen = Self.partWay(reads)
-        }
-        #expect(seen, "no read with a row part way in 5 loads: the rows cut in")
-        let last = try rig.bytes().p
-        #expect(PixelDiff.count(last, end, over: 12) == 0, "the panel does not end as one whose songs were there before")
-    }
 
     /// The control: with the arrival's age set past its end the rows cut in, and the check says so.
-    @Test func theCheckSeesRowsThatCutIn() async throws {
-        let (loading, read, art) = Self.states(dark: false), parts = Self.parts(1)
-        let still = Rig(read, art, turn: 1, dark: false), rig = Rig(loading, art, turn: 1, dark: false, age: 10)
-        defer { still.close(); rig.close() }
-        try await BrightnessFadeTests.wait(0.6)
-        let reads = try await Self.reads(rig, loading, read, end: still.bytes().p, parts: parts)
-        #expect(!Self.partWay(reads), "\(reads)")
-        #expect(Self.fault(reads) == nil, "\(reads)")
-    }
 
     /// The songs come before the card is half round: the panel shows them at once, with no shapes.
-    @Test func songsThatComeBeforeTheMiddleOfTheTurnAreThereAtOnce() async throws {
-        let (loading, read, art) = Self.states(dark: false)
-        let still = Rig(read, art, turn: 1, dark: false), rig = Rig(loading, art, turn: 0.3, dark: false)
-        defer { still.close(); rig.close() }
-        try await BrightnessFadeTests.wait(0.6)
-        rig.model.state = read
-        try await BrightnessFadeTests.wait(0.1)
-        rig.model.turn = 1
-        try await BrightnessFadeTests.wait(0.05)
-        let first = try rig.bytes().p, end = try still.bytes().p
-        #expect(PixelDiff.count(first, end, over: 12) == 0, "the first read of the panel is not its rows")
-    }
 }

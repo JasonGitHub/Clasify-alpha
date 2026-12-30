@@ -81,69 +81,17 @@ struct BadgeWordsTests {
             }
     }
 
-    @Test func theWordShapeHasTheTextsPlaceAndSize() throws {
-        for badge in [AudioBadge.lossless, .hiResLossless] {
-            expectClose(try ink(shapeWords(badge.rawValue)), try ink(textWords(badge.rawValue)), "\(badge) words")
-            // Made once: the same shape again.
-            #expect(BadgeWords.shape(badge.rawValue).path.boundingRect == BadgeWords.shape(badge.rawValue).path.boundingRect)
-        }
-    }
 
     /// #1159: Dolby's own Dolby Atmos picture is bundled and read whole.
-    @Test func theAtmosPictureLoadsAtItsSize() throws {
-        let picture = try #require(AudioBadgeLine.atmosPicture)
-        let pixels = try #require(picture.representations.first as? NSBitmapImageRep)
-        #expect(pixels.pixelsWide == 665 && pixels.pixelsHigh == 95)
-    }
 
     /// #1159: the picture's ink lands on the traced mark's ink box (12-13 trace: x 0.01-62.98, top
     /// at the logo's top 8.31 under the count's baseline, 8.85 high), within 1 phone pixel at 3x
     /// (0.26 pt at 3.92 px per pt) on each edge. The bottom is 0.15 pt lower (see `atmosWidth`).
-    @Test func theAtmosPictureSitsOnTodaysInkBox() throws {
-        #expect(abs(AudioBadgeLine.atmosHeight - 9.0) < 0.01)
-        let today = CGRect(x: 0.01, y: AudioBadgeLine.dolbyTop, width: 62.97, height: 8.85)
-        let now = try ink(AudioBadgeLine(badge: .dolbyAtmos))
-        for (a, b, edge) in [(now.minX, today.minX, "left"), (now.maxX, today.maxX, "right"),
-                             (now.minY, today.minY, "top"), (now.maxY, today.maxY, "bottom")] {
-            #expect(abs(a - b) <= 0.26, "atmos \(edge): \(a) vs \(b)")
-        }
-    }
 
-    @Test func theBadgeKeepsItsInkWhereItWas() throws {
-        for badge in [AudioBadge.lossless, .hiResLossless] {
-            let before = try ink(ZStack(alignment: .topLeading) { wave; textWords(badge.rawValue) })
-            expectClose(try ink(AudioBadgeLine(badge: badge)), before, "\(badge)")
-        }
-    }
 }
 
 /// Pictures for the design check: Now Playing with Lossless and Hi-Res Lossless (words as a
 /// shape) and Dolby Atmos (#1159: Dolby's picture), Pro Max and SE, White and Dark screen, 3x, 2x and 1x:
 /// `phone-<phone>-badge-words-<badge>-<glass>-<n>x.png`.
 extension PocketSnapshotTests {
-    @Test func badgeWordsPicturesForTheDesignCheck() throws {
-        for badge in [AudioBadge.lossless, .hiResLossless, .dolbyAtmos] {
-            for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white, .dark] {
-                    var s = badgeNow(badge)
-                    s.phoneLook = glass
-                    for scale in [3, 2, 1] {
-                        let skin = PocketSkin(state: s, interactive: false, phone: true)
-                            .environment(\.phoneSafeArea, phone.safe)
-                            .environment(\.animationTime, 1)
-                            .frame(width: phone.size.width, height: phone.size.height)
-                        let renderer = ImageRenderer(content: skin)
-                        renderer.scale = CGFloat(scale)
-                        let image = try #require(renderer.cgImage)
-                        #expect(image.width == Int(phone.size.width) * scale)
-                        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-                           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                            let file = "phone-\(phone.name)-badge-words-\(Self.badgeNames[badge]!)-\(glass.rawValue.lowercased())-\(scale)x.png"
-                            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

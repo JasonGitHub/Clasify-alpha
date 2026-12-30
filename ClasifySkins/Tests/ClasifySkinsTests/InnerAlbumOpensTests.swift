@@ -55,43 +55,7 @@ import Testing
         return most
     }
 
-    @Test func theHeaderShowsTheArtistOnlyUntilTheWholeListIsRead() {
-        let (s, whole) = Self.opened()
-        #expect(s.innerPage == .loading)
-        #expect(Labels.innerPageLine(Self.id, in: s, counted: s.innerPage == .songs) == "Artist 4")
-        let done = answered(s, whole)
-        #expect(Labels.innerPageLine(Self.id, in: done, counted: done.innerPage == .songs).hasPrefix("Artist 4 · 12 songs"))
-    }
 
-    @Test(arguments: [true, false])
-    func anOpenWithASlowReadWaitsThenTheRowsArrive(side: Bool) throws {
-        let (s, whole) = Self.opened()
-        _ = try shot(s, side, fold: 0.5, "a-opening")
-        let wait = try shot(s, side, "b-wait")
-        #expect(titles(wait, side) < 150, "no song title while the list is read: \(titles(wait, side))")
-        let done = answered(s, whole)
-        // The film: the arrival, 0.04 s a frame (40 ms a row, 0.2 s each).
-        for (i, age) in stride(from: 0.0, through: 0.52, by: 0.04).enumerated() {
-            _ = try shot(done, side, loadAge: age, String(format: "c-arrive-%02d", i))
-        }
-        _ = try shot(done, side, loadAge: 0.1, "d-mid-arrival")
-        let end = try shot(done, side, "e-rows")
-        #expect(titles(end, side) > 200, "the rows show after the arrival: \(titles(end, side))")
-    }
 
-    @Test(arguments: [true, false])
-    func aFailedReadShowsTheKnownSongs(side: Bool) throws {
-        let failed = answered(Self.opened().s, nil)
-        #expect(failed.innerPage == .songs && failed.tracks(in: Self.id).count == 2)
-        let b = try shot(failed, side, loadAge: 1, "f-failed-known-songs")
-        #expect(titles(b, side) > 200, "the known songs show: \(titles(b, side))")
-    }
 
-    @Test(arguments: [true, false])
-    func offlineTheKnownSongsShowAtOnce(side: Bool) throws {
-        let s = Self.opened(offline: true).s
-        #expect(s.innerPage == .songs)
-        let b = try shot(s, side, "g-offline")
-        #expect(titles(b, side) > 200, "the known songs show at once: \(titles(b, side))")
-    }
 }

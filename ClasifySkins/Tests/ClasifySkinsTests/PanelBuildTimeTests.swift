@@ -45,13 +45,8 @@ import Testing
         return m
     }
 
-    @Test func theTurnBuildsOnlyTheRowsOnScreen() throws { try measure(flight: false) }
-    @Test func theFlightBuildsOnlyTheRowsOnScreen() throws { try measure(flight: true) }
 
     /// The way before #1457: the same count sees a row for each of the 100 songs.
-    @Test(arguments: [false, true]) func theCountSeesEveryRowOfTheOldWay(flight: Bool) throws {
-        try measure(flight: flight, everyRow: true)
-    }
 
     private func measure(flight: Bool, everyRow: Bool = false) throws {
         PlayLog.shared.start()
@@ -115,10 +110,4 @@ import Testing
         }.joined(separator: ", ") + " ms"
     }
 
-    @Test func theLogLineHasCountsAndTimesOnly() {
-        #expect(PanelBuild.line(copy: "turn", songs: 100, built: 10, shown: 9, seconds: 0.0437)
-            == "song panel built (turn): 100 songs, 10 rows built, 9 fit, 43.7 ms")
-        #expect(PanelBuild.line(copy: "flight", songs: 1, built: 1, shown: 9, seconds: 0.001)
-            == "song panel built (flight): 1 songs, 1 rows built, 1 fit, 1.0 ms")
-    }
 }

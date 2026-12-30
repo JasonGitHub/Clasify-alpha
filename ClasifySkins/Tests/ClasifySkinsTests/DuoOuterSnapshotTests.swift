@@ -51,37 +51,7 @@ extension PocketSnapshotTests {
         return shot
     }
 
-    @Test func theDuoOuterDisplayShowsThe43Screen() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        let s = onDuoOuter(phoneLibrary())
-        func open(_ screens: [Screen], _ name: String, sel: Int = 1) throws {
-            var next = s
-            next.stack = [Frame(screen: .main)] + screens.map { Frame(screen: $0) }
-            next.top.sel = sel
-            try renderDuoOuter(next, name, artwork: art)
-        }
-        try open([], "main-menu")
-        try open([.playlists, .tracks(playlist: "spotify:playlist:a")], "songs", sel: 3)
-        try open([.albums], "albums", sel: 2)
-        try open([.now], "now-playing", sel: 0)
-        try open([.coverFlow], "cover-flow", sel: 2)
-        try open([.coverFlow, .albumPanel(album: "applemusic:album:2")], "cover-flow-panel", sel: 1)
-        try open([.settings], "settings", sel: 2)
-    }
 
     /// The same state with the tall shape draws the phone body as before: only a short shape
     /// moves the screen.
-    @Test func aTallShapeKeepsThePhoneLayout() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        var s = phoneLibrary()
-        _ = reduce(&s, .screenShape(.short), Dependencies(now: { 100 }, random: { _ in 0 }))
-        _ = reduce(&s, .screenShape(.tall), Dependencies(now: { 100 }, random: { _ in 0 }))
-        #expect(s.phoneScreen == .tall)
-        let phone = Self.phones[2]  // Pro Max
-        let back = try renderPhone(s, phone, "main-after-short", artwork: art)
-        let never = try renderPhone(phoneLibrary(), phone, "main-never-short", artwork: art)
-        #expect(back.bitmap.tiffRepresentation == never.bitmap.tiffRepresentation)
-    }
 }

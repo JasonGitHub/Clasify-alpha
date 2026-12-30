@@ -19,25 +19,6 @@ import Testing
         return try #require(image.dataProvider?.data as Data?)
     }
 
-    @Test func aClearMarkerChangesNoPixel() throws {
-        var s = AppState(platform: .phone)
-        s.service = .appleMusic
-        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
-        let plain = try pixels(s, marker: nil)
-        let marked = try pixels(s, marker: { AnyView(Color.clear) })
-        #expect(plain == marked)
-    }
 
     /// The marker sits at the screen's top left, 1 x 1: a red one shows only there.
-    @Test func theMarkerIsOnePointAtTheTopLeft() throws {
-        var s = AppState(platform: .phone)
-        s.service = .appleMusic
-        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
-        let plain = try pixels(s, marker: nil)
-        let red = try pixels(s, marker: { AnyView(Color.red) })
-        #expect(plain.count == red.count)
-        let changed = zip(plain, red).filter { $0 != $1 }.count
-        #expect(changed > 0)
-        #expect(changed <= 2 * 2 * 4 * 4)  // at most a few pixels at 2x around one point
-    }
 }

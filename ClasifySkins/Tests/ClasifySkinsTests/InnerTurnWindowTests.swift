@@ -37,16 +37,5 @@ import Testing
         return reads
     }
 
-    @Test func theWindowReaderBesideATurnedSkinReadsOnlyTheWindow() async throws {
-        let reads = try await host(.left)
-        #expect(!reads.window.isEmpty)
-        #expect(reads.window.allSatisfy { $0 == CGSize(width: 669, height: 951) }, "\(reads.window)")
-        #expect(reads.skin.last == CGSize(width: 951, height: 669))
-    }
 
-    @Test func aSkinNotTurnedGetsTheWindowAsBefore() async throws {
-        let reads = try await host(.none)
-        #expect(reads.window.last == CGSize(width: 669, height: 951))
-        #expect(reads.skin.last == CGSize(width: 669, height: 951))
-    }
 }

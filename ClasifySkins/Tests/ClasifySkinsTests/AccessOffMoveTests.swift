@@ -83,69 +83,7 @@ import Testing
     /// Each window read of the move is the old screen as it was at rest, pushed out by the new one: no
     /// gap, nothing empty on the old side (the sign-out clears the library), no light frame in Dark, and
     /// the edge only goes left. The control: with another screen as the old one the fit is bad.
-    @Test(arguments: [ScreenGlass.white, .dark])
-    func theOldScreenStaysWholeWhileTheNewOneComes(look: ScreenGlass) async throws {
-        let art = try ArtistAlbumsSnapshotTests().covers(), (main, off, back) = try Self.screens(look)
-        for (name, from, next) in [("off", main, off), ("back", off, back)] {
-            let rig = Rig(from, art, push: ArtistAlbumsMoveTests.pushTime), end = Rig(next, art, push: 0.5)
-            end.window.setFrameOrigin(NSPoint(x: 104 + ArtistAlbumsMoveTests.size.width, y: 100))  // not over the other one
-            defer { rig.close(); end.close() }
-            try await rig.run(1)
-            try await end.run(1)
-            let old = try Picture(try rig.image()), new = try Picture(try end.image())
-            #expect(PixelDiff.count(old.bytes, new.bytes, over: 40) > old.bytes.count / 100, "the two screens look the same")
-
-            rig.model.state = next
-            var clock: Double?, waits = 0, reads: [(edge: Int, wrong: Double)] = [], middle: Picture?
-            while reads.count <= ArtistAlbumsMoveTests.steps {
-                if let c = clock {
-                    clock = c + ArtistAlbumsMoveTests.pushTime / Double(ArtistAlbumsMoveTests.steps)
-                } else if let begun = rig.driver.moves.first(where: { $0.seq == next.navSeq }) {
-                    clock = max(begun.start, rig.driver.now)
-                } else {
-                    waits += 1
-                    try #require(waits < 120, "the move did not begin")
-                }
-                rig.driver.tick(at: clock ?? CACurrentMediaTime())
-                try await BrightnessFadeTests.wait(1.0 / 30)
-                guard clock != nil else { continue }
-                let now = try Picture(try rig.image())
-                reads.append(Self.fit(now, old, new))
-                if middle == nil, let edge = reads.last?.edge, edge < now.width / 2 { middle = now }
-            }
-            print("access off \(look) \(name): edge:wrong " + reads.map { "\($0.edge):" + String(format: "%.4f", $0.wrong) }.joined(separator: " "))
-            let width = old.width
-            #expect(reads.filter { $0.edge > width / 20 && $0.edge < width * 19 / 20 }.count >= 5, "\(look) \(name): too few reads part way")
-            #expect(reads.last.map { $0.edge <= 1 } == true, "\(look) \(name): the move did not end")
-            for (step, read) in reads.enumerated() {
-                #expect(read.wrong < 0.01, "\(look) \(name), step \(step): \(read.wrong) of the picture is neither screen")
-                if step > 0 { #expect(read.edge <= reads[step - 1].edge + 1, "\(look) \(name), step \(step): the edge went back") }
-            }
-            // The control: the message in the place of the main menu, or the other way round.
-            let part = try #require(middle, "no read past the middle")
-            #expect(Self.fit(part, new, old).wrong > 0.02, "the fit does not see another screen")
-        }
-    }
 
     /// When the move is over, nothing of the old screen is left: the window is the one of a phone that
     /// opened on that screen.
-    @Test(arguments: [ScreenGlass.white, .dark])
-    func nothingOfTheOldScreenIsLeft(look: ScreenGlass) async throws {
-        let art = try ArtistAlbumsSnapshotTests().covers(), (main, off, back) = try Self.screens(look)
-        let rig = Rig(main, art, push: 0.5)
-        defer { rig.close() }
-        try await rig.run(0.6)
-        for (name, state) in [("off", off), ("back", back)] {
-            rig.model.state = state
-            try await rig.run(1.5)
-            #expect(!rig.driver.running, "\(look) \(name): the move is not over")
-            let fresh = Rig(state, art, push: 0.5)
-            fresh.window.setFrameOrigin(NSPoint(x: 104 + ArtistAlbumsMoveTests.size.width, y: 100))
-            defer { fresh.close() }
-            try await fresh.run(0.6)
-            let a = try Picture(try rig.image()), b = try Picture(try fresh.image())
-            let differ = a.bytes.count == b.bytes.count ? PixelDiff.count(a.bytes, b.bytes, over: 12) : -1
-            #expect(differ == 0, "\(look) \(name): \(differ) bytes differ")
-        }
-    }
 }

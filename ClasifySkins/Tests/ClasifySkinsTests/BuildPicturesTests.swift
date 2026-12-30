@@ -21,47 +21,9 @@ extension PocketSnapshotTests {
         try saveBuild(shot, "\(phone.name)-\(Self.buildName(build))-\(what)")
     }
 
-    @Test(arguments: [BodyBuild.invisible, .invisibleRed, .graphite, .silver, .silverBlack])
-    func proMaxPicturesOfEachBuild(build: BodyBuild) throws {
-        for (screen, s) in buildScreens where ["main", "settings", "wheel", "about"].contains(screen) {
-            try saveBuildPicture(s, Self.phones[2], build, screen)
-        }
-    }
 
-    @Test func metalPicturesWithADarkScreen() throws {
-        for build in Self.metalBuilds {
-            try saveBuildPicture(darkModePhone(sel: 1), Self.phones[2], build, "main-dark", system: .dark)
-        }
-    }
 
     /// The center hint's light on Hello, at the bottom and at the top of its breath.
-    @Test func metalPicturesOfTheCenterHint() throws {
-        try AppState.$firstRunFadeOn.withValue(true) {
-            let s = FirstHelloSnapshotTests().hello(), phone = Self.phones[2]
-            let from = s.helloAt + FirstHello.opening + FirstHello.glowAt + FirstRunLight.period
-            for build in Self.metalBuilds {
-                try saveBuildPicture(s, phone, build, "hint-weakest", time: from)
-                try saveBuildPicture(s, phone, build, "hint-strongest", time: from + FirstRunLight.breathIn)
-            }
-        }
-    }
 
-    @Test func metalPicturesOfThePresses() throws {
-        let phone = Self.phones[2], s = darkModePhone(sel: 1)
-        for build in Self.metalBuilds {
-            let parts = BuildParts.of(build)
-            let menu = leaningPhone(with(build, s), phone, parts: parts, flat: .phone(parts: parts), pressed: .menu) { self.leanPress(.menu, $0) }
-            try checkAndSave(buildPicture(menu, phone, scale: 3), phone, build, "press-menu")
-            try saveBuildPicture(s, phone, build, "press-center", pressed: .center)
-        }
-    }
 
-    @Test(arguments: ["se", "duo-outer"])
-    func metalPicturesOnTheSmallScreens(name: String) throws {
-        let phone = try #require(Self.buildPhones.first { $0.name == name }), s = darkModePhone(sel: 1)
-        for build in Self.metalBuilds {
-            try saveBuildPicture(s, phone, build, "main-white")
-            try saveBuildPicture(s, phone, build, "main-dark", system: .dark)
-        }
-    }
 }

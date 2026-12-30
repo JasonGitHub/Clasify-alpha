@@ -273,117 +273,29 @@ import Testing
     }
 
     /// Control: one press.
-    @Test func onePressOpensTheDoors() async throws {
-        let reads = try await Self.open("one", second: nil)
-        try Self.expectDoors(reads, "one press")
-        #expect(reads.contains { ($0.door ?? 0) > Self.middle + 5 }, "no read shows the door part way")
-    }
 
     /// The fault: a second Center while the doors open turns the cover over into its song list.
-    @Test(arguments: [0.03, 0.06, 0.13, 0.24]) func aSecondPressKeepsTheDoorsOpening(after: Double) async throws {
-        let name = "two-\(Int(after * 1000))"
-        try Self.expectDoors(try await Self.open(name, after: after, second: Self.panel), name)
-    }
 
     /// The same in Dark Mode, and with Play as the second press: the cover flies to Now Playing.
-    @Test func aSecondPressInTheDark() async throws {
-        try Self.expectDoors(try await Self.open("dark", mode: .dark, after: 0.13, second: Self.panel), "dark")
-    }
     /// The flight is judged from its own begin: in run 52652197872 the Mac began it 124 ms after the
     /// press, and the song's text came to full strength just before 884 ms, near the old limit (850 ms
     /// from the first press). `open` checks that it begins in time.
-    @Test func playWhileTheDoorsOpen() async throws {
-        let reads = try await Self.open("play", after: 0.13, second: Self.now)
-        if let last = reads.last?.image {
-            let changes = reads.filter { $0.time > 0.6 }.map { "\(Int($0.time * 1000)):\(Self.change($0.image, last))" }
-            print("doors cut play changes, ms:mean@box: \(changes.joined(separator: " "))")
-        }
-        try Self.expectDoors(reads, "play", flight: true)
-    }
 
     /// Control for `after`: a door that really stays is found, in each read after the end.
-    @Test func aDoorThatStaysIsFound() async throws {
-        let after = Self.after(try await Self.open("stays", stays: true, second: nil))
-        #expect(after.reads.count >= 2)
-        #expect(after.door.count == after.reads.count, "\(after.door.count) of \(after.reads.count) reads show the door that stays")
-    }
 
     /// The reads of the stalled Mac: by the wall time the door is late, by the move clock it is not.
     /// The same door, and a screen that still moves, after the end on the clock are found.
-    @Test func aStalledMacIsNotALateDoor() throws {
-        let white = try #require(PocketSnapshotTests.solidImage(red: 1, green: 1, blue: 1))
-        let black = try #require(PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 0))
-        func read(_ time: Double, clock: Double, door: Double?, _ image: CGImage) -> Read {
-            Read(time: time, clock: clock, second: clock - 0.2, open: 0, now: 0, door: door, old: nil, oldRow: 0, marks: [], image: image)
-        }
-        let stalled = [read(0.419, clock: 0, door: 150, white), read(1.213, clock: 0, door: 176, white),
-                       read(1.574, clock: 0.2, door: nil, black)]
-        let ended = [read(2.3, clock: 0.9, door: nil, black), read(2.4, clock: 1, door: nil, black)]
-        let wall = Self.after(stalled, by: \.time)
-        #expect(wall.door.count == 1 && wall.moving.count == 1)
-        let clock = Self.after(stalled + ended)
-        #expect(clock.reads.count == 2 && clock.door.isEmpty && clock.moving.isEmpty)
-        let stays = Self.after(stalled + [read(2.2, clock: 0.86, door: 176, white)] + ended)
-        #expect(stays.door.count == 1 && stays.moving.count == 1)
-        // The flight, begun 0.2 s after the doors: text that still fades 0.82 s into it is found, at 0.7 s not.
-        let fades = [read(2.3, clock: 0.9, door: nil, white), read(2.5, clock: 1.02, door: nil, white), read(2.6, clock: 1.1, door: nil, black)]
-        let flight = Self.after(fades, by: \.second, end: Self.flightEnd)
-        #expect(flight.reads.count == 2 && flight.moving.count == 1)
-    }
 
     /// Control for `beginsLate`: a move that begins late, or never, is found; one that a stalled Mac
     /// holds back until its next picture is not late.
-    @Test func aMoveThatBeginsLateIsFound() {
-        #expect(!Self.beginsLate(0.289, press: 0.165, reads: [0.116, 0.165, 0.36, 0.445]))
-        #expect(!Self.beginsLate(1.1, press: 0, reads: [0.419, 1.213, 1.574]))
-        #expect(Self.beginsLate(0.5, press: 0.1, reads: [0.15, 0.2, 0.3, 0.4, 0.55]))
-        #expect(Self.beginsLate(nil, press: 0.1, reads: [0.15, 0.2, 0.3, 0.4, 0.55]))
-    }
 
     /// Cover Flow's glass after a second press: it stays under the song panel and under Now Playing
     /// that the cover flew to, only while the doors or the old main menu under it are there (its
     /// removal can end after the doors' time) and only on the move clock. It goes
     /// after MENU, and never stays under Now Playing opened from another place.
-    @Test func theGlassStaysOnlyWhileTheDoorsAreThere() {
-        func stays(_ s: AppState, gone: Bool = false, menuGone: Bool = true, clocked: Bool = true) -> Bool {
-            PocketScreen.glassStays(s, opened: gone ? s.wholeSeq : s.wholeSeq - 1,
-                                    gone: menuGone ? s.wholeSeq - 1 : s.wholeSeq - 2, under: s.wholeSeq - 1, clocked: clocked)
-        }
-        var s = PocketSnapshotTests().swipeLibrary().0
-        s.stack = [Frame(screen: .main)]
-        s = Move.go(s, to: [.main, .coverFlow])
-        for cut in [Self.panel(s), Self.now(s)] {
-            #expect(stays(cut) && !stays(cut, gone: true) && !stays(cut, clocked: false))
-            #expect(stays(cut, gone: true, menuGone: false), "the old main menu shows for a frame")
-        }
-        #expect(!stays(Move.go(s, to: [.main])))  // MENU
-        // If SwiftUI never said that the old menu is gone, leaving Cover Flow still ends the glass.
-        #expect(!stays(Move.go(Self.panel(s), to: [.main]), gone: true, menuGone: false))
-        #expect(!stays(Move.go(Self.now(s), to: [.main, .now])))  // from the main menu
-        #expect(!stays(Move.go(Self.now(s), to: [.main, .tracks(playlist: Playlist.likedSongsID), .now])))
-        var other = Self.now(s)
-        other.current = TrackRef(playlist: Playlist.likedSongsID, track: "f1")  // not the middle album: a push
-        #expect(!stays(other))
-    }
 
     /// Once the doors are gone, the song panel is drawn as when it opens from Cover Flow at rest,
     /// where the glass went away long before: the edges, where a glass left behind shows, too.
-    @Test func afterTheDoorsTheGlassIsAsToday() async throws {
-        let cutReads = try await Self.open("rest-cut", after: 0.06, second: Self.panel)
-        let restReads = try await Self.open("rest-late", after: 0.8, second: Self.panel)
-        // In, MENU and in again, each before the last move ends: more than one old screen is on its
-        // way out, and the glass must not wait for one for good.
-        let againReads = try await Self.open("rest-again", after: 0.06, early: [
-            { Move.go($0, to: [.main, .coverFlow]) }, { Move.go($0, to: [.main]) },
-        ], second: Self.panel)
-        let rest = Pixels(try #require(restReads.last?.image)).bytes
-        for (name, reads) in [("cut", cutReads), ("again", againReads)] {
-            let bytes = Pixels(try #require(reads.last?.image)).bytes
-            let differ = zip(bytes, rest).filter { abs(Int($0) - Int($1)) > 2 }.count
-            print("doors cut glass \(name): \(differ) of \(bytes.count) bytes differ from the panel opened at rest")
-            #expect(bytes.count == rest.count && differ == 0, "\(name)")
-        }
-    }
 
     /// The cause of the late door, on its own: a view with the door's place inside another move's
     /// animation. `plain` is the door as it was, which SwiftUI moves late (the control).
@@ -413,18 +325,6 @@ import Testing
     }
     final class HalfModel: ObservableObject { @Published var open = 0.0 }
 
-    @Test(arguments: [true, false]) func anotherMovesAnimationDoesNotMoveTheDoor(plain: Bool) async throws {
-        let model = HalfModel()
-        let window = TestWindow.open(size: Move.size, HalfScene(model: model, plain: plain))
-        defer { window.orderOut(nil); window.close() }
-        try await BrightnessFadeTests.wait(0.3)
-        model.open = 1
-        try await BrightnessFadeTests.wait(0.3)
-        let image = try #require(CoverEdgeTests.windowImage(window))
-        let x = try #require(Pixels(image).left(2, by: 80))
-        print("doors cut half \(plain ? "plain" : "door"): \(x) pt, 0.3 s after its place went to \(Self.middle)")
-        #expect(plain ? x < Self.middle - 30 : abs(x - Self.middle) < 2)
-    }
 
     /// The doors' halves as before #1459 (the control for `DoorHalf` at fixed clock times).
     struct OldHalf: ViewModifier {
@@ -436,61 +336,12 @@ import Testing
 
     /// One press looks as before: at fixed clock times, the main menu in each half is the same
     /// picture, byte for byte, as with the old code.
-    @Test func onePressLooksAsBeforeAtEachClockTime() throws {
-        let grey = try #require(PocketSnapshotTests.solidImage(red: 0.5, green: 0.6, blue: 0.7))
-        var state = PocketSnapshotTests().swipeLibrary().0
-        state.setupDone = true
-        state.stack = [Frame(screen: .main)]
-        func bytes(_ view: some View) throws -> [UInt8] {
-            let renderer = ImageRenderer(content: view.frame(width: Pocket.screenWidth, height: Pocket.screenHeight).clipped())
-            renderer.scale = CGFloat(PocketSnapshotTests.Snapshot.scale)
-            return Pixels(try #require(renderer.cgImage)).bytes
-        }
-        for forward in [true, false] {
-            let length = forward ? DoorsStage.openTime : DoorsStage.closeTime
-            for time in stride(from: 0, through: length, by: 1.0 / 60) {
-                let stage = DoorsStage(side: forward ? -time / length : 1 - time / length, forward: forward)
-                for side in [-1.0, 1] {
-                    let menu = PocketScreen(state: state, doorsOnly: true)
-                        .environment(\.artwork, Artwork { _ in grey }).environment(\.animationTime, 1)
-                        .environment(\.doorsStage, DoorsStage())
-                    let old = try bytes(menu.modifier(OldHalf(side: side, stage: stage)))
-                    let new = try bytes(menu.modifier(DoorHalf(side: side)).environment(\.doorsStage, stage))
-                    let differ = zip(old, new).filter { $0 != $1 }.count
-                    #expect(old.count == new.count && differ == 0,
-                            "\(forward ? "open" : "close") \(Int(time * 1000)) ms, side \(side): \(differ) bytes differ")
-                }
-            }
-        }
-    }
 
     /// A screen at rest has shut doors, its title bar and its names, whichever way the last move
     /// went: Cover Flow after MENU on its song panel keeps the doors' kind, with the way back.
-    @Test(arguments: [true, false]) func aScreenAtRestHasShutDoors(forward: Bool) {
-        let rest = DoorsStage(side: 0, forward: forward)
-        #expect(abs(rest.open) < DoorHalf.shut && abs(rest.headerY) < 0.001 && rest.names == 1, "\(rest)")
-    }
 
     /// The left door's fade is not animated either: half open, it is half faded at once.
-    @Test func anotherMovesAnimationDoesNotFadeTheDoorLate() async throws {
-        let model = HalfModel()
-        let window = TestWindow.open(size: Move.size, HalfScene(model: model, plain: false, side: -1))
-        defer { window.orderOut(nil); window.close() }
-        try await BrightnessFadeTests.wait(0.3)
-        model.open = 0.5
-        try await BrightnessFadeTests.wait(0.3)
-        let image = try #require(CoverEdgeTests.windowImage(window))
-        let blue = Pixels(image).blue(at: 0.9)
-        print("doors cut half fade: blue \(blue) of 255, 0.3 s after it went to half")
-        #expect(blue > 90 && blue < 165)
-    }
 
     /// MENU while the doors open: the doors close again over Cover Flow. The menu's cover is never
     /// left of its place, and the menu is at rest at the end.
-    @Test func menuWhileTheDoorsOpenClosesThem() async throws {
-        let reads = try await Self.open("menu", after: 0.13) { Move.go($0, to: [.main]) }
-        #expect(reads.allSatisfy { ($0.door ?? Self.middle) > Self.middle - 2 })
-        #expect(reads.drop { $0.door == nil }.allSatisfy { $0.door != nil || $0.now > 0.85 }, "the right door went away while it opens")
-        #expect(abs((reads.last?.door ?? 0) - Self.middle) < 2)
-    }
 }

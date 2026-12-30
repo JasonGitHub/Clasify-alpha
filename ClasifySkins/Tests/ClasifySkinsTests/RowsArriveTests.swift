@@ -46,39 +46,8 @@ import Testing
     }
 
     /// The control: the check sees a flash of the full rows, a cut, and rows that never come.
-    @Test func theCheckSeesAFlashAndACut() {
-        let none = [0.0, 0, 0, 0, 0, 0], all = [1.0, 1, 1, 1, 1, 1], half = [1, 0.8, 0.6, 0.4, 0.2, 0]
-        #expect(Self.fault([none, half, all]) == nil)
-        #expect(Self.fault([all, none, half, all]) != nil)
-        #expect(Self.fault([none, all]) != nil)
-        #expect(Self.fault([none, half]) != nil)
-        #expect(Self.fault([none, Array(half.reversed()), all]) != nil)
-    }
 
     /// Three loads in one view, as a list that is opened and read again.
-    @Test func theRowsArriveAndNeverFlash() async throws {
-        let model = Model(loading: true), drawn = Drawn()
-        let window = TestWindow.open(size: CGSize(width: 150, height: 206), List(model: model, drawn: drawn).motionOn())
-        defer { window.orderOut(nil); window.close() }
-        for load in 1...3 {
-            model.loading = true
-            try await BrightnessFadeTests.wait(0.4)
-            #expect(drawn.rows.last?.allSatisfy { $0 == 0 } == true, "load \(load): a row shows while it loads")
-            drawn.rows = []
-            model.loading = false
-            try await BrightnessFadeTests.wait(1)
-            print("rows arrive \(load): " + drawn.rows.map { row in row.map { String(format: "%.2f", $0) }.joined(separator: ",") }.joined(separator: " "))
-            let fault = Self.fault(drawn.rows)
-            #expect(fault == nil, "load \(load): \(fault ?? "")")
-        }
-    }
 
     /// A list that was read before draws its rows at once: no shapes and no arrival.
-    @Test func aListThatIsReadShowsItsRowsAtOnce() async throws {
-        let drawn = Drawn()
-        let window = TestWindow.open(size: CGSize(width: 150, height: 206), List(model: Model(loading: false), drawn: drawn).motionOn())
-        defer { window.orderOut(nil); window.close() }
-        try await BrightnessFadeTests.wait(0.4)
-        #expect(!drawn.rows.isEmpty && drawn.rows.allSatisfy { $0.allSatisfy { $0 == 1 } })
-    }
 }

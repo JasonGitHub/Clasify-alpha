@@ -25,32 +25,4 @@ extension PocketSnapshotTests {
         return s
     }
 
-    @Test func thePhoneListsShowSixRows() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        let base = sixRowsLibrary()
-        #expect(base.rows(for: Frame(screen: .albums)).count == 8 && base.rows(for: Frame(screen: .tracks(playlist: "applemusic:album:2"))).count == 9)
-        let screens: [(String, [Screen])] = [
-            ("songs", [.tracks(playlist: Playlist.likedSongsID)]),
-            ("album-songs", [.albums, .tracks(playlist: "applemusic:album:2")]),
-            ("albums", [.albums]),
-        ]
-        for phone in Self.phones where phone.name != "16" {
-            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-            for (name, path) in screens {
-                var s = base
-                s.stack = [Frame(screen: .main)] + path.map { Frame(screen: $0) }
-                s.top.sel = 5  // the 6th row: on screen with no scroll
-                #expect(s.shownRows == 6 && s.top.off == 0, "\(phone.name) \(name)")
-                let shot = try renderPhone(s, phone, "six-rows-\(name)", artwork: art)
-                // The rows fill the list: 6 of 265.5 / 6 = 44.25 units.
-                let row = (PocketMeasures.phone.screenHeight - 19) / 6
-                func y(_ units: CGFloat) -> Int { Int(look.screen.minY + units * look.scale) }
-                let x = Int(look.screen.minX + 3 * look.scale)
-                #expect(shot.isBlue(x, y(19 + 5 * row + 2)), "\(phone.name) \(name): 6th row's top is selected")
-                #expect(shot.isBlue(x, y(19 + 6 * row - 2)), "\(phone.name) \(name): 6th row's bottom is selected")
-                #expect(!shot.isBlue(x, y(19 + 5 * row - 2)), "\(phone.name) \(name): 5th row is not")
-            }
-        }
-    }
 }

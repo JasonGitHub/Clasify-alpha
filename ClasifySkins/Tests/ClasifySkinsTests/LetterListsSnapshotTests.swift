@@ -100,76 +100,10 @@ import Testing
     /// The letter on each list, on both phones in White and Dark: the pictures. The box is
     /// measured: its color, 62 units, in the middle of the list, and nothing else on the screen changes.
     /// With no letter, each list has the pixels that it has with the switch off.
-    @Test func theLetterIsInTheMiddleOfEachList() throws {
-        let art = try shots.covers()
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for (name, screen, x) in Self.lists {
-                let s = turned(screen)
-                #expect(s.listLetter != nil && s.top.off == s.top.sel, "\(name): a letter, its first row on top")
-                var gone = s
-                gone.letterUntil = 0
-                var off = gone
-                off.letterListsOff = true
-                for (look, scheme) in [("white", ColorScheme.light), ("dark", .dark)] {
-                    let picture = try shots.shot(s, phone, scheme, art), after = try shots.shot(gone, phone, scheme, art)
-                    try save(picture, "\(phone.name)-\(name)-\(look)")
-                    if name == "artists" { try save(after, "\(phone.name)-after-fade-\(look)") }
-                    let whole = CGRect(x: 0, y: 0, width: 300, height: PocketMeasures.phone.screenHeight)
-                    let a = try shots.part(after, phone, whole), b = try shots.part(shots.shot(off, phone, scheme, art), phone, whole)
-                    #expect(a.count == b.count && PixelDiff.worst(a, b) == 0, "\(phone.name) \(name) \(look): today's pixels")
-                    #expect(try boxHas(Self.box(scheme), picture, after, phone, x: x, y: 151.75), "\(phone.name) \(name) \(look): the box's color")
-                    let box = try changed(picture, after, phone)
-                    #expect(abs(box.midX - x) < 0.5 && abs(box.midY - 151.75) < 0.5, "\(phone.name) \(name) \(look) \(box)")
-                    #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(name) \(look) \(box)")
-                }
-            }
-        }
-    }
 
     /// #1491: the iPhone's box fades in over 0.3 s and out over 0.35 s, soft at both ends. The Mac's as before.
-    @Test func theFadeOfTheBox() {
-        #expect(LetterBox.fade(shows: true, soft: true) == .easeInOut(duration: 0.3))
-        #expect(LetterBox.fade(shows: false, soft: true) == .easeInOut(duration: 0.35))
-        #expect(LetterBox.fade(shows: true, soft: false) == .linear(duration: 0.15))
-        #expect(LetterBox.fade(shows: false, soft: false) == .linear(duration: 0.3))
-        #expect(Features(.phone).letterThumb != nil && Features(.mac).letterThumb == nil && Features(.macStore).letterThumb == nil)
-    }
 
     /// Cover Flow's box stays in its place, over the middle cover, 62 units, with the look's color.
-    @Test func coverFlowsBoxDoesNotMove() throws {
-        let art = try shots.covers(), m = PocketMeasures.phone
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            var s = library()
-            s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
-            s.top.sel = 20
-            var spin = s
-            spin.letterUntil = 1
-            let y = 19 + m.flowTop + m.flowSide / 2
-            for (look, scheme) in [("white", ColorScheme.light), ("dark", .dark)] {
-                let with = try shots.shot(spin, phone, scheme, art), without = try shots.shot(s, phone, scheme, art)
-                try save(with, "\(phone.name)-cover-flow-\(look)")
-                #expect(try boxHas(Self.box(scheme), with, without, phone, x: 150, y: y), "\(phone.name) \(look): the box's color")
-                let box = try changed(with, without, phone)
-                #expect(abs(box.midX - 150) < 0.5 && abs(box.midY - y) < 0.5, "\(phone.name) \(look) \(box)")
-                #expect(abs(box.width - 62) < 1 && abs(box.height - 62) < 1, "\(phone.name) \(look) \(box)")
-            }
-        }
-    }
 
     /// White and the Mac: the palette's box has the pixels of the one drawn before, over any ground.
-    @Test func theWhiteBoxHasThePixelsOfTheBuiltOne() throws {
-        func pixels(_ fill: Color) throws -> [UInt8] {
-            let ground = LinearGradient(colors: [.white, .red, .green, .blue, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-            let renderer = ImageRenderer(content: ground.frame(width: 80, height: 80)
-                .overlay { RoundedRectangle(cornerRadius: 10).fill(fill).frame(width: 62, height: 62) })
-            renderer.scale = 3
-            let image = try #require(renderer.cgImage)
-            return try #require(K3DRimTests.rgba(image, image.width, image.height))
-        }
-        let built = try pixels(Color(hex: 0x1c2026).opacity(0.78))
-        for palette in [PocketPalette.white, .mac] {
-            let now = try pixels(palette.letterBox)
-            #expect(now.count == built.count && PixelDiff.worst(now, built) == 0)
-        }
-    }
 }

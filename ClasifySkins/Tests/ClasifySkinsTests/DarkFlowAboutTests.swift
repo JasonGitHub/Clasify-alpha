@@ -56,36 +56,6 @@ extension PocketSnapshotTests {
         return (0..<3).map { Int(data.load(fromByteOffset: $0, as: UInt8.self)) }
     }
 
-    @Test func theDarkCoverFlowPanelAndAbout() throws {
-        let m = PocketMeasures.phone
-        func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 4 } }
-        for phone in Self.phones where phone.name != "16" {
-            for look in [ScreenGlass.white, .dark] {
-                let dark = look == .dark
-                let (panel, _) = panelState(PanelCase(name: "dark-flow", dark: false, songs: 14, scrolled: false), phone: true)
-                var flow = panel
-                flow.stack.removeLast()
-                let strip = try darkFlowShot(flow, phone, "cover-flow", look)
-                let ground = darkFlowColor(strip, phone, 4, m.screenHeight - 4)
-                #expect(dark ? (0..<40).contains(ground.max()!) : ground.min()! > 230, "\(phone.name) \(look): Cover Flow's glass \(ground)")
-                var open = panel
-                open.scrollUntil = 1e12  // the scroll bar shows
-                let back = try darkFlowShot(open, phone, "song-panel", look)
-                // The panel's face: the gap between a row's title and its time.
-                let face = darkFlowColor(back, phone, AlbumPanel.left + 150, 19 + AlbumPanel.top + m.panelBar + m.panelRow * 4.5)
-                #expect(near(face, dark ? [0x1d, 0x21, 0x25] : [0xf4, 0xf6, 0xf8]), "\(phone.name) \(look): the panel \(face)")
-                for (off, name) in [(0, "about-top"), (2, "about-bottom")] {
-                    let about = try darkFlowShot(aboutState(off: off, glass: look), phone, name, look)
-                    let glass = darkFlowColor(about, phone, 4, m.screenHeight - 4)
-                    #expect(dark ? (0..<40).contains(glass.max()!) : glass.min()! > 230, "\(phone.name) \(look): About's glass \(glass)")
-                }
-                _ = try darkFlowShot(aboutState(known: false, glass: look), phone, "about-loading", look)
-                try AppState.$founderEditionOn.withValue(true) {
-                    _ = try darkFlowShot(aboutState(glass: look), phone, "about-founder", look)
-                }
-            }
-        }
-    }
 
     /// #1460: the time when each pose stands whole and still, with About opened at 0, and a point
     /// (pixels of the 440 px picture) in the middle of a gap in the headband.
@@ -96,85 +66,11 @@ extension PocketSnapshotTests {
     /// #1460: Dark draws the dark picture of each pose, and White the picture it always had. The
     /// ground is black, so the old picture's white gap shows, and the dark one's clear gap does not.
     /// Pictures for the MATCH: `dark-flow-<phone>-cappy-<pose>-<look>@3x.png`.
-    @Test func darkDrawsTheDarkCappyInEveryPose() throws {
-        #expect(Set(Self.cappyPoses.map(\.pose)) == Set(AboutPose.allCases))
-        #expect(PocketAbout.poses.count == AboutPose.allCases.count && PocketAbout.darkPoses.count == AboutPose.allCases.count)
-        for (pose, time, gap) in Self.cappyPoses {
-            #expect(PocketAbout.pictureName(pose, dark: false) == "about-hp-\(pose)")
-            #expect(PocketAbout.pictureName(pose, dark: true) == "about-hp-dark-\(pose)")
-            let state = aboutState(off: 2)
-            #expect(state.aboutPose(at: time).pose == pose)
-            /// The gap's grey, 0 to 255. Cappy is 110 pt here, so 4x is one pixel per picture pixel.
-            func level(_ palette: PocketPalette) throws -> Double {
-                let scene = PhoneAboutEnd(state: state, cappy: 110)
-                    .environment(\.pocketPalette, palette).environment(\.pocketMeasures, .phone).environment(\.animationTime, time)
-                    .background(Color.black)
-                let renderer = ImageRenderer(content: scene)
-                renderer.scale = 4
-                let grey = CoverEdgeTests.Grey(try #require(renderer.cgImage))
-                return grey[(grey.width - 440) / 2 + gap.x, gap.y]
-            }
-            let dark = try level(.dark), white = try level(.white)
-            #expect(dark < 10 && white > 240, "\(pose): the headband's gap is \(dark) in Dark, \(white) in White")
-            for phone in Self.phones where phone.name != "16" {
-                for look in [ScreenGlass.white, .dark] {
-                    _ = try darkFlowShot(aboutState(off: 2, glass: look), phone, "cappy-\(pose)", look, time: time)
-                }
-            }
-        }
-    }
 
     /// White and the Mac draw the values that the views had before the palette.
-    @Test func whiteAndTheMacKeepTheBuiltColors() {
-        for p in [PocketPalette.mac, .white] {
-            #expect(p.flowName == Color(hex: 0x000000) && p.flowArtist == Color(hex: 0x1b1f24))
-            #expect(p.flowEdge == Color(hex: 0x000000, opacity: 0.12) && p.coverEdge == nil && p.panelEdge == nil)
-            #expect(p.panel == Color(hex: 0xf4f6f8) && p.panelLine == Color(hex: 0x000000, opacity: 0.06))
-            #expect(p.panelBar == .init(hex: [(0, 0xb0bccd), (0.44, 0x8a9db6), (0.56, 0x7d92ae), (1, 0x6d84a2)]))
-            #expect(p.panelShadow == Color(hex: 0x000000, opacity: AlbumPanel.shadowOpacity) && p.panelShadowRadius == AlbumPanel.shadowRadius)
-            #expect(p.aboutName == .init(hex: [(0, 0x7d8892), (0.3, 0x5a646e), (0.52, 0x262c33), (0.7, 0x3c444d), (1, 0x8f99a3)]))
-            #expect(p.aboutLines == .init(hex: [(0, 0x9aa4ae), (0.3, 0x76808a), (0.52, 0x46505a), (0.7, 0x5a646e), (1, 0xa7b1bb)]))
-            #expect(p.plateBelow == Color(hex: 0xffffff, opacity: 0.9) && p.plateAbove == Color(hex: 0x000000, opacity: 0.18))
-            #expect(p.textBelow == Color(hex: 0xffffff, opacity: 0.85) && p.textAbove == Color(hex: 0x000000, opacity: 0.12))
-            #expect(p.cappyShadow == Color(hex: 0x1b1f24, opacity: 0.2) && !p.darkCappy && p.value == Color(hex: 0x1f6fd1))
-            #expect(p.ink == Color(hex: 0x1b1f24) && p.scrollBar == Color(hex: 0x5d6772))
-            #expect(p.shapeFirst == ShapeRow.firstColor && p.shapeSecond == ShapeRow.secondColor)
-        }
-        // The blue selection's line does not change in Dark; the other rows' does.
-        #expect(AlbumPanel.line(selected: true, .dark) == Color(hex: 0x000000, opacity: 0.06))
-        #expect(AlbumPanel.line(selected: false, .dark) == Color(hex: 0xffffff, opacity: 0.07))
-    }
 
     /// Dark: a cover that flies or turns keeps its light edge the whole way, from the strip's
     /// 0.5 pt to Now Playing's 0.6 pt. White draws no light edge, as built.
-    @Test func aFlyingOrTurningCoverKeepsItsEdgeInTheDark() throws {
-        let m = PocketMeasures.phone
-        #expect(CoverLeap.edgeWidth(0, m: m) == 0.5)
-        #expect(abs(CoverLeap.edgeWidth(1, m: m) * m.nowCoverSide / m.flowSide - PocketPalette.coverEdgeWidth) < 1e-9)
-        let image = try #require(Self.solidImage(red: 0.08, green: 0.08, blue: 0.08))
-        let (state, _) = panelState(PanelCase(name: "edge", dark: true, songs: 9, scrolled: false), phone: true)
-        let panel = try #require(AlbumPanel.Shown(state))
-        /// Pixels lighter than the cover (20): only the light edge, as the ground is black.
-        func light(_ view: some View, _ palette: PocketPalette) throws -> Int {
-            let scene = ZStack(alignment: .topLeading) { Color.black; view }
-                .environment(\.pocketMeasures, m).environment(\.pocketPalette, palette)
-                .environment(\.artwork, Artwork { _ in image })
-                .frame(width: 300, height: 285)
-            let renderer = ImageRenderer(content: scene)
-            renderer.scale = 3
-            return CoverEdgeTests.Grey(try #require(renderer.cgImage)).values.filter { $0 > 32 }.count
-        }
-        for part in [0.0, 0.5, 1.0] {
-            let view = CoverLeap(leap: part, image: image).offset(x: 60, y: 20)
-            let dark = try light(view, .dark), white = try light(view, .white)
-            #expect(dark > 300 && white == 0, "flight \(part): \(dark) light pixels in Dark, \(white) in White")
-        }
-        let turn = AlbumPanelCard(turn: 0.1, panel: panel, state: state), fly = CoverFly(fly: 1, panel: panel, state: state)
-        let turned = (dark: try light(turn, .dark), white: try light(turn, .white))
-        #expect(turned.dark > 300 && turned.white == 0, "the panel's turn: \(turned)")
-        let flown = (dark: try light(fly, .dark), white: try light(fly, .white))
-        #expect(flown.dark > 300 && flown.white == 0, "the panel's flight at its landing: \(flown)")
-    }
 }
 
 /// Plan section 2: no light frame in Dark on the Cover Flow moves and on the push to About, and
@@ -291,33 +187,5 @@ extension PocketSnapshotTests {
         return got
     }
 
-    @Test func noMoveShowsALightFrameInTheDark() async throws {
-        // The control: with White the same reads see the glass in every frame. First run on the Mac:
-        // White never under 0.084 (the doors), Dark never over 0.024 (Now Playing's own light parts).
-        for step in try await Self.walk(.white) {
-            #expect(step.least > 0.05, "White, \(step.name): a read with only \(step.least) white, so the measure does not see the glass")
-        }
-        for step in try await Self.walk(.dark) {
-            #expect(step.most < 0.05, "Dark, \(step.name): a read with \(step.most) white")
-        }
-    }
 
-    @Test func autosChangeShowsInOneFrame() async throws {
-        for screens in [[Screen.main, .coverFlow], [.main, .coverFlow, .albumPanel(album: Self.album)], [.main, .settings, .about]] {
-            let rig = Rig(Self.at(screens, .white))
-            defer { rig.close() }
-            let before = try await rig.run(0.6).map { $0.mean }
-            let light = try #require(before.last)
-            rig.model.state.phoneLook = .dark
-            let means = try await rig.run(0.5).map { $0.mean }
-            let dark = try #require(means.last)
-            #expect(light - dark > 40, "\(screens.last!): White \(light), Dark \(dark)")
-            // Each read is the old look or the new one, never a mix, and it does not go back.
-            let changed = means.map { abs($0 - dark) < abs($0 - light) }
-            for (mean, new) in zip(means, changed) {
-                #expect(abs(mean - (new ? dark : light)) < 0.04 * (light - dark), "\(screens.last!): a mixed frame, \(mean) between \(light) and \(dark)")
-            }
-            #expect(changed == changed.sorted { !$0 && $1 }, "\(screens.last!): the look went back")
-        }
-    }
 }

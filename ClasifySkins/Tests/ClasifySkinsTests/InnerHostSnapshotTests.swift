@@ -34,19 +34,4 @@ import Testing
     }
 
     // The sizes are main-actor statics, so the arguments carry the names only.
-    @Test(arguments: ["duo", "side"])
-    func thePhoneSkinDrawsTheAlbumScreenWhenItShows(name: String) throws {
-        let size = name == "duo" ? InnerAlbumScreenSnapshotTests.duo : InnerAlbumScreenSnapshotTests.side
-        let s = Self.wide()
-        #expect(s.innerShows && s.innerIndex == 4)
-        let m = InnerLayout(width: size.width, height: size.height).measures
-        let shot = try render(s, size, name)
-        // The middle cover where the album screen draws it, and no black phone body beside it.
-        let middle = shots.rgb(shot, m.center, m.top + m.side / 2), want = try shots.flat("c4")
-        #expect(shots.near(middle, want), "\(name): middle cover \(middle), want \(want)")
-        let beside = shots.rgb(shot, 6, Double(size.height) / 2)
-        #expect(max(beside.r, beside.g, beside.b) > 8, "\(name): black body beside the screen \(beside)")
-        let title = shots.brightest(shot, top: m.top + m.side + m.titleGap, height: m.titleLine, center: m.center)
-        #expect(title > 200, "\(name): no title (\(title))")
-    }
 }

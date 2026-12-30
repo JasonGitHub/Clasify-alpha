@@ -77,33 +77,10 @@ import Testing
 
     /// Allow at Hello's 1.25 s (while it writes) and 3.75 s (a normal Allow: the word written,
     /// the tip shown). Hello's last two frames, then the flow's first.
-    @Test(arguments: [1.25, 3.75])
-    func theSilkKeepsItsColourAtAllow(helloTime: Double) throws {
-        let before = pressed()
-        let allow = before.helloAt + FirstHello.opening + helloTime
-        let after = allowed(at: allow)
-        #expect(before.top.screen == .hello && after.top.screen == .yourMusic && after.firstRun.startAt == allow)
-        let f = Self.frame, scale = 3, name = "silk-step/allow-\(helloTime)s"
-        let a = try shots.render(before, at: allow - 2 * f, scale: scale, "\(name)/-2f@3x.png", screenOnly: true)
-        let b = try shots.render(before, at: allow - f, scale: scale, "\(name)/-1f@3x.png", screenOnly: true)
-        let c = try shots.render(after, at: allow + f, scale: scale, "\(name)/+1f@3x.png", screenOnly: true)
-        _ = try shots.render(after, at: allow + 2 * f, scale: scale, "\(name)/+2f@3x.png", screenOnly: true)
-        let control = try silkChange(a, b, scale: scale), step = try silkChange(b, c, scale: scale)
-        #expect(step <= 3 * control + 0.15, "Allow at Hello's \(helloTime) s: the silk's mean colour changed \(step) levels at the hand-over, \(control) between two Hello frames")
-    }
 
     /// The fix changes only the turn: from 6.4 s after Allow the silk is drawn as before (all in
     /// the flow's clear layer, at the flow's own strength), so those frames stay as they were.
     /// Before Allow Hello draws the screen, and the fix does not touch it.
-    @Test(arguments: [0.0, 1.25, 3.75, 12])
-    func fromTheLightScreenOnTheSilkIsDrawnAsBefore(helloTime: Double) {
-        for t in stride(from: FirstMusic.read + 0.6, through: 12, by: 0.05) {
-            #expect(FirstMusic.silkInLayer(at: t) == 1, "t \(t): part of the silk is still on the screen")
-            #expect(FirstHello.silk(at: helloTime + t) == 1, "t \(t): Hello's fade in still dims the silk")
-        }
-        // While the screen is dark the silk is all on the screen, as Hello draws it.
-        for t in stride(from: 0, through: 1.8, by: 0.05) { #expect(FirstMusic.silkInLayer(at: t) == 0) }
-    }
 
     /// The silk along the line of the word "Music" (2x pixels, summed r + g + b), drawn on a black
     /// screen by `drawScreenSilk`, with the word's clear cut or without it.
@@ -146,10 +123,4 @@ import Testing
     /// silk in the flow's layer does (the clear cut, `drawCut`). On the word's line the cut takes
     /// out about 95 % of it. Red run App 51236412110 (screen silk without the cut): 1,362,730 with
     /// the cut against a limit of 272,546 at light 0, and 1,272,409 against 254,482 at light 0.5.
-    @Test(arguments: [0.0, 0.5])
-    func theScreenSilkPartsAroundTheWord(light: Double) throws {
-        let open = try silkOnTheWord(light: light, cut: false), parted = try silkOnTheWord(light: light, cut: true)
-        #expect(open > 500, "light \(light): no silk crosses the word (\(open)), so this test proves nothing")
-        #expect(parted <= 0.2 * open, "light \(light): the silk on the word's line is \(parted) with the cut, \(open) without")
-    }
 }

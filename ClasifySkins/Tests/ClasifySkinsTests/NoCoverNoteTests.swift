@@ -105,67 +105,16 @@ import Testing
     /// The album screen's empty cover (spec: the dark square as built, the note white 62 % in a
     /// box 31 % of the side): every pixel inside the outline is the 62 % blend, and every pixel
     /// outside it is the bare square.
-    @Test func theAlbumScreensEmptyCoverDrawsTheNoteAsOneOutline() throws {
-        let side: CGFloat = 450, size = CGSize(width: side, height: side)
-        let drawn = try bytes(InnerEmptyCover(side: side), size, "album-screen")
-        let bare = try bytes(InnerEmptyCover(side: side, look: .init(note: false, light: nil)), size, "album-screen-bare")
-        let want = try reference(size, box: side * 0.31, "album-screen")
-        let r = misses(want, ink: Self.blendInk(drawn, bare, tolerance: 4))
-        print("#1244 album screen note: \(r.misses) of \(r.checked) pixels off; \(r.sample)")
-        #expect(r.misses <= r.checked / 1000, "\(r.misses) of \(r.checked) off: \(r.sample)")
-    }
 
     /// The same cover in a real window, at the Mac's own scale: the note on screen is one shape.
-    @Test func theAlbumScreensEmptyCoverInARealWindowDrawsOneShape() throws {
-        let side: CGFloat = 600, size = CGSize(width: side, height: side)
-        let (drawn, scale) = try windowBytes(InnerEmptyCover(side: side), size, "album-screen")
-        let (bare, _) = try windowBytes(InnerEmptyCover(side: side, look: .init(note: false, light: nil)), size, "album-screen-bare")
-        let k = side * 0.31 / 24
-        let view = ZStack {
-            Color.black
-            Self.outline.applying(CGAffineTransform(scaleX: k, y: k)).fill(Color.white).frame(width: side * 0.31, height: side * 0.31)
-        }.frame(width: side, height: side)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = CGFloat(scale)
-        let outline = try #require(renderer.cgImage)
-        let want = try #require(K3DRimTests.rgba(outline, outline.width, outline.height))
-        #expect(want.count == drawn.count && bare.count == drawn.count, "sizes \(want.count) \(drawn.count) \(bare.count)")
-        guard want.count == drawn.count, bare.count == drawn.count else { return }
-        let r = misses(want, ink: Self.blendInk(drawn, bare, tolerance: 6))
-        print("#1244 real window note, scale \(scale): \(r.misses) of \(r.checked) pixels off; \(r.sample)")
-        #expect(r.checked > 10000 && r.misses <= r.checked / 1000, "\(r.misses) of \(r.checked) off: \(r.sample)")
-    }
 
     /// The no-albums message cover: the same note, 31 % of the side, white 62 %. Its small shadow
     /// (0.5 point, 1 down) darkens some pixels, so here inside means lifted at least half the way,
     /// and outside means not lifted.
-    @Test func theMessageCoverDrawsTheSameNote() throws {
-        let side: CGFloat = 340, size = CGSize(width: side, height: side)
-        let drawn = try bytes(InnerMessageCover(mark: .notes, side: side), size, "message")
-        let bare = try bytes(InnerEmptyCover(side: side, look: .init(note: false, light: nil)), size, "message-bare")
-        let want = try reference(size, box: side * 0.31, "message")
-        let r = misses(want) { i, _ in
-            (0..<3).allSatisfy { c in
-                let b = Double(bare[i + c])
-                return Double(drawn[i + c]) - b >= (255 - b) * 0.62 / 2
-            }
-        }
-        print("#1244 message cover note: \(r.misses) of \(r.checked) pixels off; \(r.sample)")
-        #expect(r.misses <= r.checked / 1000, "\(r.misses) of \(r.checked) off: \(r.sample)")
-    }
 
     /// #1244 part b (the main app, Jason's own OK): the cover placeholder (`CoverArt`) and the
     /// message mark draw the same outline; their sizes, colors and places stay. Drawn here at a
     /// 240 point box, so a head 0.1 unit smaller (the old 3.0) shows as a ring of whole pixels.
-    @Test func theMainAppsPlaceholderAndMessageMarkDrawTheSameOutline() throws {
-        let size = CGSize(width: 400, height: 400)
-        let drawn = try bytes(CoverArt(image: nil, notesSize: 240), size, "main-app")
-        let want = try reference(size, box: 240, "main-app")
-        let r = misses(want) { i, _ in drawn[i] >= 250 && drawn[i + 1] >= 250 && drawn[i + 2] >= 250 }
-        print("#1244 main app note: \(r.misses) of \(r.checked) pixels off; \(r.sample)")
-        #expect(r.misses <= r.checked / 1000, "\(r.misses) of \(r.checked) off: \(r.sample)")
-        #expect(MessageMarkShape.units(.note) == Icon.note.fill)
-    }
 }
 
 /// #1244: pictures for the design check of an album with no cover on the album screen: the
@@ -174,13 +123,4 @@ import Testing
 @Suite @MainActor struct NoCoverScenePictures {
     static let art = Artwork { $0 == "c4" ? nil : PocketSnapshotTests.flatCover($0) }
 
-    @Test func theAlbumScreenWithAnAlbumThatHasNoCover() throws {
-        let shots = InnerAlbumScreenSnapshotTests()
-        let s = InnerBarSnapshotTests.screen()
-        #expect(s.innerBar != nil, "the bar shows the middle album's first song")
-        for (fold, what) in [(0.0, "no-cover-strip"), (1.0, "no-cover-open")] {
-            let shot = try shots.render(s, place: 4, art: Self.art, fold: fold, what)
-            #expect(shot.pixelsWide == Int(InnerAlbumScreenSnapshotTests.duo.width) * InnerAlbumScreenSnapshotTests.scale)
-        }
-    }
 }

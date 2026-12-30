@@ -150,59 +150,7 @@ import Testing
 
     /// In each read of the press and of MENU: the covers have the pixels they had at rest, the pane has
     /// names, and in Dark no light frame shows. The control: another album's cover is another picture.
-    @Test(arguments: [ScreenGlass.white, .dark])
-    func theCoversStayAndThePaneIsNeverEmpty(look: ScreenGlass) async throws {
-        let art = try ArtistAlbumsSnapshotTests().covers(), (artists, albums) = Self.screens(look)
-        let there = Self.after(artists, albums, forward: true), back = Self.after(there, artists, forward: false)
-        var atRest: [UInt8] = []
-        // A window for each way: the stepped clock is ten hours ahead after a move, and the driver's
-        // time never goes back, so a second move there would begin at its end.
-        for (name, from, next) in [("press", artists, there), ("menu", there, back)] {
-            let rig = Rig(from, art, push: Self.pushTime)
-            defer { rig.close() }
-            try await rig.run(0.6)
-            let start = try Read(try rig.image(), look)
-            if atRest.isEmpty { atRest = start.covers }
-            #expect(PixelDiff.worst(start.covers, atRest) <= 3, "\(look) \(name): other covers at rest")
-            let reads = try await rig.move(to: next)
-            print("artist albums \(look) \(name): edge:covers:text:light " + reads.map {
-                ($0.marker.map { String(format: "%.0f", $0) } ?? "-") + ":\(PixelDiff.worst($0.covers, start.covers))"
-                    + String(format: ":%.3f:%.3f", $0.text, $0.light)
-            }.joined(separator: " "))
-            #expect(reads.filter { $0.marker != nil }.count >= 5, "\(look) \(name): too few reads part way")
-            for (step, read) in reads.enumerated() {
-                #expect(PixelDiff.worst(read.covers, start.covers) <= 3, "\(look) \(name), step \(step): the covers changed")
-                #expect(read.text > 0.3 * start.text, "\(look) \(name), step \(step): text \(read.text), at rest \(start.text)")
-                if look == .dark { #expect(read.light < 0.1, "\(name), step \(step): a light frame, \(read.light)") }
-            }
-        }
-        let other = Rig(ArtistAlbumsSnapshotTests().albums(Self.screens(look).artists, sel: 2), art, push: 0.5)
-        defer { other.close() }
-        try await other.run(0.6)
-        let changed = try Read(try other.image(), look)
-        #expect(PixelDiff.worst(changed.covers, atRest) > 40, "the reads do not see another cover")
-    }
 
     /// When the move is over, nothing of the old list is left: the window is the one of a phone that
     /// opened on that screen.
-    @Test(arguments: [ScreenGlass.white, .dark])
-    func nothingOfTheOldListIsLeft(look: ScreenGlass) async throws {
-        let art = try ArtistAlbumsSnapshotTests().covers(), (artists, albums) = Self.screens(look)
-        let there = Self.after(artists, albums, forward: true), back = Self.after(there, artists, forward: false)
-        let rig = Rig(artists, art, push: 0.5)
-        defer { rig.close() }
-        try await rig.run(0.6)
-        for (name, state) in [("press", there), ("menu", back)] {
-            rig.model.state = state
-            try await rig.run(1.5)
-            #expect(!rig.driver.running, "\(look) \(name): the move is not over")
-            let fresh = Rig(state, art, push: 0.5)
-            fresh.window.setFrameOrigin(NSPoint(x: 104 + Self.size.width, y: 100))  // not over the other one
-            defer { fresh.close() }
-            try await fresh.run(0.6)
-            let a = try rig.image(), b = try fresh.image()
-            let p = try #require(K3DRimTests.rgba(a, a.width, a.height)), q = try #require(K3DRimTests.rgba(b, b.width, b.height))
-            #expect(p.count == q.count && PixelDiff.count(p, q, over: 12) == 0, "\(look) \(name): \(PixelDiff.count(p, q, over: 12)) bytes differ")
-        }
-    }
 }

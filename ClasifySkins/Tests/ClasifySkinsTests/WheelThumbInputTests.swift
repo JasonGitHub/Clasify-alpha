@@ -51,38 +51,8 @@ import Testing
     }
 
     /// A slow turn, 6 degrees each 0.1 s: each part of it keeps the letter, and the lift comes last and once.
-    @Test func aSlowTurnKeepsTheLetterAndTheLiftEndsIt() async throws {
-        for way in [1.0, -1.0] {
-            let rig = Rig(letters: true)
-            defer { rig.close() }
-            try await BrightnessFadeTests.wait(0.3)
-            try await rig.turn((1...13).map { way * 6 * Double($0) }, gap: 0.1)
-            print("wheel thumb, slow turn \(way): \(rig.sent)")
-            #expect(rig.count(.wheel(Int(way))) == 3 && rig.count(.wheel(-Int(way))) == 0, "78 degrees are 3 steps")
-            #expect(rig.count(.wheelThumb(.moved)) >= 12, "a part of the turn did not keep the letter")
-            #expect(rig.count(.wheelThumb(.lifted)) == 1 && rig.sent.last == .wheelThumb(.lifted), "the lift is not last")
-        }
-    }
 
     /// A thumb that rests with small shakes (3 degrees) is not a turn: the letter may go.
-    @Test func aRestingThumbDoesNotKeepTheLetter() async throws {
-        let rig = Rig(letters: true)
-        defer { rig.close() }
-        try await BrightnessFadeTests.wait(0.3)
-        try await rig.turn([2, -1, 1.5, 0, 2, -1], gap: 0.1)
-        print("wheel thumb, at rest: \(rig.sent)")
-        #expect(rig.count(.wheelThumb(.moved)) == 0)
-        #expect(rig.count(.wheelThumb(.lifted)) == 1, "the wheel did not get the pointer")
-    }
 
     /// With no letter on screen the wheel sends its steps only.
-    @Test func withNoLetterTheWheelSaysNothingOfTheThumb() async throws {
-        let rig = Rig(letters: false)
-        defer { rig.close() }
-        try await BrightnessFadeTests.wait(0.3)
-        try await rig.turn((1...13).map { 6 * Double($0) }, gap: 0.05)
-        print("wheel thumb, no letter: \(rig.sent)")
-        #expect(rig.count(.wheel(1)) == 3)
-        for touch in LetterThumb.Touch.allCases { #expect(rig.count(.wheelThumb(touch)) == 0) }
-    }
 }

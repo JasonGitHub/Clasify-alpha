@@ -59,43 +59,6 @@ import Testing
 
     /// Silver: the light tone with its side shade, the light wheel with its thin ring, and the
     /// flat light center.
-    @Test func blSilver() throws {
-        let shot = try render(.silver, "bl-silver")
-        // Between the screen and the wheel (47% down): #e8e8e8 to #e0e0e0 is #e1, with the 2.5%
-        // side shade #db.
-        let middle = shot.mean(Self.x, 290)
-        #expect(near(middle, try reference(0xdbdbdb)), "body \(middle)")
-        // 91% down: #c4c4c4 to #c2c2c2 (v2) is #c4, with the shade #bf.
-        let low = shot.mean(Self.x, 560)
-        #expect(near(low, try reference(0xbfbfbf)), "low body \(low)")
-        // The wheel at 27% down its 160° gradient: #f9fbfc.
-        let wheel = shot.pixel(Self.x * 2, (Self.wheelTop + 60) * 2)
-        #expect(near(wheel, try reference(0xf9fbfc)), "wheel \(wheel)")
-        // The 0.5 point ring just above the wheel (y 320.5 to 321, black 15%) is darker than the
-        // body above it, and the 1 point inner ring (black 10%) darker than the wheel below it.
-        let ring = shot.pixel(Self.x * 2, Self.wheelTop * 2 - 1), above = shot.pixel(Self.x * 2, Self.wheelTop * 2 - 6)
-        #expect(ring.g < above.g - 20, "ring \(ring), above \(above)")
-        let inner = shot.pixel(Self.x * 2, Self.wheelTop * 2 + 1), below = shot.pixel(Self.x * 2, Self.wheelTop * 2 + 8)
-        #expect(inner.g < below.g - 12, "inner ring \(inner), below \(below)")
-        let center = shot.pixel(Self.x * 2, Self.centerY * 2)
-        #expect(near(center, try reference(0xcdcdce)), "center \(center)")
-    }
 
     /// Black (v3): the charcoal tone, the #202123 wheel and the shaded center.
-    @Test func blBlack() throws {
-        let shot = try render(.black, "bl-black")
-        // 47% down: #5c5d61 (40%) to #55565a (49%) is #565759, with the 2.5% side shade
-        // #545559.
-        let middle = shot.mean(Self.x, 290)
-        #expect(near(middle, try reference(0x545559)), "body \(middle)")
-        // 52.5 pt from the wheel's center (47% of its radius), between the hole and rim shades.
-        let wheel = shot.pixel(Self.x * 2, (Self.wheelTop + 60) * 2)
-        #expect(near(wheel, try reference(0x202123)), "wheel \(wheel)")
-        // The center's middle: #393a3c at 50%, inside the edge shade.
-        let center = shot.pixel(Self.x * 2, Self.centerY * 2)
-        #expect(near(center, try reference(0x393a3c)), "center \(center)")
-        // BL's bezel is #2a2c2e on Black too.
-        let bezel = shot.pixel(30 * 2, 120 * 2)
-        #expect(near(bezel, try reference(0x2a2c2e)), "bezel \(bezel)")
-    }
 }

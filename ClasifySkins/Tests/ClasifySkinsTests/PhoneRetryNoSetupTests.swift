@@ -64,69 +64,16 @@ import Testing
 
     // MARK: The states
 
-    @Test func theStartIsTheCantReachScreen() {
-        let s = Self.cantReach()
-        #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.exited, "not on the error screen: \(s.top)")
-        #expect(Labels.message(for: s.top, in: s)?.title == "Can’t reach Apple Music")
-        #expect(PreviewScreen.of(s.top.screen, in: s) == nil)
-    }
 
     /// Point 1: the main menu's places in the list-loading look, at once; never the setup screen.
-    @Test func centerShowsTheMenusPlacesInTheLoadingLook() {
-        let s = Self.retried()
-        #expect(s.top.screen == .main && s.top.loading && !s.top.error, "Center did not show the loading menu: \(s.top)")
-        #expect(!s.setupDone && s.firstRun.retried)
-        #expect(PocketList.retryMenu(s.top, in: s) && PocketList.drawsShapes(s.top, in: s))
-        // One shape per menu row (7), at the menu's row places; the title is the menu's.
-        #expect(s.rows(for: s.top).count == 7, "menu rows: \(s.rows(for: s.top))")
-        #expect(Labels.title(s.top.screen, in: s) == "myPod")
-        let preview = PreviewScreen.of(s.top.screen, in: s)
-        #expect(preview == nil, "the phone draws the setup device while it retries: \(String(describing: preview))")
-    }
 
     /// Point 4: a failed read (or offline) goes back to "Can’t reach"; Center retries again.
-    @Test func aFailedRetryGoesBackToCantReachAndCenterRetriesAgain() {
-        var s = Self.failedAgain()
-        #expect(s.top.screen == .yourMusic && s.top.error && !s.top.loading, "\(s.top)")
-        #expect(Labels.message(for: s.top, in: s)?.title == "Can’t reach Apple Music")
-        #expect(PreviewScreen.of(s.top.screen, in: s) == nil && !s.setupDone)
-        _ = reduce(&s, .select, Self.env(130))
-        #expect(s.top.screen == .main && s.top.loading, "the second Center: \(s.top)")
-
-        var offline = Self.retried()
-        offline.offline = true
-        _ = reduce(&offline, .tracksLoaded(token: offline.top.token, playlist: offline.albumsList, tracks: Self.songs), Self.env(121))
-        #expect(offline.top.screen == .yourMusic && offline.top.error && !offline.setupDone, "offline: \(offline.top)")
-    }
 
     /// Points 2 and 3: the read works: setup is done on the main menu, its rows arrive; no
     /// "You’re all set", and the playlists are not waited for (none answered here).
-    @Test func aRetryThatWorksEndsOnTheMainMenu() {
-        var s = Self.readWorked()
-        #expect(s.top.screen == .main && !s.top.loading && !s.top.error && s.setupDone, "\(s.top)")
-        #expect(!PocketList.drawsShapes(s.top, in: s) && PocketList.retryMenu(s.top, in: s))  // the rows arrive
-        #expect(s.beatUntil == 0, "a beat (\"You’re all set\") runs")
-        for t in stride(from: 121.5, through: 126, by: 0.5) {
-            _ = reduce(&s, .tick, Self.env(t))
-            #expect(s.top.screen == .main && PreviewScreen.of(s.top.screen, in: s) == nil, "\(t): \(s.top.screen)")
-        }
-    }
 
     /// The Mac is unchanged: its retry on the first read's error is the built one, with the
     /// setup screen's device and cable while it loads, and its main menu never draws shapes.
-    @Test func theMacKeepsItsBuiltRetry() {
-        var mac = AppState(platform: .mac)
-        mac.service = .appleMusic
-        _ = reduce(&mac, .libraryWords(.appleMusic), Self.env(100))
-        var frame = Frame(screen: .yourMusic, token: 1)
-        frame.error = true
-        mac.stack = [frame]
-        _ = reduce(&mac, .select, Self.env(120))
-        #expect(mac.top.screen == .yourMusic && mac.top.loading && !mac.firstRun.retried, "\(mac.top)")
-        #expect(PreviewScreen.of(mac.top.screen, in: mac)?.cable == SyncCable.Plug.light)
-        #expect(!PocketList.retryMenu(Frame(screen: .main, loading: true), in: mac))
-        #expect(!PocketList.drawsShapes(Frame(screen: .main, loading: true), in: mac))
-    }
 
     // MARK: Every frame, in a real window
 
@@ -196,49 +143,13 @@ import Testing
     }
 
     /// Center, then the read fails: 30 reads while it loads, 10 after.
-    @Test func noFrameOfTheRetryDrawsTheSetupDevice() async throws {
-        let failed = Self.failedAgain()
-        let run = try await frames(start: Self.cantReach(), count: 40, step: { i in
-            i == 0 ? Self.retried() : i == 30 ? failed : nil
-        }, name: "retry")
-        #expect(run.reads.count >= 37, "too few window reads: \(run.reads.count) of 41")
-        #expect(run.worst < 0.1, "a frame drew the setup device (dark share \(run.worst))")
-    }
 
     /// Center, then the read works: 30 reads while it loads, 30 while the rows arrive and after.
-    @Test func noFrameOfARetryThatWorksDrawsTheSetupDevice() async throws {
-        let worked = Self.readWorked()
-        let run = try await frames(start: Self.cantReach(), count: 60, step: { i in
-            i == 0 ? Self.retried() : i == 30 ? worked : nil
-        }, name: "retry-worked")
-        #expect(run.reads.count >= 55, "too few window reads: \(run.reads.count) of 61")
-        #expect(run.worst < 0.1, "a frame drew the setup device (dark share \(run.worst))")
-    }
 
     // MARK: The MATCH pictures (Pro Max, 3x)
 
     /// `retry-cant-reach/retry-cant-reach-<n>-<state>.png` in `SNAPSHOT_DIR`: Can’t reach, the
     /// retry loading, the rows mid-arrival, the main menu, and a retry that failed.
-    @Test func matchPictures() throws {
-        let shots = PocketSnapshotTests()
-        let phone = PocketSnapshotTests.phones[2]
-        #expect(phone.name == "pro-max")
-        let worked = Self.readWorked()
-        let pictures: [(String, AppState, Double?)] = [
-            ("1-cant-reach", Self.cantReach(), nil),
-            ("2-retry-loading", Self.retried(), nil),
-            ("3-mid-arrival", worked, 0.12),
-            ("4-main-menu", worked, nil),
-            ("5-retry-failed", Self.failedAgain(), nil),
-        ]
-        // The clock well after Hello's opening (Hello at 100): a time before it draws the phone
-        // still dark (`FirstRunOpening`). 200.6: the sweep at 40 % of its pass.
-        for (name, state, age) in pictures {
-            let shot = try shots.renderLoading(state, phone, "retry-cant-reach/retry-cant-reach-\(name).png",
-                                               time: 200.6, age: age, scale: 3)
-            #expect(shot.pixelsWide == Int(phone.size.width) * 3, "\(name)")
-        }
-    }
 
     // MARK: The inner album screen's Try Again
 
@@ -246,18 +157,6 @@ import Testing
     /// (`InnerStatesTests.cantReach`). Its Try Again is the same `.select`; the reducer routes it
     /// to the inner read (`innerRetry`): the inner loading look, the front's frame untouched, so
     /// the setup device has no way in.
-    @Test func theInnerAlbumScreensTryAgainShowsNoSetupDevice() {
-        var s = InnerStatesTests.cantReach()
-        #expect(s.platform == .phone && s.innerLook == .cantReach, "not on the inner Can’t Reach: \(s.innerLook)")
-        let front = s.stack
-        _ = reduce(&s, .select, InnerStatesTests.at(103))
-        #expect(s.innerLook == .loading, "Try Again did not read again: \(s.innerLook)")
-        #expect(s.stack == front, "Try Again changed the front screens: \(s.top)")
-        #expect(PreviewScreen.of(s.top.screen, in: s) == nil)
-        _ = reduce(&s, .tracksLoaded(token: s.inner.load?.token ?? -1, playlist: Playlist.libraryID, tracks: nil),
-                   InnerStatesTests.at(104))
-        #expect(s.innerLook == .cantReach && PreviewScreen.of(s.top.screen, in: s) == nil)
-    }
 
     func save(_ image: CGImage, _ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }

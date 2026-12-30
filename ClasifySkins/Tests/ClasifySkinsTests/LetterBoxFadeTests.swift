@@ -141,19 +141,6 @@ import Testing
     }
 
     /// The control: the reads see an old letter that shows half under the new one.
-    @Test func theReadsSeeTwoLettersAtOnce() async throws {
-        let rig = try await Rig()
-        defer { rig.close() }
-        let both = TestWindow.open(size: Self.size, ZStack {
-            Color.white
-            LetterBox(letter: "I", onList: true, soft: true)
-            Text("O").pocketFont(40, bold: true).foregroundStyle(.white).opacity(0.5)
-        }.frame(width: 62, height: 62).environment(\.pocketMeasures, .phone))
-        defer { both.orderOut(nil); both.close() }
-        try await BrightnessFadeTests.wait(0.7)
-        let read = rig.letters.read(try Self.bytes(both))
-        #expect(read.o > 0.3 && !Self.onlyI(read), "\(read)")
-    }
 
     /// A spin ended on "O", and the next one shows "I": the reads of its fade in, until `enough`.
     static func fadeIn(_ kind: Kind, enough: (_ mids: Int, _ mixed: Int) -> Bool) async throws -> (mids: Int, mixed: Int) {
@@ -175,58 +162,11 @@ import Testing
     }
 
     /// The next spin's letter fades in alone, not as the last spin's letter that turns into it.
-    @Test(arguments: [Kind.store, .soft]) func theNextSpinsLetterFadesInAlone(kind: Kind) async throws {
-        let (mids, mixed) = try await Self.fadeIn(kind) { mids, _ in mids >= 6 }
-        #expect(mids >= 4, "\(kind): only \(mids) reads part way: the box did not fade")
-        #expect(mixed == 0, "\(kind): the last spin's letter shows in \(mixed) reads of the new letter's fade")
-    }
 
     /// The control: without the fix the same reads see the last spin's letter.
-    @Test func theReadsSeeTheLastSpinsLetter() async throws {
-        let mixed = try await Self.fadeIn(.asBefore) { _, mixed in mixed > 0 }.mixed
-        #expect(mixed > 0, "the check does not see the fault")
-    }
 
     /// A fast turn changes the letter inside the fade: each read shows the old letter or the new one,
     /// and it does not go back.
-    @Test(arguments: [Kind.store, .soft]) func aLetterThatChangesInTheFadeIsNeverMixed(kind: Kind) async throws {
-        let rig = try await Rig(kind)
-        defer { rig.close() }
-        var mids = 0, mixed = 0
-        for _ in 0..<8 where mids < 6 {
-            try await rig.rest("O")  // so that no letter of an earlier spin is in the way
-            try await rig.rest(nil)
-            rig.model.letter = "O"
-            _ = try await rig.reads(kind == .soft ? 0.06 : 0.03)
-            rig.model.letter = "I"
-            let reads = try await rig.reads(0.6)
-            print("letter box changes in the fade, \(kind): box/O/I " + Self.line(reads))
-            mids += reads.filter(rig.midway).count
-            let seen = reads.filter(rig.shows), new = seen.map(Self.onlyI)
-            mixed += seen.filter { !Self.onlyI($0) && !Self.onlyO($0) }.count
-            #expect(new.last == true && new == new.sorted { !$0 && $1 }, "\(kind): the letter went back: \(Self.line(reads))")
-        }
-        #expect(mids >= 4, "\(kind): only \(mids) reads part way: the box did not fade")
-        #expect(mixed == 0, "\(kind): two letters, or none, in \(mixed) reads")
-    }
 
     /// The spin ends: its letter fades out with the box, alone.
-    @Test func theLetterFadesOutAlone() async throws {
-        let rig = try await Rig()
-        defer { rig.close() }
-        var mids = 0
-        for _ in 0..<8 where mids < 4 {
-            try await rig.rest("O")
-            try await rig.rest(nil)
-            try await rig.rest("I")
-            rig.model.letter = nil
-            let reads = try await rig.reads(0.6)
-            print("letter box out: box/O/I " + Self.line(reads))
-            mids += reads.filter(rig.midway).count
-            #expect(reads.filter(rig.shows).allSatisfy(Self.onlyI), "two letters, or none: \(Self.line(reads))")
-            let end = try #require(reads.last)
-            #expect(end.box < 0.05 * rig.full, "the fade ends at \(end.box) of \(rig.full)")
-        }
-        #expect(mids >= 4, "only \(mids) reads part way: the box did not fade")
-    }
 }

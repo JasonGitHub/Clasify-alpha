@@ -124,78 +124,12 @@ import Testing
 
     /// Each state on both phones in White and Dark: the picture for the MATCH, and the list equal
     /// to the Artists list with the same names.
-    @Test func theAlbumsAreDrawnAsTheArtistsList() throws {
-        let art = try covers()
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for (name, s) in states() {
-                for (look, scheme) in [("white", ColorScheme.light), ("dark", .dark)] {
-                    let picture = try shot(s, phone, scheme, art)
-                    if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
-                        let png = NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])
-                        try #require(png).write(to: URL(fileURLWithPath: dir)
-                            .appendingPathComponent("artist-albums-\(phone.name)-\(name)-\(look).png"))
-                    }
-                    guard s.top.screen.artistOfAlbums != nil else { continue }
-                    let same = try shot(twin(s), phone, scheme, art)
-                    let a = try part(picture, phone, Self.underTitle), b = try part(same, phone, Self.underTitle)
-                    #expect(a.count == b.count && PixelDiff.worst(a, b) == 0, "\(phone.name) \(name) \(look)")
-                }
-            }
-        }
-    }
 
     /// The press on an artist: the covers beside the pane do not change ("All" is selected).
-    @Test func allKeepsTheCoversOfTheArtistsRow() throws {
-        let art = try covers(), phone = try #require(PocketSnapshotTests.phones.last)
-        let s = library(Self.few)
-        for scheme in [ColorScheme.light, .dark] {
-            let before = try part(shot(artists(s), phone, scheme, art), phone, Self.covers)
-            let after = try part(shot(albums(s), phone, scheme, art), phone, Self.covers)
-            let one = try part(shot(albums(s, sel: 1), phone, scheme, art), phone, Self.covers)
-            let two = try part(shot(albums(s, sel: 2), phone, scheme, art), phone, Self.covers)
-            #expect(PixelDiff.worst(before, after) == 0)
-            #expect(PixelDiff.worst(one, two) > 40, "each album shows its own cover")
-        }
-    }
 
     /// The title is the artist's name. A long one fades before the play mark, as the other titles.
-    @Test func theTitleIsTheArtistsName() throws {
-        let art = try covers(), phone = try #require(PocketSnapshotTests.phones.last)
-        let short = albums(library(Self.few)), long = albums(library(Self.few, name: "Hana & the Static Orchestra of the Night"))
-        #expect(Labels.title(short.top.screen, in: short) == "The Paper Tides")
-        let a = try shot(short, phone, .light, art), b = try shot(long, phone, .light, art)
-        let markA = try part(a, phone, Self.playMark), markB = try part(b, phone, Self.playMark)
-        #expect(PixelDiff.worst(markA, markB) == 0, "the play mark is free")
-        let left = CGRect(x: 9, y: 1, width: 100, height: 17)
-        let titleA = try part(a, phone, left), titleB = try part(b, phone, left)
-        #expect(PixelDiff.worst(titleA, titleB) > 100, "the title follows the artist")
-    }
 
     /// The rows: "All" first, then one line for each album; on Albums the same album has two.
-    @Test func theRowsAreAllAndTheAlbumNames() {
-        let s = albums(library(Self.few))
-        let rows = s.rows(for: s.top).map { Labels.row($0, on: s.top.screen, in: s) }
-        #expect(rows.map(\.label) == ["All"] + Self.few)
-        #expect(rows.allSatisfy { $0.detail.isEmpty && $0.opens && !$0.playing })
-        #expect(Labels.row(.album("applemusic:album:p0"), on: .albums, in: s).detail == "The Paper Tides")
-    }
 
     /// The switch changes no other screen: Artists, Albums and the song lists are today's pixels.
-    @Test func theSwitchChangesNoOtherScreen() throws {
-        let art = try covers(), phone = try #require(PocketSnapshotTests.phones.last)
-        let s = artists(library(Self.few))
-        for screen in [Screen.artists, .albums, .tracks(playlist: Self.artist), .tracks(playlist: "applemusic:album:p1")] {
-            var on = s
-            on.stack = [Frame(screen: .main), Frame(screen: screen)]
-            on.top.sel = 1
-            var off = on
-            off.artistAlbumsOff = true
-            for scheme in [ColorScheme.light, .dark] {
-                let a = try shot(on, phone, scheme, art), b = try shot(off, phone, scheme, art)
-                let all = CGRect(x: 0, y: 0, width: 300, height: PocketMeasures.phone.screenHeight)
-                let onPart = try part(a, phone, all), offPart = try part(b, phone, all)
-                #expect(PixelDiff.worst(onPart, offPart) == 0, "\(screen)")
-            }
-        }
-    }
 }

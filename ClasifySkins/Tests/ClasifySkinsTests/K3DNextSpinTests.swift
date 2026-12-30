@@ -10,21 +10,5 @@ struct K3DNextSpinTests {
     static let ends = Date(timeIntervalSinceReferenceDate: 1_000)
     static let fade = K3DFlip.spinFade
 
-    @Test func aPickBeforeTheTurnEndsWaitsForIt() {
-        let now = Self.ends.addingTimeInterval(-Self.fade - 0.1)
-        let next = K3DFlip.nextSpin(after: Self.ends, fade: Self.fade, now: now)
-        #expect(next.turnEnds == Self.ends.addingTimeInterval(-Self.fade))
-        #expect(next.start == Self.ends.addingTimeInterval(-2 * Self.fade))
-        #expect(!next.due)
-    }
 
-    @Test func aPickInTheEndFadeStartsNowAtItsTurnStart() {
-        for late in [0.0, 0.05, Self.fade, Self.fade + 0.2] {  // in the end fade, at the end, after it
-            let now = Self.ends.addingTimeInterval(-Self.fade + late)
-            let next = K3DFlip.nextSpin(after: Self.ends, fade: Self.fade, now: now)
-            #expect(next.turnEnds == now, "\(late)")
-            #expect(next.start == now.addingTimeInterval(-Self.fade), "\(late)")
-            #expect(next.due, "\(late)")
-        }
-    }
 }

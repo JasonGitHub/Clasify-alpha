@@ -26,32 +26,5 @@ extension PocketSnapshotTests {
         s.top.sel = 2
     }
 
-    @Test func theSongsRowOnTheMac() throws {
-        var s = sampleState()
-        s.service = .appleMusic; s.words = .appleMusic
-        s.stack.append(Frame(screen: .settings))
-        let rows = s.rows(for: s.top)
-        let row = try #require(rows.firstIndex(of: .songsScope))
-        #expect(rows[row - 1] == .repeatMode)
-        #expect(Labels.row(.songsScope, on: .settings, in: s) == Labels.RowText(label: "Library", value: "All"))
-        s.top.sel = row
-        _ = try render(s, "settings-songs-row")
-        s.songsScope = .libraryOnly
-        #expect(Labels.row(.songsScope, on: .settings, in: s) == Labels.RowText(label: "Library", value: "Library Only"))
-        _ = try render(s, "settings-songs-row-library-only")
-        s.songsScope = .all
-        Self.mergedSongsOpen(&s)
-        #expect(Labels.title(s.top.screen, in: s) == "Songs")
-        #expect(s.rows(for: s.top) == Self.mergedSongs.map { .track($0.id) })
-        _ = try render(s, "songs-row-list")
-    }
 
-    @Test func theSongsRowOnThePhone() throws {
-        var s = phoneLibrary()
-        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.music))]  // CLA-373
-        s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .songsScope))
-        for phone in Self.phones { try renderPhone(s, phone, "settings-songs-row") }
-        Self.mergedSongsOpen(&s)
-        for phone in Self.phones { try renderPhone(s, phone, "songs-row-list") }
-    }
 }

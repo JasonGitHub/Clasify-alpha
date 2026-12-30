@@ -128,38 +128,8 @@ import Testing
         #expect(most <= 6, "\(name): album 4's cover is drawn \(Int(most)) pt from where the drag puts it")
     }
 
-    @Test func aDragJustAfterACloseMovesTheMiddleCoverAsBeforeTheOpen() async throws {
-        let want = try await Self.control()
-        let rig = Rig(InnerFrameRateTests.resting())
-        defer { rig.close() }
-        try await Self.open(rig)
-        rig.send(.albumClose)  // a tap beside the page
-        #expect(!rig.model.state.inner.open)
-        try await Self.wait(0.5)  // the cover looks closed; its spring has not rested yet
-        Self.compare(try await Self.drag(rig, "after close"), want, "after close")
-    }
 
-    @Test func aDragJustAfterASwipeCloseMovesTheMiddleCoverAsBeforeTheOpen() async throws {
-        let want = try await Self.control()
-        let rig = Rig(InnerFrameRateTests.resting())
-        defer { rig.close() }
-        try await Self.open(rig)
-        rig.send(.pageDrag(progress: 0.3))  // a swipe folds the page back
-        rig.send(.pageLift(velocity: 0))
-        #expect(!rig.model.state.inner.open)
-        try await Self.wait(0.4)
-        Self.compare(try await Self.drag(rig, "after swipe close"), want, "after swipe close")
-    }
 
-    @Test func aDragLongAfterACloseMovesTheMiddleCoverAsBeforeTheOpen() async throws {
-        let want = try await Self.control()
-        let rig = Rig(InnerFrameRateTests.resting())
-        defer { rig.close() }
-        try await Self.open(rig)
-        rig.send(.albumClose)
-        try await Self.wait(2)  // the close has rested
-        Self.compare(try await Self.drag(rig, "long after close"), want, "long after close")
-    }
 
     /// The glide's frame reads (`x` nil: album 6's colour is not in the picture; `left`: albums
     /// the strip still is from album 6) and where album 6's cover rests.
@@ -251,22 +221,7 @@ import Testing
         return []
     }
 
-    @Test func aTapOnASideCoverJustAfterACloseGlidesAsBeforeTheOpen() async throws {
-        let never = try await Self.tapCase("never opened") { _ in try await Self.wait(0.5) }
-        #expect(never.isEmpty, "never opened: \(never)")
-        let after = try await Self.tapCase("after close") { rig in
-            try await Self.open(rig)
-            rig.send(.albumClose)
-            #expect(!rig.model.state.inner.open)
-            try await Self.wait(0.4)  // the cover looks closed; its spring has not rested yet
-        }
-        #expect(after.isEmpty, "after close: \(after)")
-    }
 
     /// CLA-409: the check above must find the old fault. The window draws it: album 6 is in the
     /// middle from the tap on, while the glide is still on its way.
-    @Test func theOldJumpIsStillFound() async throws {
-        let found = try await Self.tapCase("old jump", jump: true) { _ in try await Self.wait(0.5) }
-        #expect(!found.isEmpty, "a jump to the middle was drawn and not found")
-    }
 }

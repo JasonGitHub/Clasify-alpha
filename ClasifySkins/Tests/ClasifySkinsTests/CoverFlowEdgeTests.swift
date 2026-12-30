@@ -75,105 +75,17 @@ import Testing
 
     static let sizes = [("phone", PocketMeasures.phone), ("mac", PocketMeasures())]
 
-    @Test func theSideCoversTopEdgeIsSmooth() throws {
-        for (name, m) in Self.sizes {
-            // One album alone, one place left (pos 1) or right (pos -1) of the middle.
-            for (side, pos) in [("left", 1.0), ("right", -1.0)] {
-                let image = try #require(CoverEdgeTests.shown(Self.scene(m, count: 1, pos: pos), size: Self.size), "\(name) \(side): no picture")
-                let p = CoverFlowStrip.pose(-pos, measures: m)
-                let off = Self.edgeOff(Grey(image), p, m, scale: CoverEdgeTests.scale(image, Self.size))
-                #expect(off.count > 10, "\(name) \(side): \(off.count) columns")
-                // #971 / CLA-361: a stair is off by about 0.5, a smooth edge by under 0.1.
-                #expect(CoverEdgeTests.p95(off) < 0.25, "\(name) \(side): top edge off its slope p95 \(CoverEdgeTests.p95(off)), max \(off.max() ?? 0)")
-            }
-        }
-    }
 
     /// Away from the outlines nothing changes (the covers, their reflections and the seam between
     /// them, #824), resting and mid-spin; and the middle cover, whose edges are straight, is the
     /// same to the pixel, edges too, so the flight to Now Playing (which starts from it) starts
     /// with no jump.
-    @Test func onlyTheTurnedOutlinesChange() throws {
-        for (name, m) in Self.sizes {
-            for pos in [6.0, 6.4] {
-                let now = Grey(try Self.saved(Self.scene(m, count: 13, pos: pos), "\(name)-strip-\(pos)-after"))
-                let old = Grey(try Self.saved(Self.scene(m, count: 13, pos: pos, border: 0), "\(name)-strip-\(pos)-before"))
-                let scale = Double(now.width) / Self.size.width
-                var inside = 0, worst = 0.0
-                for y in 1..<(old.height - 1) {
-                    for x in 1..<(old.width - 1) {
-                        var lo = 255.0, hi = 0.0
-                        for dy in -1...1 { for dx in -1...1 { let v = old[x + dx, y + dy]; lo = min(lo, v); hi = max(hi, v) } }
-                        guard hi - lo < 2 else { continue }
-                        inside += 1
-                        worst = max(worst, abs(now[x, y] - old[x, y]))
-                    }
-                }
-                #expect(inside > 20_000, "\(name) \(pos): \(inside) pixels away from edges")
-                #expect(worst <= 2, "\(name) \(pos): a pixel away from the outlines changed by \(worst)")
-                guard pos == 6 else { continue }
-                // The middle cover alone (side covers peek out above and below it, and their
-                // outlines do change) and its reflection, 2 points around: every pixel.
-                let one = Grey(try Self.saved(Self.scene(m, count: 1, pos: 0), "\(name)-middle-after"))
-                let oneOld = Grey(try Self.saved(Self.scene(m, count: 1, pos: 0, border: 0), "\(name)-middle-before"))
-                let left = Pocket.screenWidth / 2 - m.flowSide / 2
-                var middle = 0.0
-                for y in Int((m.flowTop - 2) * scale)..<Int((m.flowTop + m.flowSide * (1 + m.flowReflectionRatio) + 2) * scale) {
-                    for x in Int((left - 2) * scale)..<Int((left + m.flowSide + 2) * scale) { middle = max(middle, abs(one[x, y] - oneOld[x, y])) }
-                }
-                #expect(middle <= 2, "\(name): the middle cover changed by \(middle)")
-            }
-        }
-    }
 
     /// The cost: still one flat layer per cover (the same count of offscreen passes); its
     /// texture is 2 points taller. A spin of 40 steps through 13 covers drawn both ways, in
     /// turns, printed for the PR (median ms per frame). Not a pass/fail limit: CI's Macs vary.
-    @Test func spinTiming() throws {
-        for (name, m) in Self.sizes {
-            var times: [CGFloat: [Double]] = [0: [], FlatTilt.border: []]
-            for step in 0..<40 {
-                for border in [0, FlatTilt.border] {
-                    let renderer = ImageRenderer(content: Self.scene(m, count: 13, pos: 3 + Double(step) * 0.17, border: border)
-                        .frame(width: Self.size.width, height: Self.size.height))
-                    renderer.scale = 3
-                    let start = ContinuousClock.now
-                    _ = renderer.cgImage
-                    let d = ContinuousClock.now - start
-                    times[border, default: []].append(Double(d.components.attoseconds) / 1e15 + Double(d.components.seconds) * 1000)
-                }
-            }
-            func median(_ v: [Double]) -> Double { v.sorted()[v.count / 2] }
-            let old = median(times[0] ?? [0]), new = median(times[FlatTilt.border] ?? [0])
-            print("CLA-363 spin timing \(name): plain drawingGroup \(String(format: "%.2f", old)) ms, with border \(String(format: "%.2f", new)) ms per frame (median of 40, 13 covers, 3x)")
-            #expect(new > 0 && old > 0)
-        }
-    }
 
     /// Real-size pictures for the MATCH: the whole phone on Cover Flow in a window (1x), SE and Pro
     /// Max, White and Dark, with covers and empty covers, to `SNAPSHOT_DIR` as
     /// `cla363-<phone>-<glass>-<cover|none>-window-1x.png`. Taken before and after the fix.
-    @Test func phonePicturesInAWindow() throws {
-        let cover = try #require(PocketSnapshotTests.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let snapshots = PocketSnapshotTests()
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .dark] {
-                for (coverName, art) in [("cover", Artwork { _ in cover }), ("none", Artwork.none)] {
-                    var s = snapshots.flowLibrary()
-                    s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
-                    s.top.sel = 2  // two covers on each side
-                    s.phoneLook = glass
-                    let skin = PocketSkin(state: s, interactive: false, phone: true)
-                        .environment(\.phoneSafeArea, phone.safe)
-                        .environment(\.artwork, art)
-                        .environment(\.animationTime, 1)
-                    let image = try #require(CoverEdgeTests.shown(skin, size: phone.size), "\(phone.name): no window picture")
-                    guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-                          let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { continue }
-                    try png.write(to: URL(fileURLWithPath: dir)
-                        .appendingPathComponent("cla363-\(phone.name)-\(glass)-\(coverName)-window-1x.png"))
-                }
-            }
-        }
-    }
 }

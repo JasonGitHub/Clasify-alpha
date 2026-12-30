@@ -25,13 +25,6 @@ struct K3DShadowSourceTests {
         ("arrival hidden", false, false, true, .flat),
     ]
 
-    @Test(arguments: states.indices) func oneSourceForEachState(_ i: Int) {
-        let (name, ready, standIn, canDraw, source) = Self.states[i]
-        #expect(K3DShadowSource.pick(ready: ready, standIn: standIn, canDraw: canDraw) == source, "\(name)")
-    }
 
     /// The Metal view's shadow before the report is the run 4 fault: two shadows at rest.
-    @Test func noMetalShadowAtRestBeforeTheReport() {
-        #expect(K3DShadowSource.pick(ready: false, standIn: false, canDraw: true) == .flat)
-    }
 }

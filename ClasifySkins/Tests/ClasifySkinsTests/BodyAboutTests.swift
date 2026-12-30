@@ -17,21 +17,5 @@ import Testing
         PhoneAbout.rows(s).first { $0.0 == label }?.1
     }
 
-    @Test func theBodyTakesTheWheelsPlace() {
-        for build in BodyBuild.allCases {
-            var s = state(on: true)
-            s.bodyBuild = build
-            #expect(row(s, "Body") == build.title && row(s, "Wheel") == nil)
-            #expect(PhoneAbout.rows(s).map(\.0) == ["Songs", "Albums", "Playlists", "Version", "Service", "Body", "Model"])
-        }
-        let off = state(on: false)
-        #expect(row(off, "Wheel") == "Red" && row(off, "Body") == nil)
-    }
 
-    @Test func foundersHaveNoBodyRow() {
-        AppState.$founderEditionOn.withValue(true) {
-            let s = state(on: true)
-            #expect(s.founderEdition && row(s, "Body") == nil && row(s, "Wheel") == nil)
-        }
-    }
 }

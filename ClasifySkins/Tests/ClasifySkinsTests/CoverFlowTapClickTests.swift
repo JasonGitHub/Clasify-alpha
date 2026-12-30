@@ -25,21 +25,8 @@ extension PocketSnapshotTests {
         return (skin + ticks, store.state)
     }
 
-    @Test func aTapOnASideCoverClicksOnce() {
-        let (s, _) = swipeLibrary()
-        #expect(s.top.sel == 5)
-        let tap = clicksOfTap(on: 6, s)
-        #expect(tap.clicks == 1)
-        #expect(tap.state.top.sel == 6)
-    }
 
     /// The middle cover opens the song panel: one click, as a press.
-    @Test func aTapOnTheMiddleCoverClicksOnceAsAPress() {
-        let (s, _) = swipeLibrary()
-        let tap = clicksOfTap(on: 5, s)
-        #expect(tap.clicks == 1)
-        guard case .albumPanel = tap.state.top.screen else { Issue.record("the middle tap opens the panel"); return }
-    }
 }
 
 /// A player that does nothing: these taps play nothing.

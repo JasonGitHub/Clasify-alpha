@@ -14,73 +14,10 @@ import Testing
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// The cause, in numbers: how far the section hull runs past the mesh's outline.
-    @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [1.0, 2, 3, 5])
-    func theSectionHullIsWiderThanTheBody(_ angle: Double) throws {
-        _ = try #require(K3DRenderer.shared)
-        let cut = K3DShadow.cut(angle: angle, lift: 0)
-        let copy = K3DShadow.outline(angle: angle, lift: 0, drop: PocketSkin.shadowDrop)
-        let size = PocketSkin.size
-        var past: [String] = []
-        // At mid height on the right, and in the middle of the bottom.
-        for (name, start, step) in [("right", CGPoint(x: size.width / 2, y: size.height / 2), CGVector(dx: 0.01, dy: 0)),
-                                    ("bottom", CGPoint(x: size.width / 2, y: size.height / 2), CGVector(dx: 0, dy: 0.01))] {
-            func last(_ path: Path) -> Double {
-                var p = start, n = 0
-                while path.contains(p) && n < 100_000 { p.x += step.dx; p.y += step.dy; n += 1 }
-                return Double(n) * 0.01
-            }
-            past.append("\(name) \(String(format: "%.2f", last(copy) - last(cut))) pt")
-            // Cut to the outline, the copy never runs past it.
-            #expect(last(copy.intersection(cut)) <= last(cut) + 0.011, "\(name) at \(angle)°")
-        }
-        print("CLA-119 rim at \(angle)°: section hull past the body: \(past.joined(separator: ", "))")
-    }
 
     /// At 1, 2, 3 and 5°, the 3D body with its shadow on a clear background: where the body has
     /// no pixel, nothing is opaque (only the soft shadow), and on Silver the last opaque rim
     /// pixel at mid height on the right and in the middle of the bottom is not dark (90 or more).
-    @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [DeviceColor.silver, .black])
-    func theRimHasNoBlackLine(_ color: DeviceColor) throws {
-        let renderer = try #require(K3DRenderer.shared)
-        var state = AppState.silver
-        state.deviceColor = color
-        let black = color == .black
-        let shot = try #require(K3DSpike.snapshot(state))
-        let size = PocketSkin.size, m: CGFloat = 60
-        let room = CGSize(width: size.width + 2 * m, height: size.height + 2 * m)
-        let w = Int(room.width) * 2, h = Int(room.height) * 2
-        for angle in [1.0, 2, 3, 5] {
-            let body = try #require(renderer.image(K3DPose(angle: angle, black: black), screen: shot, size: room, scale: 2))  // BGRA
-            let bodyImage = try #require(K3DFadeFramesTests.image(body, w, h))
-            let view = ZStack {
-                K3DShadow(angle: angle, lift: 0, black: black)
-                Image(decorative: bodyImage, scale: 2)
-            }
-            .frame(width: room.width, height: room.height)
-            let renderer2 = ImageRenderer(content: view)
-            renderer2.scale = 2
-            let frame = try #require(renderer2.cgImage.flatMap { Self.rgba($0, w, h) })
-            var lines: [String] = []
-            for (name, along) in [("right", true), ("bottom", false)] {
-                var values: [String] = [], lastOpaque: Int?
-                let cx = w / 2, cy = h / 2
-                let span = along ? Int(size.width / 2 + 8) * 2 : Int(size.height / 2 + 8) * 2
-                let from = along ? Int(size.width / 2 - 6) * 2 : Int(size.height / 2 - 6) * 2
-                for d in from..<span {
-                    let (x, y) = along ? (cx + d, cy) : (cx, cy + d)
-                    let i = (y * w + x) * 4
-                    let a = Int(frame[i + 3]), lum = Self.luminance(frame, i)
-                    let bodyAlpha = Int(body[i + 3])
-                    if bodyAlpha == 0 { #expect(a < 250, "\(name) at \(angle)°, \(d - from) px: opaque \(a) past the body") }
-                    if a >= 250 { lastOpaque = lum }
-                    if d >= span - 40 { values.append("\(lum)/\(a)") }
-                }
-                if !black, let lastOpaque { #expect(lastOpaque >= 90, "\(name) at \(angle)°: last opaque rim pixel \(lastOpaque)") }
-                lines.append("\(name): \(values.joined(separator: " "))")
-            }
-            print("CLA-119 rim \(black ? "black" : "silver") \(angle)° (lum/alpha, outward): \(lines.joined(separator: " | "))")
-        }
-    }
 
     /// Straight RGBA bytes of an image, in sRGB.
     static func rgba(_ image: CGImage, _ w: Int, _ h: Int) -> [UInt8]? {

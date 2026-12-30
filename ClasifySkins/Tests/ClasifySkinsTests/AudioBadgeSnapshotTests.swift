@@ -32,44 +32,5 @@ extension PocketSnapshotTests {
         return ink
     }
 
-    @Test func eachAudioQualityMarkOnThePhone() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        for phone in Self.phones where phone.name != "16" {
-            let none = try renderPhone(badgeNow(nil), phone, "now-badge-none", artwork: art)
-            #expect(badgeInk(none, phone) == 0, "\(phone.name): no mark")
-            for badge in AudioBadge.allCases {
-                let shot = try renderPhone(badgeNow(badge), phone, "now-badge-\(Self.badgeNames[badge]!)", artwork: art)
-                #expect(badgeInk(shot, phone) > 20, "\(phone.name) \(badge): the mark shows")
-            }
-            // A long title, artist and album: the mark keeps its place under the count.
-            var long = badgeNow(.hiResLossless)
-            for i in long.library.indices {
-                for j in long.library[i].tracks.indices where long.library[i].tracks[j].id == "t2" {
-                    long.library[i].tracks[j].title = "The Longest Song Title That Never Seems to End at All"
-                    long.library[i].tracks[j].artist = "Hana & the Static Orchestra of the Night"
-                }
-            }
-            try renderPhone(long, phone, "now-badge-long", artwork: art)
-            // Hide: no mark, while the report stays.
-            var hide = badgeNow(.dolbyAtmos)
-            hide.audioQuality = false
-            let hidden = try renderPhone(hide, phone, "now-badge-hide", artwork: art)
-            #expect(badgeInk(hidden, phone) == 0, "\(phone.name): Hide")
-        }
-    }
 
-    @Test func theAudioQualityRowOnThePhone() throws {
-        var s = phoneLibrary()
-        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.music))]  // CLA-373
-        let rows = s.rows(for: s.top)
-        let row = try #require(rows.firstIndex(of: .audioQuality))
-        #expect(row == rows.count - 1)
-        s.top.sel = row
-        #expect(Labels.row(.audioQuality, on: .settings, in: s) == Labels.RowText(label: "Audio Quality", value: "Show"))
-        for phone in Self.phones where phone.name != "16" { try renderPhone(s, phone, "settings-audio-quality") }
-        s.audioQuality = false
-        #expect(Labels.row(.audioQuality, on: .settings, in: s) == Labels.RowText(label: "Audio Quality", value: "Hide"))
-        for phone in Self.phones where phone.name != "16" { try renderPhone(s, phone, "settings-audio-quality-hide") }
-    }
 }

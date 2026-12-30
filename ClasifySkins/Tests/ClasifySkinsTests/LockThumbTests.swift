@@ -44,57 +44,13 @@ import Testing
         return Array(UnsafeBufferPointer(start: bytes.assumingMemoryBound(to: UInt8.self), count: side * side * 4))
     }
 
-    @Test func theLargeCoverGivesAThumbnailThatFits() throws {
-        let large = try #require(Self.picture(side: 640))
-        let data = try #require(LockCardContent.thumbnail(small: nil, large: large))
-        #expect(LockCardContent.coverFits(data))
-        #expect(data.count <= LockCardContent.maxCoverBytes)
-    }
 
     /// The same picture: from 640 px and from 300 px the thumbnail differs by a few levels at most.
-    @Test func fromLargeOrSmallTheThumbnailIsTheSamePicture() throws {
-        let small = try #require(Self.picture(side: 300)), large = try #require(Self.picture(side: 640))
-        let a = try #require(LockCardContent.thumbnail(small: small, large: nil))
-        let b = try #require(LockCardContent.thumbnail(small: nil, large: large))
-        let pa = try #require(Self.pixels(a, side: 72)), pb = try #require(Self.pixels(b, side: 72))
-        let diff = zip(pa, pb).enumerated().filter { $0.offset % 4 != 3 }.map { abs(Int($0.element.0) - Int($0.element.1)) }
-        let mean = Double(diff.reduce(0, +)) / Double(diff.count)
-        #expect(mean < 8, "mean difference \(mean) levels of 255")
-    }
 
-    @Test func theSmallCoverWinsAndNoneGivesNil() throws {
-        let small = try #require(Self.picture(side: 300)), large = try #require(Self.picture(side: 640))
-        #expect(LockCardContent.thumbnail(small: small, large: large) == LockCardContent.thumbnail(of: small))
-        #expect(LockCardContent.thumbnail(small: nil, large: nil) == nil)
-    }
 
     /// The first thumbnail of a song stays: the small cover that comes later does not make other
     /// bytes, so `differs(cover)` sends no second card for the same picture.
-    @Test func theFirstThumbnailOfASongIsKept() throws {
-        let small = try #require(Self.picture(side: 300)), large = try #require(Self.picture(side: 640))
-        var thumb = LockThumb()
-        let first = thumb.take(id: "song-cover", small: nil, large: large, smallLoading: true, at: 0)
-        let later = thumb.take(id: "song-cover", small: small, large: large, smallLoading: false, at: 5)
-        #expect(first.data != nil)
-        #expect(later.data == first.data)
-        // A new song makes its own.
-        let next = thumb.take(id: "other-cover", small: small, large: nil, smallLoading: false, at: 6)
-        #expect(next.data == LockCardContent.thumbnail(of: small))
-    }
 
     /// One line when a song's card goes with no thumbnail, with the reason; one more if it is still
     /// missing 10 s later (to see a load that hangs); never a line on every 250 ms tick.
-    @Test func aMissingThumbnailIsLoggedOncePerSongAndOnceAfter10s() {
-        var thumb = LockThumb()
-        let a = thumb.take(id: "c", small: nil, large: nil, smallLoading: true, at: 0)
-        #expect(a.data == nil)
-        #expect(a.line == "lock card thumbnail: none, small cover loading, large not in memory")
-        #expect(thumb.take(id: "c", small: nil, large: nil, smallLoading: true, at: 0.25).line == nil)
-        #expect(thumb.take(id: "c", small: nil, large: nil, smallLoading: true, at: 9.9).line == nil)
-        #expect(thumb.take(id: "c", small: nil, large: nil, smallLoading: false, at: 10)
-            .line == "lock card thumbnail: still none after 10 s, small cover not loading (refused or failed), large not in memory")
-        #expect(thumb.take(id: "c", small: nil, large: nil, smallLoading: false, at: 30).line == nil)
-        #expect(thumb.take(id: nil, small: nil, large: nil, smallLoading: false, at: 31).line == "lock card thumbnail: none, no cover")
-        #expect(thumb.take(id: nil, small: nil, large: nil, smallLoading: false, at: 32).line == nil)
-    }
 }

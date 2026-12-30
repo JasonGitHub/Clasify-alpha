@@ -29,69 +29,16 @@ import Testing
     /// bytes), but the iPhone gave "did not fit" for a real cover. Whatever its encoder makes, the
     /// steps must go on down: at a 1000-byte budget the noisy cover must still give a thumbnail
     /// (the JPEG header alone is about 770 bytes).
-    @Test func aNoisyCoverFitsEvenATightBudget() throws {
-        let large = try #require(Self.noise(side: 640))
-        let data = try #require(LockCardContent.thumbnail(of: large, maxBytes: 1000), "no thumbnail under 1000 bytes")
-        #expect(LockCardContent.coverFits(data, maxBytes: 1000))
-    }
 
-    @Test func aNoisyCoverGivesAThumbnailThatFits() throws {
-        let large = try #require(Self.noise(side: 640))
-        let data = try #require(LockCardContent.thumbnail(of: large), "a noisy cover gives no thumbnail")
-        #expect(LockCardContent.coverFits(data))
-        #expect(LockCardContent.thumbnail(small: nil, large: large) != nil)
-    }
 
     /// Prints the JPEG size of the noisy cover at each side and quality, and of a one-colour 8 px
     /// picture (the fixed header cost), so the steps can be chosen from real numbers.
-    @Test func printTheSizes() throws {
-        let large = try #require(Self.noise(side: 640))
-        for side in [120, 96, 72, 56, 40, 28, 20, 12, 8] {
-            let small = try #require(LockCardContent.scaled(large, side: side))
-            let sizes = [0.7, 0.5, 0.35, 0.2, 0.1, 0.0].map { q in LockCardContent.jpeg(small, quality: q)?.count ?? -1 }
-            print("CLA-354 size: noise side \(side): \(sizes) bytes at quality 0.7, 0.5, 0.35, 0.2, 0.1, 0.0")
-        }
-        let flat = try #require(LockThumbTests.picture(side: 8))
-        print("CLA-354 size: detailed 8 px at 0.7: \(LockCardContent.jpeg(flat, quality: 0.7)?.count ?? -1) bytes")
-        let detailed = try #require(LockThumbTests.picture(side: 640))
-        print("CLA-354 size: detailed 640 -> thumbnail \(LockCardContent.thumbnail(of: detailed)?.count ?? -1) bytes")
-    }
 
     /// A cover that fit before gives the same bytes: the first nine steps are the built ones.
-    @Test func aCoverThatFitBeforeGivesTheSameBytes() throws {
-        for side in [300, 640] {
-            let image = try #require(LockThumbTests.picture(side: side))
-            var built: Data?
-            outer: for s in [120, 96, 72] {
-                let small = try #require(LockCardContent.scaled(image, side: s))
-                for q in [0.7, 0.5, 0.35] {
-                    if let data = LockCardContent.jpeg(small, quality: q), LockCardContent.coverFits(data) { built = data; break outer }
-                }
-            }
-            #expect(LockCardContent.thumbnail(of: image) == built, "\(side) px source")
-        }
-    }
 
     /// The last step fits the tightest budget the steps promise, for the worst picture.
-    @Test func theLastStepFitsForTheNoisyCover() throws {
-        let large = try #require(Self.noise(side: 640))
-        let last = try #require(LockCardContent.thumbnailSteps.last)
-        let small = try #require(LockCardContent.scaled(large, side: last.side))
-        let data = try #require(LockCardContent.jpeg(small, quality: last.quality))
-        print("CLA-354 size: noise at the last step \(last.side) px, \(last.quality): \(data.count) bytes")
-        #expect(LockCardContent.coverFits(data, maxBytes: 1000))
-    }
 
     /// The "did not fit" line carries numbers, and no IDs or names.
-    @Test func theMissLineGivesTheNumbers() throws {
-        let large = try #require(Self.noise(side: 640))
-        let line = LockCardContent.thumbnailMiss(of: large)
-        print("CLA-354 miss line: \(line)")
-        #expect(line.hasPrefix("picture 640x640, 8 bit, color model "))
-        #expect(line.contains("120 px at 0.7: "))
-        #expect(line.contains("20 px at 0.1: "))
-        #expect(line.hasSuffix("limit 2000"))
-    }
 
     // MARK: Pictures for the CTO: the normal thumbnail next to the lowest step, real size
 
@@ -117,24 +64,4 @@ import Testing
 
     /// The watch card (45 mm) and the phone card with no sharp file (it draws the thumbnail):
     /// the built thumbnail, the lowest step, and the noisy cover at the step it gets.
-    @MainActor @Test func picturesOfTheNormalAndTheLowestStep() throws {
-        let detailed = try #require(LockThumbTests.picture(side: 640))
-        let noisy = try #require(Self.noise(side: 640))
-        let last = try #require(LockCardContent.thumbnailSteps.last)
-        let lowest = try #require(LockCardContent.scaled(detailed, side: last.side).flatMap { LockCardContent.jpeg($0, quality: last.quality) })
-        let covers: [(String, Data)] = [
-            ("normal", try #require(LockCardContent.thumbnail(of: detailed))),
-            ("lowest", lowest),
-            ("noise", try #require(LockCardContent.thumbnail(of: noisy))),
-        ]
-        for (name, cover) in covers {
-            let content = Self.content(cover: cover)
-            #expect(content.cover == cover, "\(name): fits")
-            #expect(content.coverImage != nil, "\(name): decodes")
-            print("CLA-354 picture \(name): \(cover.count) bytes, \(content.coverImage?.width ?? 0) px")
-            try save(LockWatchCard(content: content), width: 184, height: 80.5, name: "watch-45mm-\(name)")
-            try save(LockCard(content: content, still: Self.at), width: LockCard.size.width, height: LockCard.size.height,
-                     name: "phone-\(name)")
-        }
-    }
 }

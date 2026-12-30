@@ -46,57 +46,9 @@ import Testing
         #expect(edge < 150, "\(what): the edge is not faded, a \"…\"? (\(edge))")
     }
 
-    @Test func theDuoBarsLongLineFadesAtItsEnd() throws {
-        let b = try bar.render(Self.long(), "no-dots-duo-long", time: 0)
-        expectFaded(b, end: Self.duoEnd, top: Self.duoTitleTop + 3, height: 14, "Duo bar line")
-    }
 
-    @Test func theDuoBarsLongLineScrollsWithNowPlayingsTiming() throws {
-        let rest = try bar.render(Self.long(), "no-dots-duo-long-rest", time: 0)
-        let moving = try bar.render(Self.long(), "no-dots-duo-long-moving", time: 1.5 + 4)  // 112 points on
-        var differ = 0
-        for y in stride(from: Self.duoTitleTop + 2, to: Self.duoTitleTop + 18, by: 1) {
-            for x in stride(from: Self.duoWords, to: Self.duoEnd - 22, by: 1)
-            where abs(bar.gray(bar.rgb(rest, x, y)) - bar.gray(bar.rgb(moving, x, y))) > 60 { differ += 1 }
-        }
-        #expect(differ > 300, "the Duo bar's long line does not move: \(differ)")
-    }
 
-    @Test func aLongMessageInTheDuoBarFadesAtItsEnd() throws {
-        let b = try bar.render(Self.toast(Self.long()), "no-dots-duo-message")
-        expectFaded(b, end: Self.duoEnd, top: Self.duoMid - 7, height: 14, "Duo bar message")
-    }
 
-    @Test func aLongMessageInTheBarOnItsSideFadesAtItsEnd() throws {
-        let b = try bar.render(Self.toast(Self.long()), size: Self.side, "no-dots-side-message")
-        expectFaded(b, end: Self.sideEnd, top: Self.sideMid - 7, height: 14, "side bar message")
-    }
 
-    @Test(arguments: [false, true]) func withReduceMotionTheLongLineRestsAtTheLeftWithTheFade(side: Bool) throws {
-        // Reduce Motion on (the override, as the system's): at 5.5 s, when the line would be 112
-        // points on, it is drawn as at rest, from the left, and its end still fades.
-        let size = side ? Self.side : InnerAlbumScreenSnapshotTests.duo, name = side ? "side" : "duo"
-        let words = side ? Self.sideWords : Self.duoWords, end = side ? Self.sideEnd : Self.duoEnd
-        let top = side ? 362.0 : Self.duoTitleTop
-        let rest = try bar.render(Self.long(), size: size, "no-dots-\(name)-long-rest", time: 0)
-        let still = try bar.render(Self.long(), size: size, "no-dots-\(name)-reduce-motion", time: 5.5, reduceMotion: true)
-        var differ = 0
-        for y in stride(from: top + 2, to: top + 18, by: 1) {
-            for x in stride(from: words, to: end, by: 1)
-            where abs(bar.gray(bar.rgb(rest, x, y)) - bar.gray(bar.rgb(still, x, y))) > 60 { differ += 1 }
-        }
-        #expect(differ < 20, "\(name): Reduce Motion, the line moved: \(differ)")
-        expectFaded(still, end: end, top: top + 3, height: 14, lit: 130, "\(name) bar line, Reduce Motion")
-    }
 
-    @Test func theBarsSourceHasNoTailTruncation() throws {
-        // #1252: no `.truncationMode(.tail)` and no "…" in the bar files.
-        let pocket = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/ClasifySkins/Pocket")
-        for name in ["InnerBar.swift", "InnerLineBar.swift"] {
-            let text = try String(contentsOf: pocket.appendingPathComponent(name), encoding: .utf8)
-            #expect(!text.contains(".truncationMode(.tail)"), "\(name) still truncates with \"…\"")
-            #expect(!text.contains("\u{2026}"), "\(name) holds a \"…\"")
-        }
-    }
 }

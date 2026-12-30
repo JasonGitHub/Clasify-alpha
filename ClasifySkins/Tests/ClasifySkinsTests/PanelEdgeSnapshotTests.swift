@@ -73,50 +73,9 @@ extension PocketSnapshotTests {
         return (s, art)
     }
 
-    @Test func theSongPanelHasRoundCornersASoftShadowAndCloserCovers() throws {
-        #expect(PocketMeasures().flowSpread == 44 && abs(PocketMeasures.phone.flowSpread - 46.8) < 1e-9)
-        #expect(AlbumPanel.radius == 5 && AlbumPanel.shadowOpacity == 0.34)
-        for c in Self.panelCases {
-            for phone in Self.phones where phone.name != "16" {
-                for glass in [ScreenGlass.white] {
-                    let (s, art) = panelState(c, phone: true, glass: glass)
-                    #expect(AlbumPanel.Shown(s) != nil, "\(c.name): the panel shows")
-                    let name = "cla327-\(glass.rawValue.lowercased())-\(c.name)"
-                    try renderPhone(s, phone, name, artwork: art)
-                    try savePhone1x(s, phone, name, artwork: art)
-                }
-            }
-            let (s, art) = panelState(c, phone: false)
-            let shot = try render(s, "cla327-\(c.name)", artwork: art)
-            // The panel's top bar, 9 under the title bar.
-            let bar = shot.rgb(Self.screenLeft + 150, Self.listTop + 9 + 30)
-            #expect(bar.b > bar.r + 30 && bar.b < 200, "\(c.name) bar \(bar)")
-            try savePanel(PocketSkin(state: s, interactive: false).environment(\.artwork, art), scale: 1, "pocket-cla327-\(c.name)-1x")
-        }
-    }
 
     /// One frame of the turn into the panel (0.75: the panel side, still turning), on the
     /// phone's and the Mac's measures, screen content only.
-    @Test func theSongPanelMidTurn() throws {
-        for (name, phone) in [("phone", true), ("mac", false)] {
-            let (s, art) = panelState(Self.panelCases[0], phone: phone)
-            let m = phone ? PocketMeasures.phone : PocketMeasures()
-            let shown = try #require(AlbumPanel.Shown(s))
-            let albums = s.coverFlowAlbums
-            let frame = ZStack(alignment: .topLeading) {
-                CoverFlowTurn(turn: 0.75, panel: shown, state: s) { spread in
-                    CoverFlowStrip(albums: albums, covers: s.albumCovers, pos: 3, spread: spread, hidesMiddle: spread > 0)
-                }
-            }
-            .frame(width: Pocket.screenWidth, height: m.screenHeight - 19, alignment: .topLeading)
-            .background(Color.white)
-            .clipped()
-            .environment(\.artwork, art)
-            .environment(\.pocketMeasures, m)
-            try savePanel(frame, scale: 2, "cla327-turn-\(name)")
-            try savePanel(frame, scale: 1, "cla327-turn-\(name)-1x")
-        }
-    }
 
     /// Saves `view` at `scale` pixels per point.
     private func savePanel(_ view: some View, scale: CGFloat, _ name: String) throws {

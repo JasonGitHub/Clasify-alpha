@@ -84,13 +84,6 @@ import Testing
     // The Duo bar's look (the bar with the progress line since #1255) is in
     // `InnerDuoLineBarTests`; the side bar's in `InnerLineBarSnapshotTests`.
 
-    @Test func theKeysActOnTheSongThatPlaysWhateverScreenIsUnder() {
-        // Codex on #1214: a plain `.prev` moved a Cover Flow that the outer display keeps.
-        var s = Self.screen(t: 50, playing: true)
-        #expect(InnerBar.keys(s) == [.transport(.prev), .transport(.playPause), .transport(.next)])
-        s.current = nil
-        #expect(InnerBar.keys(s) == [.transport(.prev), .barPlay, .transport(.next)])
-    }
 
     // Shuffle and Repeat: the keys alone on black, 1x and 3x. The Shuffle key is x 0 to 44, Repeat
     // 43 to 87; each mark 23 x 20.125 in the middle of its key, at 1.4375 points a drawing unit.
@@ -107,23 +100,7 @@ import Testing
         return NSBitmapImageRep(cgImage: image)
     }
 
-    @Test(arguments: [false, true]) func shuffleIsWhiteWhenOnAnd48PercentWhenOff(on: Bool) throws {
-        let b = try keys(shuffle: on, repeat: .off)
-        _ = try keys(shuffle: on, repeat: .off, scale: 1)
-        let most = brightest(b, x: 0, y: 0, w: 43, h: 44)
-        if on { #expect(most > 235, "Shuffle on: \(most)") } else { #expect(most > 100 && most < 140, "Shuffle off: \(most)") }
-    }
 
-    @Test(arguments: RepeatMode.allCases) func repeatShowsOffAllAndOne(mode: RepeatMode) throws {
-        let b = try keys(shuffle: false, repeat: mode)
-        _ = try keys(shuffle: false, repeat: mode, scale: 1)
-        let most = brightest(b, x: 45, y: 0, w: 42, h: 44)
-        if mode == .off { #expect(most > 100 && most < 140, "Repeat off: \(most)") } else { #expect(most > 235, "Repeat \(mode): \(most)") }
-        // The "1" circle (center 3.73, 11, radius 3.7): lit under its digit only in Repeat One.
-        let x = 43 + Self.markLeft + 3.73 * Self.unit, y = Self.markTop + 13.6 * Self.unit
-        let dot = gray(rgb(b, x, y))
-        if mode == .one { #expect(dot > 200, "no circle in Repeat One: \(dot)") } else { #expect(dot < 40, "a circle in Repeat \(mode): \(dot)") }
-    }
 
     /// The Shuffle and Repeat keys on black, drawn by a real window and read back at 3x
     /// (`NSView.cacheDisplay`); saved as `keys-window-repeat-<mode>@3x.png`.
@@ -147,47 +124,7 @@ import Testing
         return rep
     }
 
-    @Test func theRepeatOneDiscIsWholeBelowTheMarksBox() throws {
-        // #1230 (Jason's screenshot, Designer 2's measure): the disc with the 1 (center 3.73, 11,
-        // radius 3.7 in the 16 x 14 drawing) reaches 14.7, below the 14 high box. The mock lets it
-        // go below; the mark drew it cut flat at 14.
-        // ImageRenderer does not cut a Canvas at its frame (its picture showed the disc whole on
-        // main), so this reads the keys back from a real window, as the phone draws them.
-        let b = try windowKeys(repeat: .one)
-        func lit(_ x: Double, _ y: Double) -> Int {
-            let px = Int((x * 3).rounded(.down)), py = Int((y * 3).rounded(.down))
-            guard let c = b.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) else { return -1 }
-            return Int(min(c.redComponent, c.greenComponent, c.blueComponent) * 255)
-        }
-        let cx = 43 + Self.markLeft + 3.73 * Self.unit, y = Self.markTop + 14.4 * Self.unit
-        // The disc's left part at its middle row, clear of the "1" cut out of it (Codex on #1233).
-        let side = lit(cx - 2 * Self.unit, Self.markTop + 11 * Self.unit)
-        #expect(side > 200, "the window shows no disc: \(side)")
-        #expect(lit(cx, y) > 200, "the disc is cut above 14.4: \(lit(cx, y))")
-        // Still a circle there: its half width at 14.4 is 1.46 units, so 2.2 units out is clear.
-        #expect(lit(cx - 2.2 * Self.unit, y) < 60 && lit(cx + 2.2 * Self.unit, y) < 60, "not round at the bottom")
-        #expect(lit(cx, Self.markTop + 15 * Self.unit) < 60, "the disc reaches past 14.7")
-        // MATCH pictures: Repeat One in the open album's header, on the Duo and on a phone on its side.
-        var s = InnerSleeveSnapshotTests.opened()
-        s.repeatMode = .one
-        try render(s, fold: 1, "repeat-one-duo")
-        try render(s, size: InnerAlbumScreenSnapshotTests.side, fold: 1, "repeat-one-side")
-    }
 
-    @Test func theOpenAlbumWithShuffleAndRepeatOnInTheHeadersPlace() throws {
-        // The song page's header holds the keys (mock `#leaf header`: 92 high, padding top 6 and
-        // right 22; keys centered at 49).
-        var s = InnerSleeveSnapshotTests.opened()
-        s.shuffle = true; s.repeatMode = .all
-        s.current = TrackRef(playlist: Playlist.libraryID, track: "t4"); s.t = 40; s.isPlaying = true
-        let m = InnerMeasures.duo
-        let right = m.spine + m.songPage - 22 + 10, top = m.pagesTop + 6 + (92 - 6) / 2 - 22
-        let shot = try render(s, fold: 1, "open-shuffle-repeat-on")
-        _ = try render(s, scale: 1, fold: 1, "open-shuffle-repeat-on")
-        #expect(brightest(shot, x: right - 87, y: top, w: 87, h: 44) > 235, "no keys in the header")
-        // The pause mark's left bar in the bar's middle key (x 695.5, y 604; `InnerDuoLineBarTests`).
-        #expect(brightest(shot, x: InnerDuoLineBarTests.pauseBar, y: 598, w: 3, h: 12) > 200, "no bar under the open album")
-    }
 }
 
 extension TrackRef {

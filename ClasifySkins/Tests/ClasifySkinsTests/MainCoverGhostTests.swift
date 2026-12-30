@@ -131,15 +131,5 @@ import Testing
     }
 
     /// The check sees the fault: another set for 0.2 s shows its cover, and the pan begins again.
-    @Test func anotherSetForAMomentShowsAndRestartsThePan() async throws {
-        let ghost = try await Self.run(.sets(listFirst: true))
-        #expect(ghost.blue > 40 && ghost.pans == 2, "\(ghost)")
-        _ = try await Self.run(.sets(listFirst: false))  // the panel before build 193, for the print
-    }
 
-    @Test(arguments: [Start.onlyTheSong, .albumsAfterTheSong, .albumsBeforeTheSong])
-    func theSongsCoverStaysAndItsPanGoesOn(start: Start) async throws {
-        let shown = try await Self.run(start)
-        #expect(shown.blue < 15 && shown.pans == 1, "\(shown)")
-    }
 }

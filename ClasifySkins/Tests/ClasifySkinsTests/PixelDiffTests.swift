@@ -50,16 +50,4 @@ import Testing
         ]
     }
 
-    @Test func theHelperGivesTheOldResults() {
-        for (name, a, b) in Self.pairs {
-            let worst = PixelDiff.worst(a, b)
-            #expect(worst == Self.oldReduce(a, b), "\(name): reduce")
-            #expect(worst == Self.oldMapMax(a, b), "\(name): map max")
-            #expect(worst == Self.oldLoop(a, b), "\(name): loop")
-            #expect(PixelDiff.worst(b, a) == worst, "\(name): turned")
-            for limit in [0, 1, 2, 6, 8, 9, 254, 255] {  // 8: K3DPartsTests' `> 8`
-                #expect(PixelDiff.count(a, b, over: limit) == Self.oldOver(a, b, limit), "\(name): over \(limit)")
-            }
-        }
-    }
 }

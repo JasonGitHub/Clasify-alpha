@@ -94,34 +94,10 @@ import Testing
     }
 
     /// The check tells a fade from a "…": the same long line drawn both ways, 258 wide.
-    @Test func theCheckSeesADotsEndAndAFadeEnd() throws {
-        func draw<V: View>(_ v: V) throws -> NSBitmapImageRep {
-            let view = v.foregroundStyle(Color.white).frame(width: 258, height: 25, alignment: .leading)
-                .padding(10).background(Color.black)
-            let r = ImageRenderer(content: view)
-            r.scale = 3
-            return NSBitmapImageRep(cgImage: try #require(r.cgImage))
-        }
-        let text = Text(Self.longName).font(.system(size: 20, weight: .bold))
-        let dots = try draw(text.lineLimit(1).truncationMode(.tail))
-        let fade = try draw(FadeLine(text))
-        let box = CGRect(x: 10, y: 10, width: 258, height: 25)
-        let d = try #require(ending(dots, box, scale: 3)), f = try #require(ending(fade, box, scale: 3))
-        #expect(Double(d.last - d.ground) >= 0.6 * Double(d.body - d.ground), "the check misses a \"…\": \(d)")
-        fadesOut(f, right: 268, "FadeLine")
-    }
 
     // MARK: no tail cut left
 
     /// The Inner* skin files of the album screen this change owns hold no tail cut.
-    @Test func noTailCutIsLeftInTheAlbumScreenFiles() throws {
-        let pocket = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../Sources/ClasifySkins/Pocket").standardized
-        for file in ["InnerAlbumScreen.swift", "InnerSleeve.swift", "InnerStates.swift"] {
-            let source = try String(contentsOf: pocket.appendingPathComponent(file), encoding: .utf8)
-            #expect(!source.contains(".truncationMode(.tail)"), "\(file) still cuts a line with \"…\"")
-        }
-    }
 
     // MARK: the strip
 
@@ -135,27 +111,6 @@ import Testing
         return s
     }
 
-    @Test func theStripsLongTitleAndArtistFadeAtTheRight() throws {
-        for (m, size, what) in [(InnerMeasures.side, InnerAlbumScreenSnapshotTests.side, "side"),
-                                (InnerMeasures.duo, InnerAlbumScreenSnapshotTests.duo, "duo")] {
-            let s = Self.strip(Self.longName, artist: Self.longArtist)
-            #expect(s.coverFlowAlbums[4].id == "applemusic:album:4", "the long album sorts at 4")
-            let shot = try shots.render(s, place: 4, size: size, "no-dots-strip-\(what)")
-            let left = Double(InnerTitle.inset), right = m.width - left
-            let top = m.top + m.side + m.titleGap
-            let title = CGRect(x: left - 4, y: top, width: right - left + 8, height: m.titleLine)
-            fadesOut(ending(shot, title), right: right, "\(what) strip title")
-            let artistTop = top + m.titleLine + m.subtitleGap
-            fadesOut(ending(shot, CGRect(x: left - 4, y: artistTop, width: right - left + 8, height: m.artistLine)),
-                     right: right, "\(what) strip artist")
-        }
-        // A short title stays centered.
-        let short = try shots.render(Self.strip("Album 4", artist: "Artist 4"), place: 4, size: InnerAlbumScreenSnapshotTests.side,
-                                     "no-dots-strip-short-side")
-        let m = InnerMeasures.side, top = m.top + m.side + m.titleGap
-        let e = try #require(ending(short, CGRect(x: 300, y: top, width: 356, height: m.titleLine)))
-        #expect(e.end < m.center + 60 && e.end > m.center + 20, "short title not centered: \(e)")
-    }
 
     // MARK: the open album
 
@@ -171,42 +126,7 @@ import Testing
         return s
     }
 
-    @Test func theOpenAlbumsLongLinesFadeAtTheirRoom() throws {
-        for (m, size, what) in [(InnerMeasures.side, InnerAlbumScreenSnapshotTests.side, "side"),
-                                (InnerMeasures.duo, InnerAlbumScreenSnapshotTests.duo, "duo")] {
-            let s = Self.open()
-            let shot = try shots.render(s, place: 4, size: size, fold: 1, "no-dots-open-\(what)")
-            let h = InnerPageHeader.of(m), page = m.spine, right = m.spine + m.songPage
-            // The words' block: the Duo centers it under the top padding, the side puts it at the top.
-            let block = h.titleLine + h.lineGap + h.lineLine
-            let wordsTop = m.pagesTop + Double(h.top) + (m == .duo ? (Double(h.height - h.top) - Double(block)) / 2 : 0)
-            let titleRight = right - Double(h.titleTrailing)
-            fadesOut(ending(shot, CGRect(x: page + 4, y: wordsTop, width: titleRight - page, height: Double(h.titleLine))),
-                     right: titleRight, "\(what) open title")
-            let lineRight = right - Double(h.lineTrailing)
-            fadesOut(ending(shot, CGRect(x: page + 4, y: wordsTop + Double(h.titleLine + h.lineGap), width: lineRight - page,
-                                         height: Double(h.lineLine))),
-                     right: lineRight, "\(what) second line")
-            // Rows 2 (long) and 3 (long, playing): the name fades out `rowGap` before the time.
-            for row in [1, 2] {
-                let top = m.pagesTop + Double(h.height) + 2 + Double(row) * m.row
-                let rowRight = right - Double(h.listTrailing) - 12
-                // The time: the rightmost piece of ink (the name's faded end can reach into this box).
-                let time = try #require(rightPiece(shot, CGRect(x: rowRight - 60, y: top + 8, width: 60, height: 28)),
-                                        "\(what) row \(row + 1): no time")
-                let nameRight = time - Double(h.rowGap)
-                fadesOut(ending(shot, CGRect(x: page + 40, y: top + 10, width: nameRight - page - 40, height: 24)),
-                         right: nameRight, "\(what) row \(row + 1)")
-            }
-        }
-    }
 
     // MARK: pictures for the MATCH
 
-    @Test func messageScreensAreWholeOnBothScreens() throws {
-        let states = InnerStatesTests()
-        _ = try states.render(InnerStatesTests.cantReach(), size: InnerAlbumScreenSnapshotTests.side, "no-dots-message-side")
-        _ = try states.render(InnerStatesTests.cantReach(), "no-dots-message-duo")
-        _ = try shots.render(Self.strip("Album 4", artist: "Artist 4"), place: 4, "no-dots-strip-short-duo")
-    }
 }

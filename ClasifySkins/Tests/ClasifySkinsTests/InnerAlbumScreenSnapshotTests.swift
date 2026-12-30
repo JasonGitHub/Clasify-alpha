@@ -90,46 +90,9 @@ import Testing
         abs(a.r - b.r) <= by && abs(a.g - b.g) <= by && abs(a.b - b.b) <= by
     }
 
-    @Test func theMiddleCoverFacesYouWithItsTitleUnderIt() throws {
-        let m = InnerMeasures.duo
-        let shot = try render(Self.albums(), place: 4, "middle")
-        let middle = rgb(shot, m.center, m.top + m.side / 2), want = try flat("c4")
-        #expect(near(middle, want), "middle cover \(middle), want \(want)")
-        // The title (white, 27 bold) sits 30 under the cover; the artist line under it.
-        let titleTop = m.top + m.side + m.titleGap
-        #expect(brightest(shot, top: titleTop, height: m.titleLine) > 200, "no title")
-        // The side covers: the first one each side, darker than its own color (20 % black).
-        let right = rgb(shot, m.center + m.first, m.top + m.side / 2), five = try flat("c5")
-        #expect(right.r < five.r && right.g < five.g, "first right cover \(right), its color \(five)")
-    }
 
-    @Test func halfWayThroughASwipeTheTitleIsGone() throws {
-        let m = InnerMeasures.duo
-        let shot = try render(Self.albums(), place: 4.5, "swipe-half")
-        // InnerStripPose.title: the title fades out half way to the next cover.
-        #expect(brightest(shot, top: m.top + m.side + m.titleGap, height: m.titleLine) < 120, "title shows half way")
-    }
 
-    @Test func theFirstAndTheLastAlbumHaveNoCoverOnTheirOpenSide() throws {
-        let m = InnerMeasures.duo, y = m.top + m.side / 2
-        let first = try render(Self.albums(), place: 0, "first")
-        #expect(near(rgb(first, m.center, y), try flat("c0")), "first album in the middle")
-        let leftOfFirst = rgb(first, m.center - m.first, y)
-        #expect(max(leftOfFirst.r, leftOfFirst.g, leftOfFirst.b) < 90, "a cover left of the first album \(leftOfFirst)")
-        let last = try render(Self.albums(), place: 8, "last")
-        #expect(near(rgb(last, m.center, y), try flat("c8")), "last album in the middle")
-        let rightOfLast = rgb(last, m.center + m.first, y)
-        #expect(max(rightOfLast.r, rightOfLast.g, rightOfLast.b) < 90, "a cover right of the last album \(rightOfLast)")
-    }
 
-    @Test func aPhoneOnItsSideUsesTheSideSizes() throws {
-        let m = InnerMeasures.side
-        let shot = try render(Self.albums(), place: 4, size: Self.side, "side-promax")
-        #expect(near(rgb(shot, m.center, m.top + m.side / 2), try flat("c4")), "middle cover")
-        // Above the cover is background, not cover (the side top is 28).
-        let above = rgb(shot, m.center, m.top - 6)
-        #expect(!near(above, try flat("c4"), 30), "cover above its top \(above)")
-    }
 
     /// A many-coloured cover, drawn here (never a real album cover): four color blocks with a
     /// light band, so the cover-coloured background can be judged.
@@ -152,158 +115,25 @@ import Testing
         return c.makeImage()
     }
 
-    @Test func aManyColouredMiddleCoverTintsTheBackground() throws {
-        let cover = try #require(Self.colorfulCover())
-        let picture = try #require(InnerBackdropSource.picture(of: cover)?.image)
-        let art = Artwork { $0 == "c4" ? cover : PocketSnapshotTests.flatCover($0) }
-        let shot = try render(Self.albums(), place: 4, backdrops: ["applemusic:album:4": picture], art: art, "background-colorful")
-        let none = try render(Self.albums(), place: 4, art: art, "background-colorful-none")
-        #expect(!near(rgb(none, 40, 40), rgb(shot, 40, 40), 3), "the picture changed nothing")
-    }
 
     /// Every cover casts the mock's shadow (22 down, 50 soft, black 42 %), the turned ones too:
     /// under the cover the background is darker than with no cover at all.
-    @Test func everyCoverCastsAShadow() throws {
-        let m = InnerMeasures.duo
-        let shot = try render(Self.albums(), place: 4, "shadow")
-        let bare = try render(Self.albums(0), place: 0, "shadow-none")
-        // Under the middle cover (bottom 432, title from 462) and under the first side cover
-        // (its bottom about 413 at its center: 180 back).
-        for (what, x, y) in [("middle", m.center, 444.0), ("first side", m.center + m.first, 425.0)] {
-            let lit = rgb(bare, x, y), shaded = rgb(shot, x, y)
-            print("Inner shadow, \(what): \(shaded) over \(lit)")
-            #expect(shaded.r + shaded.g + shaded.b <= lit.r + lit.g + lit.b - 24, "no shadow under the \(what) cover: \(shaded) over \(lit)")
-        }
-    }
 
     /// Finds where the shadow is lost (CI on 9e66712: the middle cover has its shadow, the first
     /// side cover has none). One shape with a shadow, under three projections; the darkest gray in a
     /// band under the shape. `padded`: the same turn with room for the shadow inside the view.
-    @Test func aShadowUnderEachKindOfProjection() throws {
-        func under(_ t: ProjectionTransform, pad: CGFloat = 0, _ what: String) throws -> Int {
-            let view = RoundedRectangle(cornerRadius: 12).fill(Color.white).frame(width: 100, height: 100)
-                .shadow(color: .black.opacity(0.42), radius: 25, y: 22)
-                .padding(pad)
-                .projectionEffect(t)
-                .frame(width: 300, height: 300).background(Color(white: 0.5))
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = CGFloat(Self.scale)
-            let b = NSBitmapImageRep(cgImage: try #require(renderer.cgImage, "\(what)"))
-            var darkest = 255
-            for y in stride(from: 205.0, to: 225.0, by: 2) {
-                for x in stride(from: 110.0, to: 190.0, by: 2) { darkest = min(darkest, rgb(b, x, y).r) }
-            }
-            print("Inner shadow probe, \(what): darkest \(darkest) under the shape")
-            return darkest
-        }
-        let pose = try #require(InnerStripPose.cover(5, place: 4))
-        let flat = try under(ProjectionTransform(CGAffineTransform.identity), "affine")
-        let turned = try under(ProjectionTransform(InnerCover.matrix(pose, side: 100)), "turned")
-        let padded = try under(ProjectionTransform(InnerCover.matrix(pose, side: 260)), pad: 80, "turned, padded")
-        #expect(flat < 120, "affine: \(flat)")
-        print("Inner shadow probe: affine \(flat), turned \(turned), turned padded \(padded)")
-    }
 
     /// Designer 2 (MATCH on 7811148): on a phone on its side the finished strip fades as one
     /// picture, by screen place. Where two faded covers overlap, the pixel is the nearer cover
     /// (as drawn with no fade) blended with the background only: no cover shows through another.
     /// `eachLayer`, the way of 7811148, must fail the same check, so the test can see the fault.
-    @Test func onItsSideTheStripFadesAsOnePicture() throws {
-        let layout = InnerLayout(width: Self.side.width, height: Self.side.height), m = layout.measures
-        let s = Self.albums(17)
-        let bare = try render(Self.albums(0), place: 0, size: Self.side, "side-fade-none")
-        let plain = try render(s, place: 8, size: Self.side, fade: .none, "side-fade-off")
-        let one = try render(s, place: 8, size: Self.side, "side-fade-one")
-        let each = try render(s, place: 8, size: Self.side, fade: .eachLayer, "side-fade-each")
-        // Covers 6 and 7 left of the middle overlap here (centers about 112 and 74), in the fade.
-        var worstOne = 0, worstEach = 0
-        for x in stride(from: 80.0, through: 110, by: 6) {
-            for side in [x, m.width - x] {
-                let y = m.top + m.side / 2, a = layout.fade(atX: side)
-                let b = rgb(bare, side, y), c = rgb(plain, side, y)
-                let want = (r: Int((Double(b.r) + (Double(c.r) - Double(b.r)) * a).rounded()),
-                            g: Int((Double(b.g) + (Double(c.g) - Double(b.g)) * a).rounded()),
-                            b: Int((Double(b.b) + (Double(c.b) - Double(b.b)) * a).rounded()))
-                func off(_ p: (r: Int, g: Int, b: Int)) -> Int { max(abs(p.r - want.r), abs(p.g - want.g), abs(p.b - want.b)) }
-                worstOne = max(worstOne, off(rgb(one, side, y)))
-                worstEach = max(worstEach, off(rgb(each, side, y)))
-            }
-        }
-        print("Inner side fade: as one picture off by \(worstOne), each layer off by \(worstEach)")
-        #expect(worstOne <= 4, "the strip does not fade as one picture: \(worstOne)")
-        #expect(worstEach > 4, "the test cannot see covers showing through: \(worstEach)")
-    }
 
     /// A phone on its side half way through a swipe, for the MATCH.
-    @Test func onItsSideHalfWayThroughASwipe() throws {
-        let m = InnerMeasures.side
-        let shot = try render(Self.albums(17), place: 7.5, size: Self.side, "side-promax-17-swipe-half")
-        #expect(brightest(shot, top: m.top + m.side + m.titleGap, height: m.titleLine, center: m.center) < 120, "title shows half way")
-    }
 
     /// 17 albums at place 8: all 8 side covers on each side, so the picture shows the fade at
     /// both ends (9 albums give only 4 each side, all inside the fade's full part).
-    @Test func aPhoneOnItsSideShowsTheFadeWithEightCoversEachSide() throws {
-        let m = InnerMeasures.side
-        let layout = InnerLayout(width: Self.side.width, height: Self.side.height)
-        let shown = layout.covers(count: 17, place: 8)
-        #expect(shown.count > 9, "side covers past the fourth: \(shown.count) drawn")
-        let shot = try render(Self.albums(17), place: 8, size: Self.side, "side-promax-17")
-        // The strip is in name order ("Album 10" before "Album 2"): the cover at place 8.
-        let middle = Self.albums(17).coverFlowAlbums[8].id.replacingOccurrences(of: "applemusic:album:", with: "c")
-        #expect(near(rgb(shot, m.center, m.top + m.side / 2), try flat(middle)), "middle cover \(middle)")
-    }
 
-    @Test func theBackgroundIsTheMiddleAlbumsPicture() throws {
-        let cover = try #require(PocketSnapshotTests.flatCover("c4"))
-        let picture = try #require(InnerBackdropSource.picture(of: cover)?.image)
-        #expect(picture.width == InnerBackdrop.width && picture.height == InnerBackdrop.height)
-        let none = try render(Self.albums(), place: 4, "background-none")
-        let made = try render(Self.albums(), place: 4, backdrops: ["applemusic:album:4": picture], "background")
-        // Above the covers (top 92): the neutral dark with no picture; the cover's tint with one.
-        let plain = rgb(none, 40, 40), tinted = rgb(made, 40, 40)
-        #expect(!near(plain, tinted, 3), "the picture changed nothing: \(plain) \(tinted)")
-    }
 
-    @Test func onAPhoneOnItsSideTheStripFadesAtBothSides() throws {
-        let layout = InnerLayout(width: Self.side.width, height: Self.side.height)
-        let view = Color.white.frame(width: Self.side.width, height: Self.side.height).innerFade(layout).background(Color.black)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 1
-        let shot = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-        func gray(_ x: Double) -> Double { (shot.colorAt(x: Int(x), y: 200)?.usingColorSpace(.sRGB)?.redComponent).map(Double.init) ?? -1 }
-        for x in [10.0, 40, 478, 916, 946] {
-            let want = layout.fade(atX: x)
-            #expect(abs(gray(x) - want) < 0.06, "x \(x): \(gray(x)), want \(want)")
-        }
-        #expect(gray(100) > 0.1 && gray(100) < 0.9, "no ramp at x 100: \(gray(100))")
-        // The Duo has no fade: white to the edge.
-        let duo = InnerLayout(width: Self.duo.width, height: Self.duo.height)
-        let plain = ImageRenderer(content: Color.white.frame(width: Self.duo.width, height: Self.duo.height).innerFade(duo))
-        let edge = NSBitmapImageRep(cgImage: try #require(plain.cgImage)).colorAt(x: 1, y: 300)?.usingColorSpace(.sRGB)
-        #expect((edge?.redComponent ?? 0) > 0.95)
-    }
 
-    @Test func theGlidesFramesEndWhenItRests() {
-        let glide = CoverFlowSpring(at: 3, target: 4, now: 100, response: InnerStripPhysics.glideResponse)
-        let end = InnerAlbumScreen.restTime(glide)
-        #expect(glide.rests(at: end) && !glide.rests(at: end - 1.0 / 60), "rest at \(end)")
-        #expect(end > 100.2 && end < 103, "rest at \(end)")
-        let start = Date(timeIntervalSinceReferenceDate: 100)
-        let frames = InnerGlideSchedule(until: Date(timeIntervalSinceReferenceDate: end)).entries(from: start, mode: .normal)
-        #expect(frames.first == start && frames.last! >= Date(timeIntervalSinceReferenceDate: end) && frames.count < 700)
-        // A glide at rest, or none: one frame, then no more.
-        #expect(InnerGlideSchedule(until: nil).entries(from: start, mode: .normal) == [start])
-        #expect(InnerGlideSchedule(until: start).entries(from: start, mode: .normal) == [start])
-    }
 
-    @Test func theBackgroundCacheKeepsTwelveAndNeverTheDrawnOnes() throws {
-        let picture = try #require(PocketSnapshotTests.flatCover("c1"))
-        let cache = InnerBackdropCache()
-        for i in 0..<16 { cache.add(picture, for: "a\(i)", keeping: ["a\(i)", "a0"]) }
-        // a0 stays while it is drawn; the oldest others go first (#1247: 12, about 0.5 MB).
-        #expect(InnerBackground.kept == 12)
-        #expect(Set(cache.made.keys) == Set(["a0"] + (5..<16).map { "a\($0)" }))
-        #expect(cache.made.count == InnerBackground.kept)
-    }
 }

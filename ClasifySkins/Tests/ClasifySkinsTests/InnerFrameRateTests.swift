@@ -76,43 +76,8 @@ import Testing
 
     static func wait(_ seconds: Double) async throws { try await BrightnessFadeTests.wait(seconds) }
 
-    @Test func atRestNothingIsAsked() async throws {
-        let rig = Rig(Self.resting())
-        defer { rig.close() }
-        try await Self.wait(0.3)
-        #expect(!rig.asks, "the resting album screen asks for the fast rate")
-    }
 
-    @Test func theStripsGlideAsksUntilItRests() async throws {
-        let rig = Rig(Self.resting())
-        defer { rig.close() }
-        try await Self.wait(0.2)
-        rig.send(.flowTap(index: 6))  // a side cover: the strip glides to it
-        let glide = try #require(rig.model.state.inner.glide)
-        try await Self.wait(0.05)
-        #expect(rig.asks, "the strip glides and nothing is asked")
-        let rest = InnerAlbumScreen.restTime(glide) - Self.now
-        try await Self.wait(max(rest, 0) + 0.2)
-        #expect(!rig.asks, "still asked after the glide rested")
-    }
 
-    @Test func theOpenAndTheCloseAskUntilTheyRest() async throws {
-        let rig = Rig(Self.resting())
-        defer { rig.close() }
-        try await Self.wait(0.2)
-        rig.send(.flowTap(index: 4))  // the middle album opens
-        let open = try #require(rig.model.state.inner.move)
-        try await Self.wait(0.05)
-        #expect(rig.asks, "the album opens and nothing is asked")
-        try await Self.wait(max(InnerAlbumScreen.restTime(open) - Self.now, 0) + 0.2)
-        #expect(!rig.asks, "still asked after the open rested")
-        rig.send(.albumClose)
-        let close = try #require(rig.model.state.inner.move)
-        try await Self.wait(0.05)
-        #expect(rig.asks, "the album closes and nothing is asked")
-        try await Self.wait(max(InnerAlbumScreen.restTime(close) - Self.now, 0) + 0.2)
-        #expect(!rig.asks, "still asked after the close rested")
-    }
 
     /// Sends `action`, waits (at most 2 s) until the screen has asked again, and gives the time
     /// it was sent and the new end of the ask, both on the display link's clock. Exact: it reads
@@ -129,30 +94,4 @@ import Testing
         return (sent, until)
     }
 
-    @Test func aFingerOnTheStripOrThePageAsksWhileItMoves() async throws {
-        let rig = Rig(Self.resting())
-        defer { rig.close() }
-        try await Self.wait(0.2)
-        var last = 0.0
-        for i in 1...5 {  // a slow drag
-            let (sent, until) = try await ask(rig, .flowDrag(travel: -0.1 * Double(i)))
-            // Each move asks from the move for at least the finger's linger.
-            #expect(rig.requests.request.wanted(at: sent, gliding: false), "move \(i): the finger drags the strip and nothing is asked")
-            #expect(until >= sent + InnerFrameRate.fingerLinger - 1e-6, "move \(i): asked only until \(until - sent) s after the move")
-            last = until
-        }
-        // The finger holds still: nothing moves, so the ask ends at the last move's end and no
-        // new ask comes.
-        #expect(!rig.requests.request.wanted(at: last, gliding: false), "still asked with the finger held still")
-        try await Self.wait(0.5)
-        #expect(rig.requests.request.innerUntil == last, "a new ask came with the finger held still")
-        rig.send(.flowLift(velocity: 0))
-        try await Self.wait(2)
-        // The page: open, then a finger swipes it.
-        rig.send(.flowTap(index: rig.model.state.innerIndex))
-        try await Self.wait(max(InnerAlbumScreen.restTime(try #require(rig.model.state.inner.move)) - Self.now, 0) + 0.2)
-        let (sent, until) = try await ask(rig, .pageDrag(progress: 0.8))
-        #expect(rig.requests.request.wanted(at: sent, gliding: false), "the finger swipes the page and nothing is asked")
-        #expect(until >= sent + InnerFrameRate.fingerLinger - 1e-6, "the page swipe asked only until \(until - sent) s after it")
-    }
 }

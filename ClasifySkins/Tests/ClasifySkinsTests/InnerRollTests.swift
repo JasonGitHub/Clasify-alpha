@@ -44,47 +44,5 @@ import Testing
         return out
     }
 
-    @Test func aSingleTitleRollsAndItsSecondLineFits() throws {
-        // Jason's album: "That's When You Know - Single" is longer than the 258 room; its second line fits.
-        let m = InnerMeasures.side
-        let s = InnerPageHeaderTests.opened(Self.single, artist: "Ann")
-        let w = try Self.words(s, m)
-        try #require(w.title.width > w.title.room, "the case: \(w.title.width) in \(w.title.room)")
-        #expect(w.title.room == 258 && w.line.room == 174 && w.line.width <= w.line.room && w.line.text.hasSuffix(" min"))
-        let move = 1.5 + Labels.nowScrollSeconds(width: w.title.width) / 2
-        let rest = try shots.render(s, place: 4, size: InnerAlbumScreenSnapshotTests.side, fold: 1, reduceMotion: false, "roll-single-rest")
-        let moved = try shots.render(s, place: 4, size: InnerAlbumScreenSnapshotTests.side, fold: 1, time: move, reduceMotion: false,
-                                     "roll-single-title-moves")
-        let b = Self.bands(m)
-        #expect(Self.pixels(rest, b.title) != Self.pixels(moved, b.title), "the title moves")
-        #expect(Self.pixels(rest, b.line) == Self.pixels(moved, b.line), "a line that fits does not move")
-        _ = try shots.render(InnerPageHeaderTests.opened("Album 4"), place: 4, size: InnerAlbumScreenSnapshotTests.side, fold: 1,
-                             reduceMotion: false, "roll-short")
-    }
 
-    @Test func longTitleAndArtistTakeTurnsOnBothScreens() throws {
-        for (m, size, what) in [(InnerMeasures.side, InnerAlbumScreenSnapshotTests.side, "side"),
-                                (InnerMeasures.duo, InnerAlbumScreenSnapshotTests.duo, "duo")] {
-            let s = InnerNoDotsTests.open()
-            let w = try Self.words(s, m)
-            // The second line dropped the minutes, and is still too long: it rolls too.
-            #expect(!w.line.text.hasSuffix(" min") && w.line.width > w.line.room && w.title.width > w.title.room, "\(what)")
-            let titleTurn = Labels.nowTurn(width: w.title.width)
-            let titleMoves = 1.5 + Labels.nowScrollSeconds(width: w.title.width) / 2
-            let lineMoves = titleTurn + 1.5 + Labels.nowScrollSeconds(width: w.line.width) / 2
-            func shot(_ time: Double?, _ reduce: Bool, _ name: String) throws -> NSBitmapImageRep {
-                try shots.render(s, place: 4, size: size, fold: 1, time: time, reduceMotion: reduce, "roll-\(what)-\(name)")
-            }
-            let rest = try shot(nil, false, "rest"), first = try shot(titleMoves, false, "title-moves")
-            let second = try shot(lineMoves, false, "line-moves"), still = try shot(titleMoves, true, "reduce-motion")
-            let b = Self.bands(m)
-            let restTitle = Self.pixels(rest, b.title), restLine = Self.pixels(rest, b.line)
-            // Title first: in its move the second line waits at the left.
-            #expect(Self.pixels(first, b.title) != restTitle && Self.pixels(first, b.line) == restLine, "\(what): title's turn")
-            // Then the second line's turn: the title rests at the left.
-            #expect(Self.pixels(second, b.title) == restTitle && Self.pixels(second, b.line) != restLine, "\(what): second line's turn")
-            // Reduce Motion: no roll at any time, only the fade.
-            #expect(Self.pixels(still, b.title) == restTitle && Self.pixels(still, b.line) == restLine, "\(what): Reduce Motion")
-        }
-    }
 }

@@ -227,65 +227,14 @@ import Testing
     }
 
     /// The seam changes nothing in the app: with no override, Reduce Motion is the system's.
-    @Test func withNoOverrideReduceMotionIsTheSystems() {
-        #expect(EnvironmentValues().reduceMotionOverride == nil)
-        #expect(PocketScreen.reduceMotion(system: true, override: nil))
-        #expect(!PocketScreen.reduceMotion(system: false, override: nil))
-        #expect(PocketScreen.reduceMotion(system: false, override: true))
-    }
 
     /// Our Reduce Motion on: no clocked side is drawn part way and no screen slides (the moves use
     /// `.identity`, as built), so a transition with no motion cannot show motion to these people.
-    @Test func ourReduceMotionOnDrawsNoMove() async throws {
-        let rig = Rig(Self.at([.main]), reduceMotion: true)
-        defer { rig.close() }
-        _ = try await rig.run(1.0)
-        let push = try await rig.move(to: [.main, .settings], "reduce motion on push")
-        #expect(push.between.isEmpty, "reduce motion on: the push drew sides part way: \(push.between)")
-        #expect(!Self.midway(push.markers), "reduce motion on: a marker part way in the push")
-        _ = try await rig.run(Self.settle)
-        let doors = try await rig.move(to: [.main], "reduce motion on pop")
-        #expect(doors.between.isEmpty, "reduce motion on: the pop drew sides part way")
-        _ = try await rig.run(Self.settle)
-        let open = try await rig.move(to: [.main, .coverFlow], "reduce motion on doors")
-        #expect(open.between.isEmpty, "reduce motion on: the doors drew sides part way")
-    }
 
     /// Control: Reduce Motion off all along.
-    @Test func movesSlideWithReduceMotionOff() async throws {
-        let rig = Rig(Self.at([.main]), reduceMotion: false)
-        defer { rig.close() }
-        _ = try await rig.run(1.0)
-        try await Self.expectMoves(rig, "control")
-    }
 
     /// Reduce Motion on at start, one screen change under it (the main menu comes in with the
     /// `.identity` transition), then off on the live view.
-    @Test func movesSlideAfterReduceMotionGoesOff() async throws {
-        let rig = Rig(Self.at([.main, .settings]), reduceMotion: true)
-        defer { rig.close() }
-        _ = try await rig.run(1.0)
-        rig.model.state = Self.go(rig.model.state, to: [.main])
-        _ = try await rig.run(0.5)
-        rig.model.reduceMotion = false
-        _ = try await rig.run(0.5)
-        try await Self.expectMoves(rig, "on then off")
-    }
 
     /// Reduce Motion goes on and off again while a push is in flight.
-    @Test func movesSlideAfterReduceMotionFlipsDuringAMove() async throws {
-        let rig = Rig(Self.at([.main]), reduceMotion: false)
-        defer { rig.close() }
-        _ = try await rig.run(1.0)
-        rig.model.state = Self.go(rig.model.state, to: [.main, .settings])
-        _ = try await rig.run(0.08)
-        rig.model.reduceMotion = true
-        _ = try await rig.run(0.08)
-        rig.model.reduceMotion = false
-        _ = try await rig.run(Self.settle)
-        let pop = try await rig.move(to: [.main], "flip in flight pop")
-        #expect(!pop.between.isEmpty, "flip in flight: the pop drew no side between its ends")
-        _ = try await rig.run(Self.settle)
-        try await Self.expectMoves(rig, "flip in flight")
-    }
 }

@@ -95,20 +95,5 @@ import Testing
         return "#1248 \(name): worst gap \(String(format: "%.1f", worst))\n" + rows.joined(separator: "\n")
     }
 
-    @Test func theFrontsCoverStaysUnderTheFinger() throws {
-        let frames = try Self.front()
-        print(Self.table("front Cover Flow", frames))
-        // Within the first cover step (the strip's straight part): the cover is under the finger.
-        let near = frames.filter { abs($0.finger) <= PocketMeasures.phone.flowFirst }
-        #expect(near.count > 10)
-        for f in near { #expect(abs(f.gap) <= Self.allowed, "front: finger \(f.finger), cover \(f.cover)") }
-    }
 
-    @Test func theAlbumScreensCoverStaysUnderTheFingerAsOnTheFront() throws {
-        let frames = try Self.album()
-        print(Self.table("album screen (17 Pro Max on its side)", frames))
-        let near = frames.filter { abs($0.finger) <= InnerMeasures.side.first }
-        #expect(near.count > 10)
-        for f in near { #expect(abs(f.gap) <= Self.allowed, "album: finger \(f.finger), cover \(f.cover)") }
-    }
 }

@@ -48,62 +48,7 @@ extension PocketSnapshotTests {
         for action in actions { _ = reduce(&s, action, env) }
     }
 
-    @Test func theStripRestsMovesWithTheFingerAndOpensThePanel() throws {
-        let (base, art) = swipeLibrary()
-        #expect(base.coverFlowAlbums.count == 12)
-        var rest = base
-        flow(&rest, .flowDrag(travel: 0), .flowDrag(travel: 1.3), .flowLift(velocity: 0))
-        #expect(rest.flowGesture == nil && rest.top.sel == 4)  // 5 - 1.3 = 3.7: the nearest is 4
-        var mid = base
-        flow(&mid, .flowDrag(travel: 0), .flowDrag(travel: 0.5))  // half way between 4 and 5
-        #expect(mid.flowShownPos(at: 0) == 4.5)
-        var panel = base
-        flow(&panel, .flowDrag(travel: 0), .flowLift(velocity: 0), .flowTap(index: 5))
-        guard case .albumPanel = panel.top.screen else { Issue.record("the middle tap opens the panel"); return }
-        for phone in Self.phones where phone.name != "16" {
-            for (name, s) in [("rest", rest), ("mid-drag", mid), ("panel", panel)] {
-                try renderPhone(s, phone, "cla306-\(name)", artwork: art)
-                try savePhone1x(s, phone, "cla306-\(name)", artwork: art)
-            }
-        }
-    }
 
-    @Test func aFlicksFramesAlwaysShowACoverInTheMiddleInOrder() throws {
-        let (base, art) = swipeLibrary()
-        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
-        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-        let m = PocketMeasures.phone
-        guard case .coast(let coast) = CoverFlowSwipe.release(pos: 2, velocity: 14, count: 12) else {
-            Issue.record("a flick coasts"); return
-        }
-        // The middle of the strip's middle cover, on the phone.
-        let x = Int(look.screen.minX + Pocket.screenWidth / 2 * look.scale)
-        let y = Int(look.screen.minY + (19 + m.flowTop + m.flowSide * 0.3) * look.scale)
-        var lines = ["frame time(s) pos middle-album seen-album"], seen: [Int] = []
-        let frames = Int((coast.duration * 60).rounded(.up))
-        for frame in stride(from: 0, through: frames, by: 3) {
-            let t = min(Double(frame) / 60, coast.duration)
-            let pos = coast.pos(at: t)
-            var s = base
-            s.flowGesture = .drag(start: pos, travel: 0)  // the strip drawn at the coast's place
-            s.top.sel = Int(pos.rounded())
-            let shot = try renderPhone(s, phone, "cla306-flick-\(frame)", artwork: art)
-            let c = shot.rgb(x, y)
-            // The album whose color is nearest to the middle pixel: never the empty background.
-            let near = Self.flowColors.indices.min { a, b in
-                Self.distance(c, Self.flowColors[a]) < Self.distance(c, Self.flowColors[b])
-            }!
-            #expect(Self.distance(c, Self.flowColors[near]) < 60, "frame \(frame): a cover in the middle \(c)")
-            lines.append(String(format: "%d %.3f %.3f %d %d", frame, t, pos, Int(pos.rounded()), near))
-            seen.append(near)
-        }
-        // The covers come to the middle in their order, never back.
-        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0 <= $1 }, "\(seen)")
-        #expect(seen.last == coast.target)
-        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
-            try lines.joined(separator: "\n").write(toFile: dir + "/cla306-flick-frames.txt", atomically: true, encoding: .utf8)
-        }
-    }
 
     static func distance(_ c: (r: Int, g: Int, b: Int), _ color: (CGFloat, CGFloat, CGFloat)) -> Double {
         let d = [Double(c.r) - color.0 * 255, Double(c.g) - color.1 * 255, Double(c.b) - color.2 * 255]

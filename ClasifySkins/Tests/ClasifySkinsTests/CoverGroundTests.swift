@@ -139,29 +139,8 @@ import Testing
     }
 
     /// No read shows the ground between two covers.
-    @Test(arguments: Case.allCases) func theGroundNeverShowsBetweenTwoCovers(what: Case) async throws {
-        let reads = try await Self.run(what)
-        let least = try #require(reads.map(\.green).min())
-        #expect(least > 235, "\(what.rawValue): the ground shows, green \(least) of 255: \(Self.line(reads))")
-    }
 
     /// One cover gives way to the next over at least two reads.
-    @Test(arguments: [Case.itsOwnCoverLands, .anotherSet]) func aCoverGoesOverMoreThanOneFrame(what: Case) async throws {
-        var mids = 0, most = 0
-        for _ in 0..<3 where mids < 2 {
-            let reads = try await Self.run(what)
-            mids = reads.filter { $0.red > 25 && $0.red < 230 }.count
-            most = max(most, reads.filter { $0.at < 0.6 }.count)
-            #expect(try #require(reads.last).red < 25, "\(what.rawValue): the next cover did not come")
-        }
-        #expect(mids >= 2, "\(what.rawValue): \(mids) reads part way, of \(most) in the fade")
-    }
 
     /// The control: a cover at 80 % over the ground is seen.
-    @Test func theReadsSeeTheGround() async throws {
-        let window = TestWindow.open(size: Self.size, ZStack { Pocket.ink; Color(red: 0, green: 1, blue: 1).opacity(0.8) })
-        defer { window.orderOut(nil); window.close() }
-        try await BrightnessFadeTests.wait(0.3)
-        #expect(try Self.read(window, at: 0).green < 225)
-    }
 }

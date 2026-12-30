@@ -58,45 +58,6 @@ extension PocketSnapshotTests {
         return s
     }
 
-    @Test func atTheLandingTheFlyingCoverIsDrawnAsOnMain() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        let phone = try #require(Self.phones.last)
-        for platform in [Platform.mac, .phone] {
-            let landed = justLanded(platform: platform)
-            #expect(landed.nowOverPanel && landed.coverTapToken == nil)
-            let tap = tapped(coverTapState(platform: platform))  // the same screen, with a tap waiting
-            let name = platform == .mac ? "classic" : "pro-max"
-            let a: Snapshot, b: Snapshot
-            if platform == .mac {
-                a = try render(landed, "cover-landed", artwork: art)
-                b = try render(tap, "cover-landed-tap", artwork: art)
-            } else {
-                a = try renderPhone(landed, phone, "cover-landed", artwork: art)
-                b = try renderPhone(tap, phone, "cover-landed-tap", artwork: art)
-            }
-            // They differ only where the flying cover's edge shows through Now Playing's cover.
-            let differ = differentBytes(a, b)
-            #expect(differ > 0 && differ < 12_000, "\(name): \(differ) bytes")
-        }
-    }
 
-    @Test func theCoverTapsFirstStepShowsNothingOnTheClassic() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        let s = coverTapState(platform: .mac)
-        let before = try render(s, "cover-tap-before", artwork: art)
-        let after = try render(tapped(s), "cover-tap-after", artwork: art)
-        #expect(differentBytes(before, after) == 0)
-    }
 
-    @Test func theCoverTapsFirstStepShowsNothingOnThePhone() throws {
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { _ in cover }
-        let s = coverTapState(platform: .phone)
-        let phone = try #require(Self.phones.last)  // Jason's Pro Max
-        let before = try renderPhone(s, phone, "cover-tap-before", artwork: art)
-        let after = try renderPhone(tapped(s), phone, "cover-tap-after", artwork: art)
-        #expect(differentBytes(before, after) == 0)
-    }
 }

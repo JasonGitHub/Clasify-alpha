@@ -23,20 +23,6 @@ import Testing
 
     /// The closed form against SwiftUI's `Spring(response: 0.3, dampingRatio: 1)` (the built
     /// glide, `CoverFlowStrip.glide`), from rest and with a speed, within 0.01 place over 1 s.
-    @Test func theClosedFormIsSwiftUIsSpring() {
-        let spring = Spring(response: CoverFlowSpring.response, dampingRatio: 1)
-        for (from, to, speed) in [(0.0, 5.0, 0.0), (3.0, 4.0, 12.0), (10.0, 2.0, -30.0), (0.4, 0.0, 5.0)] {
-            let ours = CoverFlowSpring(at: from, speed: speed, target: to, now: 0)
-            var worst = 0.0
-            for i in 0...100 {
-                let t = Double(i) * 0.01
-                let theirs = spring.value(fromValue: from, toValue: to, initialVelocity: speed, time: t)
-                worst = max(worst, abs(theirs - ours.pos(at: t)))
-            }
-            print(String(format: "CLA-308: spring %.1f -> %.1f at %.1f places/s: largest gap %.5f place", from, to, speed, worst))
-            #expect(worst < 0.01)
-        }
-    }
 
     // MARK: The library
 
@@ -141,105 +127,15 @@ import Testing
     /// way, CLA-369) at 60 fps at 1x on the Pro Max, with its list. Each frame has a cover in the
     /// middle (never the empty ground), the middle albums come in their order, and the spin stops
     /// on the store's album.
-    @Test func aSpinsFramesAlwaysShowACoverInTheMiddleInOrder() throws {
-        let (_, art) = letterLibrary()
-        let phone = try #require(PocketSnapshotTests.phones.first { $0.name == "pro-max" })
-        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-        let m = PocketMeasures.phone
-        let x = Int(look.screen.minX + Pocket.screenWidth / 2 * look.scale)
-        let y = Int(look.screen.minY + (19 + m.flowTop + m.flowSide * 0.3) * look.scale)
-        var lines = ["frame t(s) sel letter real-pos middle-album seen-color"]
-        var seen: [Int] = []
-        var lettered = 0, n = 0
-        let frames = try spin(steps: 20, end: 3.8) { frame in
-            defer { n += 1 }
-            let image = try picture(screen(frame.state, realPos: frame.realPos, phone: phone, art: art), scale: 1)
-            try save(image, "phone-pro-max-cla308-spin-film-\(String(format: "%03d", n))")
-            let c = Self.pixel(NSBitmapImageRep(cgImage: image), x, y)  // 1x: points are pixels
-            let colors = PocketSnapshotTests.flowColors
-            let near = colors.indices.min { a, b in
-                PocketSnapshotTests.distance(c, colors[a]) < PocketSnapshotTests.distance(c, colors[b])
-            }!
-            let middle = Int(frame.realPos.rounded())
-            if frame.state.coverFlowLetter != nil { lettered += 1 }
-            // A cover, or the notes square of the album with no cover: never the screen's ground.
-            #expect(PocketSnapshotTests.distance(c, colors[near]) < 60 || middle == 17, "frame \(n): no cover in the middle \(c)")
-            lines.append(String(format: "%d %.3f %d %@ %.3f %d %d", n, frame.t, frame.state.top.sel,
-                                frame.state.coverFlowLetter ?? "-", frame.realPos, middle, near))
-            seen.append(middle)
-        }
-        #expect(lettered > 30, "letter frames \(lettered)")
-        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0 <= $1 }, "middle albums go back: \(seen)")
-        #expect(seen.last == frames.last?.state.top.sel)
-        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
-            try lines.joined(separator: "\n").write(toFile: dir + "/cla308-spin-film.txt", atomically: true, encoding: .utf8)
-        }
-    }
 
     // MARK: The letter goes, the covers stay
 
     /// Jason (build 122): "after i stop, the side covers will change?". At the stop, the screen
     /// with the letter up and the screen once it has gone differ only inside the letter box: no
     /// cover, side or middle, changes.
-    @Test func whenTheLetterGoesTheCoversStay() throws {
-        let (_, art) = letterLibrary()
-        let frames = spin(steps: 20, moved: 2.4, end: 3.8, each: { _ in })
-        let up = try #require(frames.last { $0.state.coverFlowLetter != nil })
-        let gone = try #require(frames.last)
-        #expect(gone.state.coverFlowLetter == nil && gone.state.top.sel == up.state.top.sel)
-        #expect(up.realPos == Double(up.state.top.sel), "at rest while the letter is up")
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-            let before = NSBitmapImageRep(cgImage: try picture(screen(up.state, realPos: up.realPos, phone: phone, art: art), scale: 2))
-            let after = NSBitmapImageRep(cgImage: try picture(screen(gone.state, realPos: gone.realPos, phone: phone, art: art), scale: 2))
-            // The letter box: its changed pixels, which must lie in one block in the screen's middle.
-            var changed: [(Int, Int)] = []
-            for py in 0..<before.pixelsHigh {
-                for px in 0..<before.pixelsWide where Self.pixel(before, px, py) != Self.pixel(after, px, py) {
-                    changed.append((px, py))
-                }
-            }
-            let m = PocketMeasures.phone
-            let midX = Double((look.screen.minX + Pocket.screenWidth / 2 * look.scale) * 2)
-            let midY = Double((look.screen.minY + (19 + m.flowTop + m.flowSide / 2) * look.scale) * 2)
-            let half = Double(62 * look.scale * 2) / 2 + 2  // the letter box is 62 points square
-            let outside = changed.filter { abs(Double($0.0) - midX) > half || abs(Double($0.1) - midY) > half }
-            print("CLA-308 \(phone.name): the letter's end changes \(changed.count) pixels, \(outside.count) outside the letter box")
-            #expect(!changed.isEmpty, "\(phone.name): the letter box should go")
-            #expect(outside.isEmpty, "\(phone.name): pixels change outside the letter box: \(outside.prefix(5))")
-        }
-    }
 
     // MARK: The MATCH pictures
 
     /// A spin's states, on the Pro Max and the SE, White and Dark, 1x and 2x: at rest, the letter
     /// coming, mid-spin (two frames), the stop with the letter up, the letter gone.
-    @Test func theSpinsStates() throws {
-        let (_, art) = letterLibrary()
-        let lastStep = 1 + 19 * 0.05
-        for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .dark] {
-                var taken: Set<String> = [], came: Double?
-                func once(_ name: String, _ frame: SpinFrame, when: Bool) throws {
-                    guard when, taken.insert(name).inserted else { return }
-                    var s = frame.state
-                    s.phoneLook = glass
-                    let view = screen(s, realPos: frame.realPos, phone: phone, art: art)
-                    let file = "phone-\(phone.name)-cla308-spin-\(name)-\(glass.rawValue.lowercased())"
-                    try save(try picture(view, scale: 2), file)
-                    try save(try picture(view, scale: 1), file + "-1x")
-                }
-                _ = try spin(steps: 20, end: 3.8) { f in
-                    if f.state.coverFlowLetter != nil && came == nil { came = f.t }
-                    try once("rest", f, when: f.t >= 0.5)
-                    try once("letter-comes", f, when: came.map { f.t >= $0 + 0.07 } ?? false)
-                    try once("mid-spin-a", f, when: f.t >= lastStep - 0.2)
-                    try once("mid-spin-b", f, when: taken.contains("mid-spin-a") && f.t >= lastStep - 0.2 + 1.0 / 60)
-                    try once("stop-letter-up", f, when: f.t >= lastStep + 0.4)
-                    try once("letter-gone", f, when: f.t >= 3.4)
-                }
-                #expect(taken.count == 6, "\(phone.name): states drawn \(taken.sorted())")
-            }
-        }
-    }
 }

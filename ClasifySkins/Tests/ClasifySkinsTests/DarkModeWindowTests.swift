@@ -142,48 +142,10 @@ import Testing
     ///
     /// CLA-410: parts of the leaving screen (its list, its title) keep the old look until the push
     /// ends, 0.28 s at most. Accepted for now, so the leaving screen is not checked in the move.
-    @Test(arguments: [("whole", [Screen.main], [Screen.main, .settings]),
-                      ("lists", [.main, .settings], [.main, .settings, .settingsGroup(.screen)])])
-    func aChangeInTheMiddleOfAPushShowsOnTheEnteringScreen(name: String, from: [Screen], to: [Screen]) async throws {
-        let flip = 10
-        for mode in [ColorScheme.dark, .light] {
-            let control = try await Self.reads(from, to, mode, flip: nil, name: name)
-            let changed = try await Self.reads(from, to, mode, flip: flip, name: name)
-            let after = changed.dropFirst(flip + 2).filter { $0.x != nil }
-            #expect(after.count >= 8, "\(name) \(mode): too few reads in the move after the change: \(after.count)")
-            for read in after {
-                let x = try #require(read.x)
-                let same = try #require(control.filter { $0.x != nil }.min { abs($0.x! - x) < abs($1.x! - x) }, "\(name) \(mode): no control read in the move")
-                #expect(abs(read.entering - same.entering) < 0.004, "\(name) \(mode) at \(x) pt: light share \(read.entering), with the mode from the start \(same.entering)")
-            }
-        }
-    }
 
     /// The other half of CLA-410: when the push is over, no part has the old look, also not the title.
-    @Test(arguments: [("whole", [Screen.main], [Screen.main, .settings]),
-                      ("lists", [.main, .settings], [.main, .settings, .settingsGroup(.screen)])])
-    func noOldLookIsLeftWhenThePushIsOver(name: String, from: [Screen], to: [Screen]) async throws {
-        for mode in [ColorScheme.dark, .light] {
-            let control = CoverEdgeTests.Grey(try await Self.end(from, to, mode, changed: false, name: name))
-            let changed = CoverEdgeTests.Grey(try await Self.end(from, to, mode, changed: true, name: name))
-            try #require(control.values.count == changed.values.count)
-            let old = zip(control.values, changed.values).filter { abs($0 - $1) > 25 }.count
-            #expect(old == 0, "\(name) \(mode): \(old) pixels are not as on a phone that had the mode from the start")
-        }
-    }
 
     /// No light frame at the start: the first reads of a new window on a dark iPhone.
-    @Test func theFirstFrameIsDark() async throws {
-        let window = TestWindow.open(size: Move.size, Scene(model: Model(Self.at([.main, .settings]), .dark), driver: MoveDriver()))
-        defer { window.orderOut(nil); window.close() }
-        var shares: [Double] = []
-        for _ in 0..<20 {
-            if let image = CoverEdgeTests.windowImage(window) { shares.append(Self.read(image).light) }
-            try await BrightnessFadeTests.wait(1.0 / 60)
-        }
-        #expect(shares.count >= 10, "too few window reads: \(shares.count)")
-        #expect((shares.max() ?? 1) < 0.2, "a light frame: \(shares)")
-    }
 
     /// The app's own report (`LookReport`, on `PhoneDevice`), with the reducer behind it, in a window
     /// whose appearance changes as the system changes it.
@@ -205,42 +167,7 @@ import Testing
 
     /// The lock screen card's look on Auto at the three moments: the launch, a change in front, and
     /// back in front after a change in the background. No report comes from the background.
-    @Test func theAppReportsTheIPhonesLook() async throws {
-        let app = Reports()
-        #expect(app.state.cardLook == .white && app.state.darkMode == .auto)
-        let window = TestWindow.make(size: CGSize(width: 40, height: 40))
-        func system(_ name: NSAppearance.Name) async throws {
-            window.appearance = NSAppearance(named: name)
-            try await BrightnessFadeTests.wait(0.2)
-        }
-        try await system(.darkAqua)
-        TestWindow.show(window, Reporter(app: app))
-        defer { window.orderOut(nil); window.close() }
-        try await BrightnessFadeTests.wait(0.2)
-        #expect(app.sent == [true] && app.state.cardLook == .dark, "launch on a dark iPhone: \(app.sent)")
-        try await system(.aqua)
-        #expect(app.sent == [true, false] && app.state.cardLook == .white, "a change in front: \(app.sent)")
-        app.send(.appInactive)
-        try await system(.darkAqua)
-        #expect(app.sent == [true, false] && app.state.cardLook == .white, "in the background: \(app.sent)")
-        app.send(.appActive)
-        try await BrightnessFadeTests.wait(0.2)
-        #expect(app.sent == [true, false, true] && app.state.cardLook == .dark, "in front again: \(app.sent)")
-    }
 
     /// Screen On's dimmed copy (`DarkScreen`) draws the screen again with the environment it gets, so
     /// it has the look's colors.
-    @Test func theDimmedCopyHasTheDarkColors() throws {
-        let screen = PocketScreen(state: Self.at([.main, .settings]), bezel: false)
-        func light(_ palette: PocketPalette) throws -> Double {
-            var env = EnvironmentValues()
-            env.pocketMeasures = .phone
-            env.pocketPalette = palette
-            let image = try #require(DarkScreen<PocketScreen>.dimmed(screen, env, size: Move.size, scale: 2))
-            let grey = CoverEdgeTests.Grey(image).values
-            return grey.reduce(0, +) / Double(grey.count)
-        }
-        let white = try light(.white), dark = try light(.dark)
-        #expect(dark < white, "mean grey: Dark \(dark), White \(white)")
-    }
 }

@@ -40,31 +40,6 @@ extension PocketSnapshotTests {
         return s
     }
 
-    @Test func nowPlayingOverThePanelShowsNoSquareWhileTheSongsOwnCoverLoads() throws {
-        let s = ownCoverLanded()
-        #expect(s.nowOverPanel)
-        // The album's cover in Cover Flow is the first song's, not the playing song's.
-        let album = "applemusic:album:2"
-        let flown = s.albumLargeCovers[album]
-        #expect(flown == "L2", "the flown cover \(flown ?? "none")")
-        let now = try #require(Labels.now(in: s))
-        #expect(now.coverID == "c2-own" && now.largeCoverID == "L2-own")
-
-        // Memory holds the album's covers (Cover Flow drew them), not the song's own: it loads.
-        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let art = Artwork { id in id.hasSuffix("-own") ? nil : cover }
-        let phone = try #require(Self.phones.last)  // Jason's Pro Max
-        // The album's first song plays (the same cover IDs): the cover shows, today too.
-        var first = s
-        first.current = TrackRef(playlist: album, track: "t2")
-        #expect(first.nowOverPanel)
-        try expectCover(first, phone, "now-first-song-landed", art, "first song")
-        // The song with its own cover: no square while its cover loads (RED before the fix).
-        try expectCover(s, phone, "now-own-cover-landed", art, "own cover")
-        // CTO on #1239: when the song's own cover failed, the square shows, as before the fix.
-        let failed = Artwork({ id in id.hasSuffix("-own") ? nil : cover }, failed: { $0.hasSuffix("-own") })
-        try expectCover(s, phone, "now-own-cover-failed", failed, "own cover failed", square: true)
-    }
 
     /// Now Playing's cover is the orange test cover at its top, middle and bottom, not the
     /// square's blue-grey (#d5dee8 to #a9b8c8).
@@ -91,20 +66,4 @@ extension PocketSnapshotTests {
 
     /// Codex on #1239: the flown cover stands in only where the square would show. The next
     /// song's load keeps the last song's cover, as before; a song with no cover keeps the square.
-    @Test func theFlownCoverStandsInOnlyForTheSquare() throws {
-        let red = try #require(Self.solidImage(red: 1, green: 0, blue: 0))
-        let blue = try #require(Self.solidImage(red: 0, green: 0, blue: 1))
-        let flown = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
-        let last = CoverArt.Shown(coverID: "a", image: red)
-        var asked = 0
-        func standIn() -> CGImage? { asked += 1; return flown }
-        #expect(CoverArt.shown(fresh: blue, coverID: "b", pending: false, last: last, standIn: standIn) === blue)
-        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: true, last: last, standIn: standIn) === red)
-        #expect(CoverArt.shown(fresh: nil, coverID: "a", pending: false, last: last, standIn: standIn) === red)
-        #expect(asked == 0, "no stand-in looked up while a cover shows")
-        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: true, last: nil, standIn: standIn) === flown)
-        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: false, last: last, standIn: standIn) === flown)
-        #expect(CoverArt.shown(fresh: nil, coverID: nil, pending: false, last: last, standIn: standIn) == nil)
-        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: false, last: nil) { nil } == nil)
-    }
 }

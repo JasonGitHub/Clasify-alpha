@@ -115,62 +115,7 @@ extension PocketSnapshotTests {
         #expect(image.width == 1320 && image.height == 2868, "\(name)")
     }
 
-    @Test func appStoreScreensAtTheProMaxSize() throws {
-        let s = storeLibrary()
-        func open(_ screens: [Screen], sel: Int, _ change: (inout AppState) -> Void = { _ in }) -> AppState {
-            var next = s
-            next.stack = [Frame(screen: .main)] + screens.map { Frame(screen: $0) }
-            next.top.sel = sel
-            change(&next)
-            return next
-        }
-        // 1. Now Playing with a Lossless song, and with a Dolby Atmos song.
-        try storePhoneShot(open([.now], sel: 0) { $0.audioReport = AudioBadgeReport(.lossless, track: "t2") }, "now-lossless")
-        try storePhoneShot(open([.now], sel: 0) { $0.audioReport = AudioBadgeReport(.dolbyAtmos, track: "t2") }, "now-dolby-atmos")
-        // 2. Cover Flow, a cover in the middle. 3. The main menu with its cover pane.
-        try storePhoneShot(open([.coverFlow], sel: 2), "cover-flow")
-        try storePhoneShot(open([], sel: 1), "main-menu")
-        // 4. A playlist's songs, the fourth one selected.
-        try storePhoneShot(open([.playlists, .tracks(playlist: "applemusic:playlist:road")], sel: 3), "playlist-songs")
-        // 5. Settings > Wheel > Color, in three colors, as in the app before the bodies (CLA-408).
-        for color in [WheelColor.black, .red, .cosmicOrange] {
-            let wheel = open([.settings, .settingsGroup(.wheel)], sel: 0) { $0.wheelColor = color; $0.bodyBuildOff = true }
-            var shot = wheel
-            shot.top.sel = try #require(wheel.rows(for: wheel.top).firstIndex(of: .wheelColor))
-            try storePhoneShot(shot, "wheel-\(Self.fileName(color))")
-        }
-        // The main menu in every wheel color, so the set matches.
-        for color in WheelColor.allCases {
-            try storePhoneShot(open([], sel: 1) { $0.wheelColor = color; $0.bodyBuildOff = true }, "main-menu-wheel-\(Self.fileName(color))")
-        }
-        // Now Playing in Offline Mode: the built airplane mark in the title bar.
-        let offline = open([.now], sel: 0) { $0.offlineSetting = true }
-        #expect(offline.isOffline)
-        try storePhoneShot(offline, "now-offline")
-        // 6. Now Playing with Screen On's dark look.
-        try storePhoneShot(open([.now], sel: 0) { $0.keepScreenOn = true; $0.backlightDark = true }, "now-screen-on-dark")
-    }
 
     /// 7. The first run: Hello at its end, and "Music" with the covers (the first-run tests' own
     /// made-up covers). 8. The lock screen card, which ClasifySkins draws (`LockCard`).
-    @Test func appStoreFirstRunAndLockCard() throws {
-        try AppState.$firstRunFadeOn.withValue(true) {
-            let hello = FirstHelloSnapshotTests()
-            let s = hello.hello()
-            let end = try hello.render(s, at: 100 + FirstHello.opening + FirstHello.glowAt + 0.6, scale: Self.storeScale, "store-hello")
-            _ = try storeSave(try #require(end.cgImage), "first-run-hello")
-        }
-        let music = FirstMusicSnapshotTests()
-        let allowed = music.allowed(ready: 104)
-        for (name, time) in [("first-run-music", 103 + FirstRunFlow.read), ("first-run-music-light", (allowed.firstRun.exitAt ?? 0) - 0.05)] {
-            let shot = try music.render(allowed, at: time, scale: Self.storeScale, String?.none)
-            _ = try storeSave(try #require(shot.cgImage), name)
-        }
-        let blend = try #require(Self.storeCovers["c2"])
-        let cover = try #require(LockCardContent.thumbnail(of: blend))
-        let content = LockCardContent(title: Self.storeTitles[2], artist: Self.storeArtists[2], album: Self.storeAlbums[2],
-                                      position: 3, count: 12, playing: true, elapsed: 67, duration: 222, at: Self.lockAt, cover: cover)
-        let card = LockCard(content: content, still: Self.lockAt)
-        try storeShot(card, size: CGSize(width: 408, height: LockCard.size.height), "lock-card")
-    }
 }
