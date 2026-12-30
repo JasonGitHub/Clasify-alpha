@@ -16,6 +16,7 @@ extension AppState {
     /// Up to `mainArtCount` albums, each cover once, in a random order that `artSeed` sets.
     /// With none of these, the playing track's cover. Tracks with no cover are left out.
     public mutating func refreshArt() {
+        artHeld = false
         let playing = current.flatMap { track($0) }.flatMap { $0.coverID == nil ? nil : $0 }
         let liked = tracks(in: albumsList)
         let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365
@@ -41,8 +42,11 @@ extension AppState {
             // the pool grows with each library read, and a bigger pool gave another set each time.
             // A full set that shows stays while all its covers are still in the pool; the new ones
             // join at the next set (`renewArt`).
-            if artPicked == artSeed, mainArt.count == mainArtCount,
+            // CLA-434: a set with room stays too while it still fades in; it takes the new ones after that.
+            let full = mainArt.count == mainArtCount
+            if artPicked == artSeed, full || (artFadeUntil > 0 && !mainArt.isEmpty),
                Set(mainArt.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) {
+                artHeld = !full
                 nextArtPool = -1  // the pool may have changed: `armArtLoop` picks the next set again (Codex on #869)
                 return
             }
@@ -128,6 +132,14 @@ extension AppState {
         let period = mainArtSlot * Double(max(mainArt.count, 1))
         let loops = max(1, ((now - artSetAt + Self.artLead) / period).rounded(.down) + 1)
         return artSetAt + loops * period - Self.artLead
+    }
+
+    /// CLA-434: after each action. True when a set waited for the fade that has ended now (`artHeld`).
+    mutating func artFadeEnds(now: Double, opened: Bool) -> Bool {
+        if opened { artFadeUntil = 0; artHeld = false }  // the panel opens with its set, with no fade
+        guard artFadeUntil > 0, now > artFadeUntil else { return false }
+        artFadeUntil = 0
+        return artHeld
     }
 
     /// CLA-303: after each action. A set that (re)started on the screen starts its clock and

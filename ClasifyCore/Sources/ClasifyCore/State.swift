@@ -288,6 +288,9 @@ public struct AppState: Equatable, Sendable {
     /// Nil when it came from another row, the playing song or the remembered covers, and when
     /// the menu opens. While it is the seed, a full set stays as the pool grows (`refreshArt`).
     public var artPicked: Int?
+    /// CLA-434: until when the set that came last fades in on the panel, 0 when none does. A set with room
+    /// that only gets more covers waits for it (`refreshArt`), and `artHeld` is true while one waits.
+    var artFadeUntil: Double = 0, artHeld = false
     /// CLA-303: when `MainArt` started the set that shows (the menu opened or the set changed).
     public var artSetAt: Double = 0
     /// CLA-303: when the set that shows gives way to `nextArt`: a moment before its first cover

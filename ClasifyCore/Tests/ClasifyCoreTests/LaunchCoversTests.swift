@@ -146,4 +146,48 @@ import Testing
         let sets = Self.sets([(1, .albums), (2, .all)], resume: nil, albums: Array(Self.own.prefix(2)))
         #expect(sets.map(\.count) == [1, 2, 3] && sets.map(\.at) == [0, 1, 2], "\(sets)")
     }
+
+    /// The main menu with a set of 2 that fades in from second 1000.4 on, and the third cover that waits for it.
+    static func waiting() -> AppState {
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.service = .appleMusic; s.words = .appleMusic
+        send(&s, .launch, now: 1000)
+        send(&s, .restored(token: s.authAttempt, ok: true), now: 1000)
+        for (id, tracks, now) in [(Playlist.libraryID, Array(own.prefix(2)), 1000.4), (Playlist.allSongsID, Array(own.prefix(2)) + [track("Outside")], 1000.5)] {
+            if let token = s.artReads[id] { send(&s, .artTracksRead(token: token, playlist: id, tracks: tracks), now: now) }
+        }
+        s.scrollUntil = 0  // the cover timers alone
+        return s
+    }
+
+    /// The app sends a tick when the fade has ended, and only while a cover waits for it.
+    @Test func theTickIsDueWhenTheFadeEnds() {
+        var s = Self.waiting()
+        #expect(s.mainArt.count == 2 && s.artHeld)
+        let early = s.tickDue(at: 1001), due = s.tickDue(at: 1001.2)
+        #expect(!early && due)
+        send(&s, .tick, now: 1001.2)
+        let later = s.tickDue(at: 1002)  // the last fade ended, and nothing waits
+        #expect(s.mainArt.count == 3 && !s.artHeld && !later)
+    }
+
+    /// A screen that opens meanwhile ends the wait: no tick stays due, and the menu comes back with all covers.
+    @Test func leavingTheMenuEndsTheWait() {
+        var s = Self.waiting()
+        s.stack.append(Frame(screen: .settings))
+        let due = s.tickDue(at: 1002)
+        #expect(!due)
+        send(&s, .menu, now: 1000.6)
+        #expect(s.top.screen == .main && s.mainArt.count == 3 && !s.artHeld)
+    }
+
+    /// A cover that has left the library goes at once, also inside the fade.
+    @Test func aCoverThatIsGoneDoesNotWait() {
+        var s = Self.waiting()
+        for id in [Playlist.libraryID, Playlist.allSongsID] {
+            s.refreshing.insert(id)
+            send(&s, .tracksRefreshed(playlist: id, tracks: [Self.own[0]]), now: 1000.6)
+        }
+        #expect(s.mainArt.map(\.coverID) == [Self.own[0].coverID])
+    }
 }
