@@ -6,13 +6,14 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-448 (Jason "build" 21:00 JST 12-30, Designer 2's ready-colors/spec.md): the row of ready
-/// colors on the Wheel Color screen, drawn alone at 4x. What it does: ClasifyCore's `ReadyRowTests`.
+/// CLA-448 (Jason "build" 21:00 JST 12-30, Designer 2's ready-colors/spec.md) and
+/// CLA-449 (Jason "build" 01:05 JST 12-31): the row of ready colors on the Wheel Color screen, always
+/// ten, drawn alone at 4x. What it does: ClasifyCore's `ReadyRowTests`.
 @Suite @MainActor struct ReadyColorsTests {
     static let codes = CustomLook.readyWheels.map(\.code), green: UInt32 = 0x33a833
 
-    static func row(_ chosen: Int, own: Bool = false, active: Bool = true) -> ReadyRow {
-        ReadyRow(name: chosen == 9 ? "Custom" : CustomLook.readyWheels[chosen].name, codes: codes + (own ? [green] : []), chosen: chosen, active: active)
+    static func row(_ chosen: Int, custom: UInt32 = green, active: Bool = true) -> ReadyRow {
+        ReadyRow(name: chosen == 9 ? "Custom" : CustomLook.readyWheels[chosen].name, codes: codes + [custom], chosen: chosen, active: active)
     }
 
     /// The picture's sRGB bytes. (`NSBitmapImageRep.colorAt` gives other numbers: 12 to 20 off.)
@@ -37,19 +38,20 @@ import Testing
     static func parts(_ code: UInt32) -> [Int] { [Int(code >> 16 & 255), Int(code >> 8 & 255), Int(code & 255)] }
     static func far(_ a: [Int], _ b: [Int]) -> Int { zip(a, b).map { abs($0 - $1) }.max() ?? 255 }
 
-    /// Nine or ten circles at even steps from 9 to 231, each in its color, on both screens.
+    /// Ten circles at even steps from 9 to 231, each in its color, on both screens, whatever is chosen
+    /// and whether the person has mixed a color or not.
     @Test func theCirclesStandWhereTheSpecSays() throws {
         for (measures, top) in [(PocketMeasures.phone, CGFloat(33)), (.phone43, 9)] {
-            for own in [false, true] {
-                let row = Self.row(0, own: own), step: CGFloat = own ? 222 / 9 : 27.75
+            for (chosen, custom) in [(0, 0x242424), (0, Self.green), (9, 0x242424), (9, Self.green)] as [(Int, UInt32)] {
+                let row = Self.row(chosen, custom: custom), step: CGFloat = 222 / 9
                 let shot = try draw(row, measures: measures)
                 for (place, code) in row.codes.enumerated() {
                     let x: CGFloat = 39 + step * CGFloat(place), y: CGFloat = top + 27
                     for (dx, dy) in [(0, 0), (-6.5, 0), (6.5, 0), (0, -6.5), (0, 6.5)] as [(CGFloat, CGFloat)] {
-                        #expect(Self.far(shot.at(x + dx, y + dy), Self.parts(code)) <= 2, "\(top) \(own) \(place) \(dx) \(dy)")
+                        #expect(Self.far(shot.at(x + dx, y + dy), Self.parts(code)) <= 2, "\(top) \(chosen) \(custom) \(place) \(dx) \(dy)")
                     }
                 }
-                if !own { #expect(Self.far(shot.at(52.9, top + 27), shot.at(10, top + 27)) < 6, "nothing between two circles") }
+                #expect(Self.far(shot.at(39 + 1.5 * step, top + 27), shot.at(10, top + 27)) < 6, "nothing between two circles")
             }
         }
     }
@@ -60,7 +62,7 @@ import Testing
         for look in [ScreenGlass.white, .dark] {
             for chosen in [2, 8, 9] {
                 let step: CGFloat = 222 / 9, y: CGFloat = 60
-                let on = try draw(Self.row(chosen, own: true), look: look), off = try draw(Self.row(chosen, own: true, active: false), look: look)
+                let on = try draw(Self.row(chosen), look: look), off = try draw(Self.row(chosen, active: false), look: look)
                 for place in 0..<10 {
                     let x: CGFloat = 39 + step * CGFloat(place), glass = on.at(10, y)
                     #expect((Self.far(on.at(x, y - 11), glass) > 100) == (place == chosen), "\(look) \(chosen) \(place): the ring")
@@ -73,71 +75,52 @@ import Testing
             }
         }
     }
-
-    @Test func theNineMoveOnceAndTheTenthStandsStill() {
-        for place in 0..<10 {
-            let ten: CGFloat = 9 + 222 * CGFloat(place) / 9, nine: CGFloat = place == 9 ? 231 : 9 + 27.75 * CGFloat(place)
-            let before = ReadyColors.middle(place, grown: 0) - nine, after = ReadyColors.middle(place, grown: 1) - ten
-            #expect(abs(before) < 1e-9 && abs(after) < 1e-9, "\(place)")
-        }
-        #expect(PocketBodyColor(color: .start, bar: nil).growTime == 0.26)
-    }
 }
 
-/// The growth in a real window: the first step on a bar brings the tenth color.
+/// In a real window: the turn onto Custom moves the ring at once, and no circle.
 @Suite(.serialized, .windowTurn) @MainActor struct ReadyColorsMoveTests {
     @MainActor final class Model: ObservableObject {
         @Published var row: ReadyRow
-        @Published var color = BodyColor(code: 0xa75a26)
         init(_ row: ReadyRow) { self.row = row }
     }
 
     struct Scene: View {
         @ObservedObject var model: Model
         var body: some View {
-            PocketBodyColor(color: model.color, bar: .strength, row: model.row, growTime: 3)
+            PocketBodyColor(color: BodyColor(code: model.row.codes[model.row.chosen]), bar: nil, row: model.row)
                 .environment(\.pocketMeasures, .phone).environment(\.pocketPalette, .set(.white))
                 .frame(width: 300, height: 281).background(Color.white).motionOn()
         }
     }
 
-    /// In screen units: the middle of the ninth circle, the area of the tenth, and the darkness of the grey ring.
-    struct Read { let ninth: Double, tenth: Double }
-
-    func read(_ window: NSWindow) throws -> Read {
+    /// The color at a place of the row, on the line of the circles' middles or above it.
+    func read(_ window: NSWindow) throws -> (_ x: Double, _ y: Double) -> [Int] {
         let image = try #require(CoverEdgeTests.windowImage(window), "no window picture")
         let bytes = try #require(K3DRimTests.rgba(image, image.width, image.height)), k = Double(image.width) / 300
-        var orange = 0.0, sum = 0.0, green = 0.0
-        for y in Int(50 * k)..<Int(70 * k) {
-            for x in Int(200 * k)..<Int(290 * k) {
-                let p = (y * image.width + x) * 4, (r, g, b) = (Int(bytes[p]), Int(bytes[p + 1]), Int(bytes[p + 2]))
-                if r - b > 90 && r > g + 40 && g > b + 25 { orange += 1; sum += (Double(x) + 0.5) / k }
-                if g - r > 60 && g - b > 60 { green += 1 }
-            }
+        return { x, y in
+            let p = (Int(y * k) * image.width + Int(x * k)) * 4
+            return [Int(bytes[p]), Int(bytes[p + 1]), Int(bytes[p + 2])]
         }
-        return Read(ninth: sum / max(orange, 1), tenth: green / k / k)
     }
 
-    @Test func theFirstMixedColorGrowsIn() async throws {
-        let model = Model(ReadyColorsTests.row(8, active: false)), window = TestWindow.open(size: CGSize(width: 300, height: 281), Scene(model: model))
+    @Test func onlyTheRingMovesAndItJumps() async throws {
+        // The colors that the window gives for a code can differ from the code (its color space), so
+        // the picture before the turn is the measure.
+        let model = Model(ReadyColorsTests.row(8, custom: 0x242424)), window = TestWindow.open(size: CGSize(width: 300, height: 281), Scene(model: model))
         defer { window.orderOut(nil); window.close() }
         try await BrightnessFadeTests.wait(0.5)
-        let before = try read(window)
-        (model.row, model.color) = (ReadyColorsTests.row(9, own: true, active: false), BodyColor(code: ReadyColorsTests.green))
-        var reads: [Read] = []
-        let end = CACurrentMediaTime() + 4
-        while CACurrentMediaTime() < end {
-            try await BrightnessFadeTests.wait(0.1)
-            reads.append(try read(window))
+        let before = try read(window), middles = (0..<10).map { 39 + 222 * Double($0) / 9 }
+        withAnimation(.linear(duration: 4)) { model.row = ReadyColorsTests.row(9, custom: 0x242424) }
+        try await BrightnessFadeTests.wait(0.4)  // a tenth of an animation, if there were one
+        let after = try read(window)
+        let dark: ([Int]) -> Bool = { ($0.max() ?? 255) < 90 }
+        #expect(dark(before(middles[8], 49)) && !dark(before(middles[9], 49)), "the ring was on Cosmic Orange")
+        #expect(!dark(after(middles[8], 49)) && dark(after(middles[9], 49)), "the ring is on Custom at once")
+        for (place, x) in middles.enumerated() {
+            for dx in [-6.5, 0, 6.5] {
+                #expect(ReadyColorsTests.far(before(x + dx, 60), after(x + dx, 60)) <= 2, "circle \(place) at \(dx)")
+            }
         }
-        print("ready colors, ninth:tenth " + ([before] + reads).map { String(format: "%.1f:%.0f", $0.ninth, $0.tenth) }.joined(separator: " "))
-        let last = try #require(reads.last)
-        let start = abs(before.ninth - 261), rest = abs(last.ninth - 236.33), grownTo = abs(last.tenth - 201)
-        #expect(start < 0.5 && before.tenth == 0)
-        #expect(rest < 0.5 && grownTo < 14)
-        #expect(reads.filter { $0.ninth < 260 && $0.ninth > 237 }.count >= 3, "the nine glide")
-        #expect(reads.filter { $0.tenth > 5 && $0.tenth < 180 }.count >= 2, "the tenth grows")
-        #expect(zip(reads, reads.dropFirst()).allSatisfy { $1.ninth <= $0.ninth + 0.3 && $1.tenth >= $0.tenth - 4 }, "one way only")
     }
 }
 
@@ -167,44 +150,28 @@ extension PocketSnapshotTests {
         }
     }
 
-    /// `build-ready-<phone>-<what>@<scale>x.png`, real size, for the design check.
+    /// `build-ten-<phone>-<what>@<scale>x.png`, real size, for the design check: on Custom with nothing
+    /// mixed (each shell), with a mixed color (row and bar), and on a ready color.
     @Test func readyColorPicturesForTheDesignCheck() throws {
-        let phone = Self.phones[2], duo = Self.duoOuter, green = BodyColor(hue: 120, strength: 70, brightness: 66)
-        var shots: [(Phone, String, ColorScheme, AppState)] = []
-        for (place, ready) in CustomLook.readyWheels.enumerated() {
-            shots.append((phone, "\(place + 1)-\(ready.name.lowercased().replacingOccurrences(of: " ", with: "-"))", .light, readyScreen(ready.code)))
-        }
-        shots.append((phone, "bar-with-custom", .light, readyScreen(0xffffff, mixed: green, bar: .strength)))
-        shots.append((phone, "row-on-custom", .light, readyScreen(0xffffff, mixed: green)))
-        for (one, dark) in [(duo, ColorScheme.light), (duo, .dark), (phone, .dark)] {
-            shots.append((one, "\(dark == .dark ? "dark-" : "")nine", dark, readyScreen(0x363b4f)))
-            shots.append((one, "\(dark == .dark ? "dark-" : "")ten", dark, readyScreen(0xffffff, mixed: green)))
-        }
-        for (name, code) in [("black", 0x202123), ("white", 0xffffff)] as [(String, UInt32)] {
-            shots.append((phone, "silver-shell-dark-\(name)", .dark, readyScreen(code, shell: .silver)))
-        }
-        for (one, name, system, state) in shots {
-            for scale in [1, 2] {
-                try saveBuild(buildShot(state, one, system: system, scale: CGFloat(scale)), "ready-\(one.name)-\(name)@\(scale)x")
-            }
-        }
-        // The growth, a frame each 1/6 of the time, in place on the screen (`easeOut` as SwiftUI draws it).
-        for step in 0...6 {
-            let grown = UnitCurve.easeOut.value(at: Double(step) / 6)
-            let row = ReadyRow(name: "Custom", codes: CustomLook.readyWheels.map(\.code) + [green.code], chosen: 9, active: false)
-            for scale in [1, 2] {
-                let look = buildLook(phone), palette = PocketPalette.set(.white)
-                let view = ZStack(alignment: .topLeading) {
-                    ReadyColors(row: row, grown: grown).offset(x: 30, y: 33)
-                    ForEach(BodyColorBar.allCases, id: \.self) { bar in
-                        BodyColorTrack(color: green, bar: bar, active: bar == .strength).offset(x: 30, y: CGFloat(88 + bar.rawValue * 55))
-                    }
+        let green = BodyColor(hue: 120, strength: 70, brightness: 66)
+        for phone in [Self.phones[0], Self.phones[2], Self.duoOuter] {
+            var shots: [(String, ColorScheme, AppState)] = []
+            for (shell, name) in [(BodyShell.invisible, "invisible"), (.graphite, "black"), (.silver, "silver")] {
+                for (system, look) in [(ColorScheme.light, "light"), (.dark, "dark")] {
+                    var s = readyScreen(0xa75a26, shell: shell)
+                    shots.append(("\(name)-\(look)-cosmic-orange", system, s))
+                    _ = reduce(&s, .wheel(1), Dependencies(now: { 1 }, random: { _ in 0 }))
+                    #expect(s.readyRow.name == "Custom")
+                    shots.append(("\(name)-\(look)-custom-not-mixed", system, s))
                 }
-                .environment(\.pocketPalette, palette)
-                .frame(width: 300, height: 262, alignment: .topLeading).background(palette.glass.fill)
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = CGFloat(scale) * look.screen.width / 300
-                try saveBuild(NSBitmapImageRep(cgImage: try #require(renderer.cgImage)), "ready-pro-max-grow-\(step)@\(scale)x")
+            }
+            shots.append(("invisible-light-custom-mixed", .light, readyScreen(0xffffff, mixed: green)))
+            shots.append(("invisible-dark-custom-mixed", .dark, readyScreen(0xffffff, mixed: green)))
+            shots.append(("invisible-light-custom-mixed-bar", .light, readyScreen(0xffffff, mixed: green, bar: .strength)))
+            for (name, system, state) in shots {
+                for scale in [1, 2] {
+                    try saveBuild(buildShot(state, phone, system: system, scale: CGFloat(scale)), "ten-\(phone.name)-\(name)@\(scale)x")
+                }
             }
         }
     }
