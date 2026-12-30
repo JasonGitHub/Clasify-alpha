@@ -11,10 +11,37 @@ device=$1 app_id=$2 app=$3
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/darkstart.XXXXXX")
 
+# TEST ONLY: where the time of the first swiftc goes. Real, user and system time, and the page-ins.
+busy() {
+  echo "timing: $(date +%T) load $(sysctl -n vm.loadavg)"
+  ps -Ao %cpu,time,comm -r | awk 'NR < 8 { n = split($3, p, "/"); print "timing:   " $1 " % " $2 " " p[n] }'
+}
+timed() {
+  local name=$1; shift
+  /usr/bin/time -l "$@" > "$work/timed.log" 2>&1 || { cat "$work/timed.log"; return 1; }
+  echo "timing: $name:$(sed -nE '/ real .* user .* sys/p; s/^ *([0-9]+)  (page reclaims|page faults)$/, \1 \2/p' "$work/timed.log" | tr -d '\n')"
+}
+probe() {
+  local t="-target $(uname -m)-apple-macosx15.0"
+  busy
+  timed "xcrun --find swiftc" xcrun --find swiftc
+  timed "swiftc --version" xcrun swiftc --version
+  echo 'print(1)' > "$work/one.swift"
+  timed "one line" xcrun swiftc $t -o "$work/one" "$work/one.swift"
+  for m in Foundation CoreMedia AVFoundation; do
+    printf 'import %s\nprint(1)\n' $m > "$work/two.swift"
+    timed "import $m, first" xcrun swiftc $t -o "$work/two" "$work/two.swift"
+    timed "import $m, again" xcrun swiftc $t -o "$work/two" "$work/two.swift"
+  done
+  busy
+  timed "film_frames" xcrun swiftc $t -o "$work/film_frames" "$here/film_frames.swift"
+}
+
 film() {
   # macOS 15 names: AVAssetReader has newer ones in macOS 27.
   xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/film_frames" "$here/film_frames.swift"
   xcrun simctl bootstatus "$device" -b  # the walk leaves it on; boots it when it is off
+  echo "timing: $(date +%T) xcrun simctl ui device appearance dark"
   xcrun simctl ui "$device" appearance dark
   # A new install: iOS keeps no launch picture of an earlier start.
   xcrun simctl uninstall "$device" "$app_id"
@@ -39,9 +66,9 @@ film() {
 }
 
 moves() {
-  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/moves_test" "$here/moves_check.swift" "$here/moves_test.swift"
+  timed "moves_test" xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/moves_test" "$here/moves_check.swift" "$here/moves_test.swift"
   "$work/moves_test"
-  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/film_moves" "$here/moves_check.swift" "$here/film_moves.swift"
+  timed "film_moves" xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/film_moves" "$here/moves_check.swift" "$here/film_moves.swift"
   # A motion check with Reduce Motion on proves nothing. The app's own answer is in its log below.
   motion=$(xcrun simctl spawn "$device" defaults read com.apple.Accessibility ReduceMotionEnabled 2>/dev/null || echo "not set")
   echo "Simulator Reduce Motion setting: $motion"
@@ -49,6 +76,7 @@ moves() {
     xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false
     echo "Simulator Reduce Motion setting: set to off"
   fi
+  echo "timing: $(date +%T) moves_launch seed"
   moves_launch seed
   moves_wait seed 90
   xcrun simctl terminate "$device" "$app_id" || true
@@ -56,8 +84,10 @@ moves() {
   xcrun simctl io "$device" recordVideo --codec=h264 --force "$work/moves.mov" > "$work/record.log" 2>&1 & recorder=$!
   for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
   grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
+  echo "timing: $(date +%T) moves_launch run"
   moves_launch run
   ended=0; moves_wait run 180 || ended=1
+  echo "timing: $(date +%T) kill -INT recorder"
   kill -INT "$recorder"
   wait "$recorder" || true
   xcrun simctl terminate "$device" "$app_id" || true
@@ -75,6 +105,7 @@ moves_wait() {
   grep -q "simwalk moves $1: done" "$work/moves-$1.txt" || { echo "the $1 walk did not end in $2 s"; return 1; }
 }
 
+probe || echo "timing: a probe failed"
 # A subshell with its own -e: a failed command ends the film, and darkstart.py then gets no
 # frames and decides (GATE).
 set +e
@@ -95,7 +126,7 @@ xcrun simctl shutdown "$device"
 python3 "$here/darkstart.py" "$work/save.txt" < "$work/frames.bin"
 status=$?
 # Built in each run, so an error in it shows before a red check needs it. It never changes the result.
-xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/save_frames" "$here/save_frames.swift" \
+timed "save_frames" xcrun swiftc -target "$(uname -m)-apple-macosx15.0" -o "$work/save_frames" "$here/save_frames.swift" \
   || echo "dark start: save_frames did not build"
 if [ -s "$work/save.txt" ]; then
   mkdir -p phone-walk
