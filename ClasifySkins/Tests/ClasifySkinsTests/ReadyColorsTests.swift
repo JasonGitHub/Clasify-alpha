@@ -15,13 +15,23 @@ import Testing
         ReadyRow(name: chosen == 9 ? "Custom" : CustomLook.readyWheels[chosen].name, codes: codes + (own ? [green] : []), chosen: chosen, active: active)
     }
 
-    func draw(_ row: ReadyRow, measures: PocketMeasures = .phone, look: ScreenGlass = .white) throws -> BodyColorScreenTests.Shot {
+    /// The picture's sRGB bytes. (`NSBitmapImageRep.colorAt` gives other numbers: 12 to 20 off.)
+    struct Shot {
+        let bytes: [UInt8], width: Int
+        func at(_ x: CGFloat, _ y: CGFloat) -> [Int] {
+            let p = (Int(y * 4) * width + Int(x * 4)) * 4
+            return [Int(bytes[p]), Int(bytes[p + 1]), Int(bytes[p + 2])]
+        }
+    }
+
+    func draw(_ row: ReadyRow, measures: PocketMeasures = .phone, look: ScreenGlass = .white) throws -> Shot {
         let palette = PocketPalette.set(look)
         let renderer = ImageRenderer(content: PocketBodyColor(color: BodyColor(code: row.codes[row.chosen]), bar: row.active ? nil : .color, row: row)
             .environment(\.pocketMeasures, measures).environment(\.pocketPalette, palette)
             .frame(width: 300, height: measures.screenHeight - 19).background(palette.glass.fill))
         renderer.scale = 4
-        return .init(bitmap: NSBitmapImageRep(cgImage: try #require(renderer.cgImage)))
+        let image = try #require(renderer.cgImage)
+        return Shot(bytes: try #require(K3DRimTests.rgba(image, image.width, image.height)), width: image.width)
     }
 
     static func parts(_ code: UInt32) -> [Int] { [Int(code >> 16 & 255), Int(code >> 8 & 255), Int(code & 255)] }
@@ -87,7 +97,7 @@ import Testing
         var body: some View {
             PocketBodyColor(color: model.color, bar: .strength, row: model.row, growTime: 3)
                 .environment(\.pocketMeasures, .phone).environment(\.pocketPalette, .set(.white))
-                .frame(width: 300, height: 281).background(Color.white)
+                .frame(width: 300, height: 281).background(Color.white).motionOn()
         }
     }
 
