@@ -407,19 +407,26 @@ public struct LockCard: View {
             .position(Self.center(of: which))
     }
 
-    /// CLA-241: a key's 40 point target, with the app's iPhone wheel press shade while it is held
-    /// (`WheelShade`), centred where the app puts it for a finger on the glyph, so it scales with the
-    /// wheel (122 here, 308 in the app). CLA-444: its color comes from this wheel's own top color.
-    /// Down in 50 ms, back with the app's release spring. No tilt and no glyph color change. The
-    /// shade is clipped to the wheel's circle, and the center, drawn after the keys, covers it.
+    /// CLA-241: a key's 40 point target, with the app's iPhone wheel press spot while it is held
+    /// (`ClickWheel.Flat`, CLA-229/249): black at 40 %, centred where the app puts it for a
+    /// finger on the glyph, fading out at 58 % of the way to the wheel's far corner, so it scales
+    /// with the wheel (122 here, 308 in the app). Down in 50 ms, back with the app's release
+    /// spring. No tilt and no glyph color change. The spot is clipped to the wheel's circle, and
+    /// the center, drawn after the keys, covers it.
     public static func keyLook(_ label: some View, pressed: Bool, at key: Key) -> some View {
-        let glyph = center(of: key)
+        let glyph = center(of: key), spot = ClickWheel.Lean.press(at: glyph, size: wheel).pressSpot
+        let look = ClickWheel.Flat.pressSpot
+        let far = hypot(wheel * max(spot.x, 1 - spot.x), wheel * max(spot.y, 1 - spot.y))
         return label.background {
-            WheelShade(wheel: LockLook.ringTopOn, center: ClickWheel.Lean.press(at: glyph, size: wheel).pressSpot,
-                       size: wheel, strength: pressed ? 1 : 0)
+            Circle()
+                .fill(RadialGradient(colors: [.black.opacity(look.opacity), .black.opacity(0)],
+                                     center: spot, startRadius: 0, endRadius: look.end * far))
+                .frame(width: wheel, height: wheel)
                 // The 40 point target is centred on the glyph; this puts the wheel's box in place.
                 .offset(x: wheel / 2 - glyph.x, y: wheel / 2 - glyph.y)
+                .opacity(pressed ? 1 : 0)
                 .animation(pressed ? ClickWheel.Flat.down : ClickWheel.Flat.release, value: pressed)
+                .allowsHitTesting(false)
         }
     }
 }

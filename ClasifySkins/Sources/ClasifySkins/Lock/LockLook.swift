@@ -14,8 +14,6 @@ struct LockLook {
     /// The empty cover reads it (`CoverArt`).
     let palette: PocketPalette
     let body: Color, edge: Color
-    /// The wheel's top color On, which a held key's shade comes from (a touch wakes a dim screen).
-    static let ringTopOn: UInt32 = 0x3c3c3c
     let ringTop: Color, ringBottom: Color, ringLine: Color, keys: Color
 
     private var card: PocketPalette.Card { off ? palette.cardOff : palette.cardOn }
@@ -35,7 +33,7 @@ struct LockLook {
             (ringTop, ringBottom, ringLine, keys) = (Color(hex: 0x242424), Color(hex: 0x1d1d1d), .white.opacity(0.03), Color(hex: 0x5c5c5c))
         } else {
             (body, edge) = (Color(hex: 0x1c1c1c), Color(hex: 0x2a2a2a))  // `LockCard.body` (main actor; the same value)
-            (ringTop, ringBottom, ringLine, keys) = (Color(hex: Self.ringTopOn), Color(hex: 0x303030), .white.opacity(0.06), Color(hex: 0x999999))
+            (ringTop, ringBottom, ringLine, keys) = (Color(hex: 0x3c3c3c), Color(hex: 0x303030), .white.opacity(0.06), Color(hex: 0x999999))
         }
     }
 }

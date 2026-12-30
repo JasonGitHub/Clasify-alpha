@@ -44,7 +44,7 @@ import Testing
         #expect(near(Double(rim.pressSpot.x), 0.96) && near(Double(rim.pressSpot.y), 0.5))
         let half = ClickWheel.Lean.press(at: CGPoint(x: r, y: r / 2), size: side)
         #expect(near(Double(half.pressSpot.x), 0.5) && near(Double(half.pressSpot.y), 0.5 - 0.23))
-        #expect(ClickWheel.Flat.pressEnd == 0.58 && ClickWheel.Flat.turnEnd == 0.44)
+        #expect(ClickWheel.Flat.pressSpot.opacity == 0.40 && ClickWheel.Flat.pressSpot.end == 0.58)
     }
 
     /// Wheel band (12-18): the turn shade sits clamp(0.5 x reach, .30, .42) of the wheel's width

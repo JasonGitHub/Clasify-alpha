@@ -93,7 +93,10 @@ extension ClickWheel {
         /// CLA-249: the press spot sits on the finger, 46 % of the wheel's width times k out
         /// from the middle, its fade ending at 58 %. A turn's fade ends at 44 %.
         static let pressOut: CGFloat = 0.46
-        static let pressEnd: CGFloat = 0.58, turnEnd: CGFloat = 0.44
+        /// The opacity is the lock screen card's black spot (`LockCard.keyLook`); the wheel here takes
+        /// its shade from its own color (CLA-444, `WheelShade`).
+        static let pressSpot: (opacity: Double, end: CGFloat) = (0.40, 0.58)
+        static let turnEnd: CGFloat = 0.44
         /// The pressed center: smaller, darker, with a deeper inner shadow.
         static let centerScale: CGFloat = 0.965
         static let centerDown = [Color(hex: 0x000000), Color(hex: 0x060606)]
@@ -141,7 +144,7 @@ struct WheelShade: View {
         let color = Color(.sRGB, red: part[0], green: part[1], blue: part[2])
         Circle()
             .fill(RadialGradient(colors: [color, color.opacity(0)], center: center, startRadius: 0,
-                                 endRadius: (turn ? ClickWheel.Flat.turnEnd : ClickWheel.Flat.pressEnd) * far))
+                                 endRadius: (turn ? ClickWheel.Flat.turnEnd : ClickWheel.Flat.pressSpot.end) * far))
             .opacity(strength)
             .frame(width: size, height: size)
             .blendMode(.multiply)  // last: an opacity after it would cut it off from the wheel
