@@ -558,11 +558,13 @@ actor SimWalkCovers {
     }
 
     /// #1228 sound checks: runs `act` (a finger's actions), then logs and checks its click sounds
-    /// and haptic taps (`SimWalkSound`), a step "side sound <name>". 0.1 s after, a store's late
-    /// step would count too.
+    /// and haptic taps (`SimWalkSound`), a step "side sound <name>". A tap comes 30 ms after its
+    /// click (#1492) and later on a busy runner (CLA-450), so this waits for the wanted counts, at
+    /// most 3 s. Then 0.1 s more: a store's late step or a tap too many would count too.
     private func sounds(_ name: String, clicks: Int, taps: Int, _ act: () async -> Void) async {
         let (c0, t0) = (SimWalkSound.clicks, SimWalkSound.taps)
         await act()
+        _ = await until(3) { SimWalkSound.clicks - c0 >= clicks && SimWalkSound.taps - t0 >= taps }
         await wait(0.1)
         let c = SimWalkSound.clicks - c0, t = SimWalkSound.taps - t0
         step("side sound \(name) (\(c) clicks, \(t) taps; want \(clicks), \(taps))", c == clicks && t == taps)

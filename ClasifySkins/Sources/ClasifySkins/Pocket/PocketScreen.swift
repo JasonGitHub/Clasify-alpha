@@ -792,7 +792,7 @@ struct PocketScreen: View {
         } else if top.screen == .brightness {
             PocketBrightness(level: state.brightness)  // CLA-360
         } else if case .bodyColor(let part) = top.screen {
-            PocketBodyColor(color: state.custom.color(part), bar: state.bodyColorBar)  // CLA-408
+            PocketBodyColor(color: state.custom.color(part), bar: state.bodyColorBar, row: part == .wheel ? state.readyRow : nil)  // CLA-408
         } else {
             PocketList(state: state)
         }

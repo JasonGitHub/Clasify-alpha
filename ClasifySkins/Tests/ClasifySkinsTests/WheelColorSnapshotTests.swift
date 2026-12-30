@@ -9,7 +9,8 @@ import Testing
 /// iPhone's Wheel setting changes the ring's two colors and its labels only. Pictures for
 /// Designer 2's MATCH: `phone-<phone>-wheel-<color>-<glass>.png` (Settings › Wheel with Color
 /// selected, CLA-373; `-1x` for 1x; `-dark` for the dark look) and `wheel-color-<color>-<rest|press-menu|press-center>.png`
-/// (the Pro Max's 308 point wheel alone, 2x, and `-1x`).
+/// (the Pro Max's 308 point wheel alone, 2x, and `-1x`). CLA-408: with the bodies off, the look that
+/// a saved color must keep after its move to Custom (`BodyMenuTests`).
 extension PocketSnapshotTests {
     /// The spec's table: ring top, ring bottom, labels.
     static let wheelTable: [WheelColor: (UInt32, UInt32, UInt32)] = [
@@ -28,6 +29,7 @@ extension PocketSnapshotTests {
     /// Black stay today's `Flat.phone`.
     @Test func eachWheelColorIsTheSpecsRingAndLabels() {
         var s = phoneLibrary()
+        s.bodyBuildOff = true
         for color in WheelColor.allCases {
             s.wheelColor = color
             #expect(Labels.row(.wheelColor, on: .settings, in: s) == Labels.RowText(label: "Color", value: color.rawValue))  // CLA-373: Wheel › Color
@@ -46,6 +48,7 @@ extension PocketSnapshotTests {
         let phone = Self.phones[2]
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
         var s = phoneLibrary()
+        s.bodyBuildOff = true
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
         let today = try renderDark(s, phone, "wheel-check-today", artwork: .none).bitmap
         // A ring point between MENU and next, away from the labels and the edge lines.
@@ -108,6 +111,7 @@ extension PocketSnapshotTests {
             for phone in Self.phones where phone.name != "16" {
                 for glass in [ScreenGlass.white, .dark] {
                     var s = phoneLibrary()
+                    s.bodyBuildOff = true
                     s.phoneLook = glass
                     s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
                     s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))
@@ -117,6 +121,7 @@ extension PocketSnapshotTests {
                     }
                 }
                 var dark = phoneLibrary()
+                dark.bodyBuildOff = true
                 dark.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
                 dark.top.sel = try #require(dark.rows(for: dark.top).firstIndex(of: .wheelColor))
                 dark.wheelColor = color
@@ -141,6 +146,7 @@ extension PocketSnapshotTests {
             for phone in Self.phones where phone.name != "16" {
                 for glass in [ScreenGlass.white, .dark] {
                     var s = phoneLibrary()
+                    s.bodyBuildOff = true
                     s.phoneLook = glass
                     s.wheelColor = color
                     s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]

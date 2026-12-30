@@ -8,7 +8,7 @@ import Testing
 @Suite struct BodyAboutTests {
     func state(on: Bool) -> AppState {
         var s = AppState(platform: .phone)
-        s.bodyBuildTest = on
+        s.bodyBuildOff = !on
         s.wheelColor = .red
         return s
     }
@@ -21,7 +21,7 @@ import Testing
         for build in BodyBuild.allCases {
             var s = state(on: true)
             s.bodyBuild = build
-            #expect(row(s, "Body") == build.rawValue && row(s, "Wheel") == nil)
+            #expect(row(s, "Body") == build.title && row(s, "Wheel") == nil)
             #expect(PhoneAbout.rows(s).map(\.0) == ["Songs", "Albums", "Playlists", "Version", "Service", "Body", "Model"])
         }
         let off = state(on: false)

@@ -7,12 +7,19 @@ public enum BodyBuild: String, CaseIterable, Sendable {
     case silver = "Silver", silverBlack = "Silver Black"
     /// The person's own: `AppState.custom`.
     case custom = "Custom"
+
+    /// The name that the person sees. CLA-445: Graphite is now the Mac's black body, named Black; its
+    /// raw value is the saved one and stays, so a phone that saved Graphite opens on Black.
+    public var title: String { self == .graphite ? "Black" : rawValue }
 }
 
 /// CLA-408: the shell of a custom build. The center button, the screen border and the shell's
 /// light go with it, as in the finished builds.
 public enum BodyShell: String, CaseIterable, Sendable {
     case invisible = "Invisible", graphite = "Graphite", silver = "Silver"
+
+    /// The name that the person sees (`BodyBuild.title`).
+    public var title: String { self == .graphite ? "Black" : rawValue }
 
     public var next: BodyShell {
         switch self {
@@ -33,7 +40,7 @@ public struct BodyColor: Equatable, Sendable {
     }
 }
 
-/// The three bars of the color screen, top to bottom. The active one is the frame's `sel`.
+/// The three bars of the color screen, top to bottom (`AppState.bodyColorBar`).
 public enum BodyColorBar: Int, CaseIterable, Sendable { case color, strength, brightness }
 
 /// What the color screen changes: the wheel, or the wheel's text and icons.
@@ -73,6 +80,47 @@ extension AppState {
         }
     }
 
-    /// The color screen's active bar.
-    public var bodyColorBar: BodyColorBar { BodyColorBar(rawValue: top.sel) ?? .color }
+    /// The color screen's active bar. The Wheel Color screen has the row of ready colors above its
+    /// bars (CLA-448): nil while the row is active.
+    public var bodyColorBar: BodyColorBar? {
+        top.screen == .bodyColor(.wheel) ? BodyColorBar(rawValue: top.sel - 1) : BodyColorBar(rawValue: top.sel) ?? .color
+    }
+
+    /// CLA-448: the row of ready colors on the Wheel Color screen. The tenth is "Custom" (CLA-449): the
+    /// shell's own wheel color until the person mixes one, then the last mixed color until the screen closes.
+    public var readyRow: ReadyRow {
+        let place = top.onCustomWheel ? nil : custom.readyPlace, colors = CustomLook.readyWheels
+        return ReadyRow(name: place.map { colors[$0].name } ?? BodyBuild.custom.title,
+                        codes: colors.map { $0.code(on: custom.shell) } + [(place == nil ? custom.wheel : customWheel).code],
+                        chosen: place ?? colors.count, active: bodyColorBar == nil)
+    }
+
+    /// The color that the row's Custom puts on the wheel.
+    private var customWheel: BodyColor { top.customWheel ?? BodyColor(code: CustomLook.shellWheel(custom.shell)) }
+
+    /// A wheel step on the color screen: the next ready color, one a step, or the active bar. At the
+    /// row's ends nothing moves, so nothing clicks (`wheelMoved`).
+    mutating func turnBodyColor(_ part: BodyColorPart, by steps: Int) {
+        if part == .wheel && readyRow.isCustom { (top.customWheel, top.onCustomWheel) = (custom.wheel, true) }
+        if let bar = bodyColorBar { return custom.turn(part, bar, by: steps) }
+        let row = readyRow, place = min(max(row.chosen + steps, 0), row.codes.count - 1)
+        guard place != row.chosen else { return }
+        top.onCustomWheel = place == CustomLook.readyWheels.count
+        if top.onCustomWheel { custom.wheel = customWheel } else { custom.pickReady(place) }
+    }
+}
+
+/// What the row of ready colors shows (CLA-448).
+public struct ReadyRow: Equatable, Sendable {
+    /// The chosen color's name.
+    public var name: String
+    /// The nine ready ones and Custom's.
+    public var codes: [UInt32], chosen: Int
+    var isCustom: Bool { chosen == CustomLook.readyWheels.count }
+    /// The wheel moves the row, not a bar.
+    public var active: Bool
+
+    public init(name: String, codes: [UInt32], chosen: Int, active: Bool) {
+        (self.name, self.codes, self.chosen, self.active) = (name, codes, chosen, active)
+    }
 }

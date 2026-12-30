@@ -55,11 +55,10 @@ import Testing
         let tests = PocketSnapshotTests()
         for phone in PocketSnapshotTests.phones {
             var s = tests.phoneLibrary()
-            s.bodyBuildTest = true
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
             let shots = try [BodyBuild.invisible, .silver].map { (build: BodyBuild) -> [UInt8] in
                 s.bodyBuild = build
-                let shot = try tests.renderDark(s, phone, "build-border-\(build.rawValue)", artwork: .none).bitmap
+                let shot = try tests.renderDark(s, phone, "build-border-\(build.title)", artwork: .none).bitmap
                 let image = try #require(shot.cgImage)
                 // Whole pixels inside the screen, clear of its rounded corners.
                 let k = CGFloat(PocketSnapshotTests.Snapshot.scale), r = look.screen.insetBy(dx: 7, dy: 7)
@@ -108,12 +107,11 @@ import Testing
         try AppState.$firstRunFadeOn.withValue(true) {
             let tests = FirstHelloSnapshotTests()
             var s = tests.hello()
-            s.bodyBuildTest = true
             for build in [BodyBuild.graphite, .silver, .silverBlack] {
                 s.bodyBuild = build
                 #expect(s.shownBuild == build && s.helloOpens)
                 for t in [0.05, 0.6, 1.2, 1.5, 1.7, 1.85, 2.0, 2.2, 5.4] {
-                    let name = "\(build.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))-\(String(format: "%.2f", t))s"
+                    let name = "\(build.title.lowercased().replacingOccurrences(of: " ", with: "-"))-\(String(format: "%.2f", t))s"
                     let shot = try tests.render(s, at: 100 + t, scale: 3, name)
                     guard t <= 1.5 else { continue }
                     // The phone's bottom corners, far from the line of light.
