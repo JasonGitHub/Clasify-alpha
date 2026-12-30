@@ -46,7 +46,8 @@ import Testing
         let window: NSWindow
         let reads = TestWindow.Reads()
 
-        init(_ state: AppState, art: Artwork, ready: [Int] = []) {
+        /// `shows` false: the window stays closed, so the background never draws a frame.
+        init(_ state: AppState, art: Artwork, ready: [Int] = [], shows: Bool = true) {
             window = TestWindow.make(size: InnerBackgroundGlideTests.size)
             // The background pictures of albums `ready`, made before the window shows.
             let albums = state.coverFlowAlbums
@@ -55,7 +56,7 @@ import Testing
                       let p = InnerBackdropSource.picture(of: cover) else { continue }
                 cache.add(p.image, tint: p.tint, for: albums[i].id, keeping: albums.map(\.id))
             }
-            TestWindow.show(window, Scene(model: model, state: state, cache: cache, art: art))
+            if shows { TestWindow.show(window, Scene(model: model, state: state, cache: cache, art: art)) }
         }
 
         /// Moves the strip to `place`; the time just before, for `rest(_:moved:)`.
@@ -151,23 +152,39 @@ import Testing
     /// `moved` (the time `Rig.go` gave; nil when the place did not change), it has settled, and
     /// the clock drew a frame at or after its settle time; then one more frame for the window
     /// server. A fixed wait was not enough: on a slow CI Mac a 0.6 s wait took 4 s, and the read
-    /// ran before the late settled frame was drawn (run 51587443571). Fails after 5 s.
+    /// ran before the late settled frame was drawn (run 51587443571). Fails after `looks` looks.
     static func rest(_ rig: Rig, moved: Double?, _ what: String) async throws {
-        let start = CACurrentMediaTime()
-        while true {
-            try await wait(1.0 / 60)
-            let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
-            if !ease.isEmpty, moved.map({ ease.since >= $0 }) ?? true, ease.settled(at: now),
-               rig.cache.lastFrameDate >= ease.settleTime { break }
-            guard CACurrentMediaTime() - start < 5 else {
-                let why: String = "\(what): no settled frame drawn in 5 s (aimed after the move \(moved.map { ease.since >= $0 } ?? true), "
-                    + "settled \(ease.settled(at: now)), last frame \(String(format: "%.2f", ease.settleTime - rig.cache.lastFrameDate)) s before the settle)"
-                Issue.record("\(why)")
-                throw NoRest()
-            }
+        if let why = try await unrest(rig, moved: moved) {
+            Issue.record("\(what): \(why)")
+            throw NoRest()
         }
         try await wait(1.0 / 60)
     }
+
+    /// The most looks `rest` takes, 1/60 s apart: 5 s on a free main thread. Looks, not seconds:
+    /// a picture test of another suite can hold the main thread for over 5 s, and the background
+    /// cannot draw in that time (runs 52288820174, 52294510693, 52303218985). Such a hold is one look.
+    static let looks = 300
+
+    /// Looks until the background is at rest: nil, or why it is not. `clockFrom` gives the rule
+    /// before, for `aBusyMainThreadDoesNotEndTheWait` only: 5 s of clock time from then.
+    static func unrest(_ rig: Rig, moved: Double?, clockFrom: Double? = nil) async throws -> String? {
+        var look = 0
+        while true {
+            try await wait(1.0 / 60)
+            look += 1
+            let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
+            let aimed = moved.map { ease.since >= $0 } ?? true
+            if !ease.isEmpty, aimed, ease.settled(at: now), rig.cache.lastFrameDate >= ease.settleTime { return nil }
+            if clockFrom.map({ CACurrentMediaTime() - $0 >= 5 }) ?? (look >= looks) {
+                return "no settled frame drawn in \(look) looks (aimed after the move \(aimed), settled \(ease.settled(at: now)), "
+                    + "last frame \(String(format: "%.2f", ease.settleTime - rig.cache.lastFrameDate)) s before the settle)"
+            }
+        }
+    }
+
+    /// Holds the main thread, as a long picture test does: nothing draws.
+    static func holdMainThread(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     /// The neutral dark at the point: the same view with no covers in memory.
     static func base() async throws -> RGB {
@@ -357,7 +374,7 @@ import Testing
 
     /// #1270: the clock's last frame is drawn with the settled colour: after a move, a frame
     /// comes whose date is at or after the ease's settle time (`rest` fails if none comes in
-    /// 5 s), and the ease is settled at that frame's date, so no frame after it is needed.
+    /// `looks` looks), and the ease is settled at that frame's date, so no frame after it is needed.
     @Test func theClocksLastFrameIsTheSettledOne() async throws {
         let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
         defer { rig.close() }
@@ -368,5 +385,36 @@ import Testing
         print("Inner background glide f: settled frame drawn \(String(format: "%.2f", CACurrentMediaTime() - start)) s after the move, "
             + "\(String(format: "%.3f", last - ease.settleTime)) s after the settle time")
         #expect(ease.since >= moved && last >= ease.settleTime && ease.settled(at: last))
+    }
+
+    /// #1270: the main thread held for 6 s right after the move, before the background draws it.
+    /// The wait goes on until the colour is at rest. The rule before (5 s of clock time) gave up
+    /// at its first look; its answer is only printed, as a slow first look can let it pass.
+    @Test func aBusyMainThreadDoesNotEndTheWait() async throws {
+        let free = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1])
+        try await Self.rest(free, moved: free.go(1), "album 1, main thread free")
+        let want = try #require(free.shown("g-free-1"))
+        free.close()
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1])
+        defer { rig.close() }
+        let moved = rig.go(1), start = CACurrentMediaTime()
+        Self.holdMainThread(6)
+        let before = try await Self.unrest(rig, moved: moved, clockFrom: start)
+        print("Inner background glide g: main thread held 6 s; 5 s of clock time: \(before ?? "at rest")")
+        try await Self.rest(rig, moved: moved, "album 1, main thread held")
+        let got = try #require(rig.shown("g-held-1"))
+        print("Inner background glide g: \(Self.looks) looks: at rest \(got), with the main thread free \(want)")
+        #expect(Self.far(got, want) <= 6, "after a held main thread album 1 shows \(got), not \(want)")
+    }
+
+    /// #1270: the wait still ends, with its reason, for a background that never draws its
+    /// colour at rest: the ease aims and settles, and no frame comes.
+    @Test func aBackgroundThatNeverSettlesStillFails() async throws {
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1], shows: false)
+        defer { rig.close() }
+        rig.cache.aim(["applemusic:album:1": 1])
+        let why = try await Self.unrest(rig, moved: nil)
+        print("Inner background glide h: \(why ?? "at rest")")
+        #expect(why?.hasPrefix("no settled frame drawn in \(Self.looks) looks") == true, "\(why ?? "at rest")")
     }
 }

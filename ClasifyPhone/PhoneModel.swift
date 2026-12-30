@@ -196,6 +196,15 @@ final class PhoneModel {
             guard let state = store?.state, state.downloadedOnly else { return nil }
             return state.downloaded
         }
+        // CLA-438: the last song is prepared at the open, on every second start (a test, by the
+        // start's second), and never over another app's sound.
+        let openPrepareOn = OpenPrepare.on(atSecond: Calendar.current.component(.second, from: .now))
+        PlayLog.shared.add("open prepare: test switch " + (openPrepareOn ? "on" : "off"))
+        player.openPrepareBlock = {
+            if !openPrepareOn { return .switchOff }
+            if UIApplication.shared.applicationState == .background { return .notInFront }
+            return AVAudioSession.sharedInstance().isOtherAudioPlaying ? .otherSound : nil
+        }
         self.volume = volume
         PlayLog.shared.add(store.state.settings.playValues)
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
@@ -208,6 +217,7 @@ final class PhoneModel {
             Task { if let line = await leftOver.remove() { PlayLog.shared.add(line) } }
         }
         store.send(.launch)  // restores the stored login
+        artwork.appStarted(in: store.state)  // CLA-416: the last run's cover is there from the first frame
         PhoneFounder.ask(store)  // #1360: the founder line on About, in memory only
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
@@ -570,6 +580,9 @@ final class PhoneModel {
         // apps mixes with your audio"). The default, soloAmbient, is nonmixable. A failure keeps
         // the default; the click is not worth a crash.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // #1492: a wish only, before the session starts: shorter sound buffers, so a wheel click can
+        // come 30 ms after its step (`EvenClicker` logs what iOS gives).
+        try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(ClickTiming.bufferHint)
         // The wheel's volume: the hidden volume view goes in the window, and the session starts.
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
@@ -706,7 +719,7 @@ final class PhoneModel {
         // them when the middle cover changes. A tap still does (on the middle cover it opens the panel).
         // CLA-370: nor on each move of the thumb's follow: `onFlowMoved` comes when the middle changes.
         let fingerMove = switch action {
-        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd: true
+        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd, .wheelThumb: true
         default: false
         }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }

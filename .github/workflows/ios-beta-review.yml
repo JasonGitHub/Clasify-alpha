@@ -3,7 +3,8 @@ name: iPhone TestFlight beta review
 # "External" and send it to Apple's beta review, with the App Store Connect API key of
 # environment "release". It does what Jason did by hand in App Store Connect: set "What to Test",
 # add the build to the group, press "Submit for Review".
-# Started by hand only, on main only. It changes nothing else: no tester, no link, no limit.
+# Started by hand only, on main (the Dev lane) or on a branch release/<version> (the Release
+# candidate lane), which sends a build of its own version. It changes nothing else: no tester, no link, no limit.
 # Never add `set -x` here, and never print a secret. The job uses no action and no package:
 # openssl and Python's standard library only.
 on:
@@ -25,18 +26,32 @@ concurrency:
 jobs:
   review:
     # Any other branch or tag is refused: the job does not start, so it never gets the secrets.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
     env:
       BUNDLE_ID: com.cappyai.mypod
-      APP_VERSION: "0.3"
+      APP_VERSION: "0.6"
       GROUP_NAME: External
       # Inputs reach the script as environment values, never as script text.
       BUILD_NUMBER: ${{ inputs.build }}
       NOTES: ${{ inputs.notes }}
     steps:
+      - name: Check the lane
+        # Before the key is written. The branch name reaches the script as an environment value.
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            main) ;;
+            release/*)
+              if [ "$REF_NAME" != "release/$APP_VERSION" ]; then
+                echo "::error::Branch $REF_NAME must send its own version, but APP_VERSION is $APP_VERSION."
+                exit 1
+              fi ;;
+            *) echo "::error::Branch $REF_NAME is not a lane."; exit 1 ;;
+          esac
       - name: Put the build in the group and send it to beta review
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}

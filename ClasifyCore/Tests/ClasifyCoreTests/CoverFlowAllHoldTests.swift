@@ -11,12 +11,12 @@ extension ReadAheadTests {
 
     // MARK: D: the All list reads at launch
 
-    @Test func theAllListReadsAtLaunchTogetherWithAlbumsOnce() {
+    @Test(arguments: [false, true]) func theAllListReadsAtLaunchTogetherWithAlbumsOnce(signIn: Bool) {
         for shows in [CoverFlowShows.all, .albumsOnly] {
             var s = launched()
             s.coverFlowShows = shows
             #expect(s.albumsHaveAll)
-            let start = send(&s, .tick)
+            let start = firstReads(&s, signIn: signIn)
             #expect(quietRead(start) == Playlist.libraryID && allReads(start) == 1)
             #expect(s.artReads[Playlist.allSongsID] != nil)
             #expect(allReads(send(&s, .tick)) == 0)  // once
@@ -43,10 +43,10 @@ extension ReadAheadTests {
     }
 
     /// A failed All read at launch is not tried again by the read-ahead (as any failed list).
-    @Test func aFailedAllReadAtLaunchIsNotTriedAgain() {
+    @Test(arguments: [false, true]) func aFailedAllReadAtLaunchIsNotTriedAgain(signIn: Bool) {
         var s = launched()
         s.coverFlowShows = .albumsOnly
-        send(&s, .tick)
+        firstReads(&s, signIn: signIn)
         send(&s, .artTracksRead(token: s.artReads[Playlist.libraryID] ?? -1, playlist: Playlist.libraryID, tracks: Self.songs))
         let after = send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: nil))
         #expect(allReads(after) == 0 && quietRead(after) == AppState.readKey(.playlists))

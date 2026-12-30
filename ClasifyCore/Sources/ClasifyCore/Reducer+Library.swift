@@ -131,17 +131,31 @@ extension ReducerRun {
         if s.playlistsLoaded { refreshIfStale(.playlists, after: activationStaleAfter) }
     }
     /// After new rows came in, each frame on `screen` keeps its selected row by ID. A row that
-    /// left keeps the index, clamped. The scroll offset moves with the selection.
+    /// left keeps the index, clamped. The scroll offset moves with the selection, inside the rows
+    /// that `screen` shows, which can be under another screen.
     mutating func keepSelection(on screen: Screen, old: [Row]) {
         for f in s.stack.indices where s.stack[f].screen == screen {
             let new = s.rows(for: s.stack[f])
             var frame = s.stack[f]
-            let picked = old.indices.contains(frame.sel) ? new.firstIndex(of: old[frame.sel]) : nil
-            let sel = picked ?? clamp(frame.sel, 0, max(new.count - 1, 0))
-            frame.off = clamp(frame.off + sel - frame.sel, max(0, sel - s.shownRows + 1), sel)
+            let sel = Self.place(of: frame.sel, in: old, now: new) ?? clamp(frame.sel, 0, max(new.count - 1, 0))
+            frame.off = clamp(frame.off + sel - frame.sel, max(0, sel - s.shownRows(on: screen) + 1), sel)
             frame.sel = sel
             s.stack[f] = frame
         }
+    }
+    /// The place in `new` of row `sel` of `old`. A playlist can hold a song more than once: its
+    /// second copy stays the second copy, or the last one there is. Nil: the row left.
+    @inline(never) private static func place(of sel: Int, in old: [Row], now new: [Row]) -> Int? {
+        guard old.indices.contains(sel) else { return nil }
+        let row = old[sel]
+        var copies = 0, place: Int?
+        for i in 0..<sel where old[i] == row { copies += 1 }
+        for i in new.indices where new[i] == row {
+            place = i
+            if copies == 0 { break }
+            copies -= 1
+        }
+        return place
     }
     /// CLA-406: the open artist's albums (`Screen.artistAlbums`) and its rows before a read, nil
     /// when none is open. The screen opens from Artists only, so at most one is in the stack.
@@ -238,7 +252,9 @@ extension ReducerRun {
             // Repeat work (build 138: 5 playlist rereads in 16 s, all the same): the same
             // playlists (IDs, names, order) are no change. A playlist's songs that changed come
             // with its own reread (`tracksRefreshed` below) or a library change (`libraryStale`).
-            if s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
+            // #1463: nor is the first list of a launch, which read together with the All list: that
+            // one has its songs already.
+            if !s.readAheadBox.value.listWithAll, s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
         case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
             if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.allTracks(in: id) {
                 s.readAt[Playlist.allSongsID] = -.infinity  // CLA-367: kept cover IDs are no change
@@ -283,6 +299,7 @@ extension ReducerRun {
         case .playlistsRefreshed(let playlists):
             // Not asked for in this session, for example from before a sign-out.
             guard s.refreshing.remove(AppState.readKey(.playlists)) != nil else { return }
+            s.readAheadBox.value.listWithAll = false
             defer { readAgainIfOld(AppState.readKey(.playlists)) }
             // CLA-74: Liked Songs was read first, and "Getting your music" waits for the list.
             let waiting = s.namesHold == .infinity

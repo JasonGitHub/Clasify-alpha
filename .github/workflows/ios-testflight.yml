@@ -2,7 +2,8 @@ name: iPhone TestFlight
 # CLA-202: archive the iPhone app (ClasifyPhone/, scheme "myPod iPhone" in Clasify.xcodeproj) on
 # main, sign it in the cloud with the App Store Connect API key (Admin role) at export, and upload
 # it to TestFlight. The test app PhoneSpike/ is no longer uploaded.
-# Started by hand only, on main only. It is the only job here that uses environment "release".
+# Started by hand only, on main (the Dev lane) or on a branch release/<version> (the Release
+# candidate lane; Jason 21:55 JST 2026-12-28). It is the only job here that uses environment "release".
 # The build can go to external testers: the job ios-beta-review.yml adds it to the group
 # "External" and sends it to beta review. This job does neither.
 # Never add `set -x` here, and never print a secret.
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   testflight:
     # Any other branch or tag is refused: the job does not start, so it never gets the secrets.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     # The Xcode 27 image (macOS 27, Xcode 27.1 default) builds with the iOS 27 SDK, which App Store
     # Connect asks for from April 2027 (notice ITMS-90725). It has no macos-27 label.
     runs-on: xcode-27
@@ -34,14 +35,32 @@ jobs:
       ARCHIVE: myPod.xcarchive
       BUILD_NUMBER: ${{ github.run_number }}
       # The App Store has version 0.1 (build 86, released 2026-12-16), so new uploads need a higher
-      # version. Jason picked 0.3 (2026-12-21 11:34 JST; 0.2 is closed for beta review). The target says 1.0. Keep it the same as
-      # APP_VERSION in ios-beta-review.yml.
-      APP_VERSION: "0.3"
+      # version. Jason picked 0.5 (2026-12-28 21:06 JST); 0.5 is frozen as release/0.5 and main is 0.6 (his OK 19:11 JST 2026-12-29). The target says 1.0. Keep it the same as
+      # APP_VERSION in ios-beta-review.yml. A branch release/<version> must say its own version here,
+      # and main must say a higher one after a freeze (the step "Check the lane" tests the branch).
+      APP_VERSION: "0.6"
       TEAM_ID: 6GDHV9227A
       # The store build's compile flag: empty for a normal build (the Click lab stays in).
       STORE_FLAG: ${{ inputs.store && 'PHONE_STORE' || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Check the lane
+        # Before the key is written. The branch name reaches the script as an environment value.
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            main) lane="Dev" ;;
+            release/*)
+              lane="Release candidate"
+              if [ "$REF_NAME" != "release/$APP_VERSION" ]; then
+                echo "::error::Branch $REF_NAME must build its own version, but APP_VERSION is $APP_VERSION."
+                exit 1
+              fi ;;
+            *) echo "::error::Branch $REF_NAME is not a lane."; exit 1 ;;
+          esac
+          echo "LANE=$lane" >> "$GITHUB_ENV"
+          echo "lane: $lane $APP_VERSION ($BUILD_NUMBER)" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: xcodebuild -version
       - name: Write the API key to a temporary file that only this user can read
         env:
@@ -130,7 +149,7 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/$KEY_FILE" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-          echo "Uploaded version $APP_VERSION build $BUILD_NUMBER. Apple processes it before it shows in TestFlight."
+          echo "Uploaded version $APP_VERSION build $BUILD_NUMBER, lane $LANE. Apple processes it before it shows in TestFlight."
       - name: Delete the API key file and the downloaded profiles
         if: always()
         run: |

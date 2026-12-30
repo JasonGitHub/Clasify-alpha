@@ -9,7 +9,7 @@ import Testing
 /// once, a cover on its way is the blue-grey square with the note, and no name moves when the
 /// covers come. 1,000 made-up albums of 10 songs, drawn covers. Pictures for Designer 2's MATCH
 /// with the mock: `list-first-<phone>-<albums or flow>-<names, part or done>-<white or dark>.png`.
-@Suite(.serialized) @MainActor struct ListFirstSnapshotTests {
+@Suite(.serialized, .longPictures) @MainActor struct ListFirstSnapshotTests {
     typealias Load = (name: String, covers: (Int) -> Bool)
     static let env = Dependencies(now: { 100 }, random: { _ in 0 })
     static let list = Playlist.libraryID
@@ -237,7 +237,7 @@ import Testing
         let reads = try await BrightnessFadeTests.samples(window, until: 3) { model.image = red }
         #expect(square > 150 && reads.allSatisfy { green($0.image) <= square + 3 }, "square \(square)")
         #expect(green(try #require(reads.last).image) < 60)
-        let mid = BrightnessFadeTests.judge(reads, "#1425 cover over the square", byOpacity: false, unproven: true,
+        let mid = BrightnessFadeTests.judge(reads, "#1425 cover over the square", byOpacity: false,
                                             mid: { green($0.image) > 80 && green($0.image) < square - 20 },
                                             describe: { "green \(green($0.image))" })
         if let mid { try ListFirstSnapshotTests.save(mid.image, "list-first-fade-part-way") }
@@ -285,7 +285,7 @@ import Testing
             #expect(reads.allSatisfy { color($0.image).red >= square.red - 3 && color($0.image).green <= square.green + 3 }, "square \(square)")
             #expect(color(try #require(reads.last).image).green < 30, "the cover")
         }
-        let mid = BrightnessFadeTests.judge(reads, "#1425 half screen, cover over the square", byOpacity: false, unproven: true,
+        let mid = BrightnessFadeTests.judge(reads, "#1425 half screen, cover over the square", byOpacity: false,
                                             mid: { between($0.image) }, describe: { "\(color($0.image))" })
         if let mid { try ListFirstSnapshotTests.save(mid.image, "list-first-half-fade-part-way") }
         let away = try await BrightnessFadeTests.samples(window, until: 1.5) { row.tracks = Self.album(nil) }

@@ -142,7 +142,7 @@ import Testing
 
     /// On the phone it waits for the albums list, the All list and the playlist list (so the row
     /// is known), then goes before the read-ahead's later keys (here the artists).
-    @Test func onThePhoneItGoesAfterTheMainListsBeforeTheRest() throws {
+    @Test(arguments: [false, true]) func onThePhoneItGoesAfterTheMainListsBeforeTheRest(signIn: Bool) throws {
         let p = ReadAheadTests.playlist, songs = ReadAheadTests.songs
         var s = AppState(platform: .phone)
         s.setupDone = true; s.signedIn = true
@@ -150,7 +150,7 @@ import Testing
         s.stack = [Frame(screen: .main)]
         s.coverFlowShows = .albumsOnly  // the read-ahead's own order (CLA-247)
         s.resumeWaiting = ResumeSpot(service: .appleMusic, list: p.id, track: songs[1].id, t: 5)
-        send(&s, .tick)
+        ReadAheadTests().firstReads(&s, signIn: signIn)
         let albums = try #require(s.artReads[Playlist.libraryID]), all = try #require(s.artReads[Playlist.allSongsID])
         send(&s, .resumeRead(list: p.id, track: songs[1].id, tracks: [songs[1]]))
         #expect(s.current == TrackRef(playlist: p.id, track: songs[1].id))

@@ -47,6 +47,9 @@ public enum Action: Equatable, Sendable {
     /// album). It comes in place of `.wheel`, from the moment a press becomes a turn. A new turn
     /// starts from 0 again. `.wheelFollowEnd` is the thumb's lift: the strip glides to its middle cover.
     case wheelFollow(turned: Double), wheelFollowEnd
+    /// #1491: the thumb on the iPhone's wheel while the big letter shows (`AppState.lettersFollowThumb`).
+    /// It only sets when the letter ends. The turn itself comes as `.wheel` or `.wheelFollow`.
+    case wheelThumb(LetterThumb.Touch)
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -367,6 +370,8 @@ public enum Effect: Equatable, Sendable {
     /// CLA-331: load and play `trackID` from `at` seconds (nil: its start), for the last run's
     /// song. As `.load` with autoplay, and no sound from before that place.
     case loadAt(trackID: String, context: String?, at: Double?, generation: Int)
+    /// CLA-438: the last run's song shows paused: the player may get it ready. Nothing plays.
+    case prepareAtOpen(trackID: String, context: String?, at: Double?)
     /// #809: add the song with this ID to the library with the store's `LibraryWriter`. The
     /// result comes back as `.libraryAddEnded`.
     case addToLibrary(track: String)

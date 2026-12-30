@@ -61,91 +61,160 @@ import Testing
             pressAreas: .quarters, lean: lean, centerLight: glow)
     }
 
-    /// The four points `r` out from the middle.
-    static func sides(_ r: CGFloat) -> [(CGFloat, CGFloat)] { [(0, -r), (0, r), (-r, 0), (r, 0)] }
-
-    func near(_ a: [Double], _ b: Double, _ e: Double = 3) -> Bool { a.allSatisfy { abs($0 - b) <= e } }
-
-    /// The spec's table and formula: first and last tone along (y + 0.25 x) / 1.03 from the
-    /// button's middle; pressed x 0.90.
-    @Test func theMetalButtonHasTheSpecsTones() {
-        let graphite = ClickWheel.Flat.Metal.graphite, silver = ClickWheel.Flat.Metal.silver
-        #expect(graphite.first == 51 && graphite.last == 41 && silver.first == 226 && silver.last == 190)
-        #expect(silver.tone(x: 0, y: 0) == 208 && graphite.tone(x: 0, y: 0) == 46)
-        #expect(abs(silver.tone(x: 0, y: -1) - (226 - 36 * (1 - 1 / 1.03) / 2)) < 0.001)
-        #expect(silver.tone(x: -0.7, y: -0.7) > silver.tone(x: 0.7, y: -0.7), "the light comes from the top left")
-        #expect(abs(silver.pressed.tone(x: 0.3, y: 0.5) - silver.tone(x: 0.3, y: 0.5) * 0.9) < 0.001)
-    }
 
     @Test func eachBuildsWheelReadsItsParts() {
         let flats = Self.finished.map { ClickWheel.Flat.phone(parts: .of($0)) }
         #expect(flats.map(\.flush) == [false, false, true, true, true])
-        #expect(flats.map(\.metal) == [nil, nil, .graphite, .silver, .silver])
+        #expect(flats.map(\.metal) == [nil, nil, .black, .silver, .silver])
         #expect(flats.map(\.hint) == [.white, .white, .white, .blue, .white], "only the white wheel has blue hints")
         for color in WheelColor.allCases {  // today's wheels keep today's drawing
             let flat = ClickWheel.Flat.phone(color: color)
-            #expect(!flat.flush && flat.metal == nil && flat.hint == .white && flat.spots == 1, "\(color)")
+            #expect(!flat.flush && flat.metal == nil && flat.hint == .white, "\(color)")
         }
-        #expect(flats.map(\.spots) == [1, 1, 1, 0.32, 1])
+        #expect(flats.map(\.top) == [0x242424, 0xa11d1a, 0x202123, 0xffffff, 0x202123])  // CLA-444: the shade's color
         // The two sides of luminance 0.6: grey 202 is 0.599, grey 203 is 0.606.
         #expect(!ClickWheel.Flat.isLight(0xcacaca) && ClickWheel.Flat.isLight(0xcbcbcb))
         #expect(!ClickWheel.Flat.isLight(0xbabec1), "today's Silver wheel is not light")
         var parts = BuildParts.of(.silver)
         parts.wheel = .init(top: 0xcacaca, bottom: 0xcacaca, flush: true)
-        #expect(ClickWheel.Flat.phone(parts: parts).spots == 1 && ClickWheel.Flat.phone(parts: parts).hint == .white)
+        #expect(ClickWheel.Flat.phone(parts: parts).hint == .white)
         parts.wheel = .init(top: 0xcbcbcb, bottom: 0xcbcbcb, flush: true)
-        #expect(ClickWheel.Flat.phone(parts: parts).spots == 0.32 && ClickWheel.Flat.phone(parts: parts).hint == .blue)
+        #expect(ClickWheel.Flat.phone(parts: parts).hint == .blue)
     }
 
-    /// The dark spot under a press and a turn is x 0.32 on the white wheel: 13 and 14 % black at
-    /// its middle, not 40 and 45 %. On a black wheel it is as built.
+    /// The dark spot under a press and a turn is 13 and 14 % on the white wheel, not 40 and 45 %.
+    /// CLA-444: `PressShade` gives this now, with no rule for light wheels.
     @Test func thePressSpotIsWeakerOnTheWhiteWheel() throws {
         let out = Self.side * 0.36, finger = CGPoint(x: Self.side / 2 + out, y: Self.side / 2)
         for (name, lean, share) in [("press-next", ClickWheel.Lean.press(at: finger, size: Self.side), 0.40),
                                     ("turn", ClickWheel.Lean.turn(at: finger, size: Self.side), 0.45)] {
+            // The darkest place, as a part of the same wheel at rest.
             func darkest(_ build: BodyBuild) throws -> Double {
-                let shot = try draw(wheel(build, lean: lean), "\(build.rawValue)-\(name)")
-                let row = stride(from: Self.button + 4, through: Self.side / 2 - 8, by: 1).map { shot.at($0, 30)[0] }
+                let shot = try draw(wheel(build, lean: lean), "\(build.title)-\(name)"), rest = try draw(wheel(build))
+                let row = stride(from: Self.button + 4, through: Self.side / 2 - 10, by: 1).map { shot.at($0, 30)[0] / rest.at($0, 30)[0] }
                 return row.min() ?? -1
             }
             // 30 points beside the spot's middle, clear of the Next mark: a little under full strength.
-            let white = try darkest(.silver) / 255, black = try darkest(.silverBlack) / 19
+            let white = try darkest(.silver), black = try darkest(.silverBlack)
             #expect(white > 1 - share * 0.32 - 0.02 && white < 0.95, "\(name) white \(white)")
             #expect(black < 1 - share * 0.6, "\(name) black \(black)")
         }
     }
 
-    /// Flush: no line, shadow or bright edge at the wheel's and the button's rim.
-    @Test func theMetalBuildsHaveNoLineAtAnyRim() throws {
-        let rim = Self.side / 2 - 0.5
-        for build in Self.flush {
-            let shot = try draw(wheel(build), "\(build.rawValue)-rest"), parts = BuildParts.of(build)
-            let ring = Double(parts.wheel.top & 0xff)
-            for (x, y) in Self.sides(rim) { #expect(near(shot.at(x, y), ring), "\(build) rim \(shot.at(x, y))") }
-            for out in [Self.button + 1, Self.button + 3, Self.button + 8] {
-                for (x, y) in Self.sides(out) { #expect(near(shot.at(x, y), ring), "\(build) beside the button \(shot.at(x, y))") }
-            }
-        }
-        // The same places on Invisible hold today's edge line, so the check can see one.
-        let today = try draw(wheel(.invisible))
-        #expect(today.at(0, -rim)[0] > 0x24 + 8 && today.at(0, rim)[0] < 0x18 - 8, "\(today.at(0, -rim)) \(today.at(0, rim))")
+    /// The Mac's own wheel (card BL) at the phone's sizes.
+    func macWheel(_ color: DeviceColor, pressed: ClickWheel.Zone? = nil) -> some View {
+        ClickWheel(input: { _ in }, color: color, catchesScroll: false, pressed: pressed, wheelSize: Self.side,
+                   buttonRadius: Self.button, labelSpots: ClickWheel.labelSpots(size: Self.side))
     }
 
-    /// The button at rest, and pressed: smaller, every tone x 0.90, no darker top (the inner
-    /// shadow of today's press).
-    @Test func theMetalButtonIsDrawnAtRestAndPressed() throws {
-        let spots: [(CGFloat, CGFloat)] = [(0, 0), (0, -0.94), (0, 0.94), (-0.94, 0), (0.94, 0), (-0.6, -0.6), (0.6, 0.6)]
-        for build in Self.flush {
-            let metal = try #require(ClickWheel.Flat.phone(parts: .of(build)).metal)
-            let rest = try draw(wheel(build)), down = try draw(wheel(build, pressed: .center), "\(build.rawValue)-press")
-            for (x, y) in spots {
-                let r = Self.button, tone = metal.tone(x: x, y: y), at = rest.at(x * r, y * r, reach: 2)
-                #expect(near(at, tone), "\(build) at rest \(x) \(y): \(at), want \(tone)")
-                let k = r * ClickWheel.Flat.centerScale, pressed = down.at(x * k, y * k, reach: 2)
-                #expect(near(pressed, tone * 0.9), "\(build) pressed \(x) \(y): \(pressed), want \(tone * 0.9)")
+    /// CLA-445: the ring and the center button of the metal builds are the Mac's, pixel for pixel, at
+    /// every place that no mark covers: the rings, the soft shades and the rim too.
+    @Test func theMetalBuildsHaveTheMacsWheelAndCenter() throws {
+        let mac = [DeviceColor.black: try draw(macWheel(.black)), .silver: try draw(macWheel(.silver))]
+        for (build, ring, center) in [(BodyBuild.graphite, DeviceColor.black, DeviceColor.black), (.silver, .silver, .silver),
+                                      (.silverBlack, .black, .silver)] {
+            let shot = try draw(wheel(build), "\(build.title)-rest")
+            let ringShot = try #require(mac[ring]), centerShot = try #require(mac[center])
+            #expect(shot.bytes.count == ringShot.bytes.count)
+            var ringGap = 0, centerGap = 0
+            for y in 0..<shot.height {
+                for x in 0..<shot.width {
+                    let dx = abs(Double(x) + 0.5 - Double(shot.width) / 2) / Double(Self.scale)
+                    let dy = abs(Double(y) + 0.5 - Double(shot.height) / 2) / Double(Self.scale), r = hypot(dx, dy)
+                    func gap(_ other: Shot) -> Int {
+                        (0..<3).map { abs(Int(shot.bytes[(y * shot.width + x) * 4 + $0]) - Int(other.bytes[(y * shot.width + x) * 4 + $0])) }.max() ?? 0
+                    }
+                    if r < Self.button - 1 { centerGap = max(centerGap, gap(centerShot)) }
+                    // The marks are inside 36 points of the two axes, beyond the button.
+                    if r > Self.button + 1.5, min(dx, dy) > 36 || r < Self.button + 8 { ringGap = max(ringGap, gap(ringShot)) }
+                }
             }
-            let edge = Self.button - 0.7  // inside the button at rest, outside the smaller one
-            #expect(near(down.at(0, edge), Double(BuildParts.of(build).wheel.top & 0xff)), "\(build) \(down.at(0, edge))")
+            #expect(ringGap == 0 && centerGap == 0, "\(build): ring \(ringGap), center \(centerGap) levels from the Mac's")
+        }
+        #expect(mac[.black]?.bytes != mac[.silver]?.bytes, "the compare sees another wheel")
+    }
+
+    /// Pressed: the Mac's darker tones, at the phone's smaller size, and the wheel's color around it.
+    @Test func theMetalButtonPressedIsTheMacsAtThePhonesSize() throws {
+        for (build, color) in [(BodyBuild.graphite, DeviceColor.black), (.silver, .silver), (.silverBlack, .silver)] {
+            let down = try draw(wheel(build, pressed: .center), "\(build.title)-press"), rest = try draw(wheel(build))
+            let mac = try draw(macWheel(color, pressed: .center))
+            for (x, y) in [(0, 0), (0, -0.9), (0, 0.9), (-0.9, 0), (0.9, 0), (-0.6, -0.6), (0.6, 0.6)] as [(CGFloat, CGFloat)] {
+                let r = Self.button, k = r * ClickWheel.Flat.centerScale
+                let got = down.at(x * k, y * k, reach: 1), want = mac.at(x * r, y * r, reach: 1), before = rest.at(x * r, y * r, reach: 1)
+                #expect(zip(got, want).allSatisfy { abs($0 - $1) <= 1 }, "\(build) \(x) \(y): \(got), want \(want)")
+                #expect(zip(got, before).allSatisfy { abs($0 - $1 * 0.94) <= 1.5 }, "\(build) \(x) \(y): \(got), at rest \(before)")
+            }
+        }
+    }
+
+    /// Custom on a metal shell: a light wheel is the Mac's Silver wheel times the color, with its lines;
+    /// a dark one is one flat color with the Black wheel's soft shade and no line.
+    @Test func aCustomWheelOnMetalIsTheMacsInItsColor() throws {
+        let rim = Self.side / 2 - 0.5, out = Self.side * 0.35 / 2.0.squareRoot()
+        func shot(_ shell: BodyShell, _ code: UInt32) throws -> Shot {
+            let parts = BuildParts.of(.custom, custom: CustomBody(shell: shell, wheel: BodyColor(code: code)))
+            return try draw(ClickWheel(
+                input: { _ in }, color: .black, catchesScroll: false, wheelSize: Self.side, buttonRadius: Self.button,
+                labelSpots: ClickWheel.labelSpots(size: Self.side), flat: .phone(parts: parts), pressAreas: .quarters))
+        }
+        func part(_ code: UInt32) -> [Double] { [16, 8, 0].map { Double(code >> $0 & 0xff) } }
+        let silver = try draw(macWheel(.silver))
+        for shell in [BodyShell.graphite, .silver] {
+            let white = try shot(shell, 0xffffff), yellow = try shot(shell, 0xf2c94c), blue = try shot(shell, 0x2b62c9)
+            for (x, y) in [(-out, -out), (out, -out), (-out, out), (out, out)] {
+                #expect(white.at(x, y) == silver.at(x, y), "\(shell) white \(x) \(y)")
+                let want = zip(silver.at(x, y), part(0xf2c94c)).map { $0 * $1 / 255 }
+                #expect(zip(yellow.at(x, y), want).allSatisfy { abs($0 - $1) <= 1.5 }, "\(shell) \(yellow.at(x, y)), want \(want)")
+                #expect(blue.at(x, y) == part(0x2b62c9), "\(shell) \(blue.at(x, y))")
+            }
+            let side = rim / 2.0.squareRoot(), inside = (rim - 8) / 2.0.squareRoot()
+            #expect(yellow.at(side, side)[0] < yellow.at(inside, inside)[0] - 10, "the line at the rim")
+            #expect(blue.at(side, side)[0] > blue.at(inside, inside)[0], "no line, a lighter rim")
+        }
+    }
+
+    /// CLA-445 moved the Mac's ring and center into `BLRing` and `BLCenter`: byte for byte as before,
+    /// the drawing kept here as it was.
+    @Test func theMacsWheelAndCenterAreAsBefore() throws {
+        for black in [true, false] {
+            #expect(try draw(BLRing(black: black, size: 225).padding(4)).bytes == draw(OldMacRing(black: black).padding(4)).bytes, "ring, black \(black)")
+            for down in [false, true] {
+                for tint in [nil, Color(hex: 0x2b62c9)] {
+                    let new = try draw(BLCenter(black: black, radius: 40.8, down: down, tint: tint).padding(4))
+                    #expect(try new.bytes == draw(OldMacCenter(black: black, down: down, tint: tint).padding(4)).bytes, "center, black \(black), down \(down)")
+                }
+            }
+        }
+    }
+
+    private struct OldMacRing: View {
+        let black: Bool
+
+        var body: some View {
+            Circle()
+                .fill(BL.wheel(black: black))
+                .overlay { Circle().fill(BL.wheelShade(black: black, radius: 225 / 2)) }
+                .overlay { Circle().strokeBorder(Color.black.opacity(BL.wheelInnerRing(black: black)), lineWidth: 1) }
+                .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
+                .frame(width: 225, height: 225)
+        }
+    }
+
+    private struct OldMacCenter: View {
+        let black: Bool, down: Bool, tint: Color?
+
+        var body: some View {
+            Circle()
+                .fill(LinearGradient(stops: BL.center(black: black, down: down), startPoint: .top, endPoint: .bottom))
+                .overlay { Circle().fill(BL.centerShade(black: black, radius: 40.8)) }
+                .overlay {
+                    TopCrescent().fill(Color.black.opacity(BL.centerTopLine(black: black)), style: FillStyle(eoFill: true))
+                        .clipShape(Circle())
+                }
+                .tinted(tint)
+                .background { Circle().fill(Color.black.opacity(BL.centerRing(black: black))).padding(-0.5) }
+                .frame(width: 81.6, height: 81.6)
         }
     }
 
@@ -155,7 +224,7 @@ import Testing
         let menu = try #require(ClickWheel.labelSpots(size: Self.side)[.menu])
         for build in Self.finished {
             let blue = build == .silver
-            let glow = try draw(wheel(build, glow: true), "\(build.rawValue)-center-hint")
+            let glow = try draw(wheel(build, glow: true), "\(build.title)-center-hint")
             let light = glow.at(0, Self.button + 2)
             if blue {  // over white, the cool white light would give at most 50 between blue and red
                 #expect(light[2] - light[0] > 60, "\(build) light \(light)")
@@ -163,7 +232,7 @@ import Testing
                 #expect(light[0] > Double(BuildParts.of(build).wheel.top >> 16) + 20, "\(build) light \(light)")
             }
 
-            let tour = try draw(wheel(build, tour: [.menu]), "\(build.rawValue)-tour-menu")
+            let tour = try draw(wheel(build, tour: [.menu]), "\(build.title)-tour-menu")
             var copies = 0, whites = 0
             for y in stride(from: CGFloat(-8), through: 8, by: 1.0 / 3) {
                 for x in stride(from: CGFloat(-30), through: 30, by: 1.0 / 3) {
@@ -189,9 +258,30 @@ import Testing
         }
     }
 
+    /// CLA-445: Invisible Red and Custom on Invisible (a new color, and an old one with its own bottom)
+    /// keep the ring and the center from before, byte for byte.
+    @Test func theOtherInvisibleBuildsAreAsBefore() throws {
+        func custom(_ code: UInt32) -> BuildParts { .of(.custom, custom: CustomBody(wheel: BodyColor(code: code))) }
+        let builds: [(BuildParts, UInt32, UInt32, UInt32)] = [
+            (.of(.invisibleRed), 0xa11d1a, 0x820d0e, 0xf3e4e2), (custom(0xffffff), 0xffffff, 0xdbdbdb, 0x424242),
+            (custom(0x338033), 0x338033, 0x2c6e2c, 0xd2e3d2), (custom(0x363b4f), 0x363b4f, 0x2e3345, 0xa3a9bb),
+        ]
+        for (parts, top, bottom, marks) in builds {
+            let flat = ClickWheel.Flat.phone(parts: parts), name = String(top, radix: 16)
+            #expect(flat.label == Color(hex: marks) && flat.metal == nil && parts.shell == .black && parts.border == .built, "\(name)")
+            #expect(try draw(FlatRing(flat: flat, size: Self.side)).bytes == draw(OldRing(colors: [Color(hex: top), Color(hex: bottom)])).bytes, "\(name)")
+            for down in [false, true] {
+                let center = FlatCenter(flat: flat, wheelSize: Self.side, radius: Self.button, down: down, glowFrom: nil, centerLight: true)
+                #expect(try draw(center.padding(50)).bytes == draw(OldCenter(down: down, glow: false).padding(50)).bytes, "\(name), down \(down)")
+            }
+        }
+    }
+
     private struct OldRing: View {
+        var colors = ClickWheel.Flat.phone.ring
+
         var body: some View {
-            Circle().fill(LinearGradient(colors: ClickWheel.Flat.phone.ring, startPoint: .top, endPoint: .bottom))
+            Circle().fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
                 .overlay { Circle().strokeBorder(ClickWheel.Flat.ringEdge, lineWidth: 1) }
                 .frame(width: BuildWheelTests.side, height: BuildWheelTests.side)
         }

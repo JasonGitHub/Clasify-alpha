@@ -31,7 +31,7 @@ public struct PocketSkin: View {
     /// CLA-202: the iPhone body, which fills the phone (`PhoneBody`).
     var phone = false
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// CLA-402: the album screen's background pictures, shared with its dark copy (`DarkScreen`
     /// draws the screen again, with its own state).
     @State private var innerCache: InnerBackdropCache
@@ -163,7 +163,7 @@ public struct PocketSkin: View {
             }
         } wheel: { side, button in
             ClickWheel(
-                input: input, follows: state.wheelFollows, color: .black, catchesScroll: interactive,
+                input: input, follows: state.wheelFollows, letters: state.lettersFollowThumb, color: .black, catchesScroll: interactive,
                 glowFrom: glowFrom, fingerFrom: fingerFrom, label: labelGlow, pressed: pressed, hovered: hovered,
                 wheelSize: side, buttonRadius: button,
                 // Classic feel (Designer 2): the play mark's bottom stays 17 wheel units above the wheel's bottom.
@@ -346,7 +346,7 @@ public struct PocketSkin: View {
         switch action {
         case .flowDrag, .flowLift: true
         // CLA-370: the thumb's follow clicks per cover in the store (`onWheelStep`), as the wheel.
-        case .wheelFollow, .wheelFollowEnd: true
+        case .wheelFollow, .wheelFollowEnd, .wheelThumb: true
         // #1228: the album screen's page under a finger (a swipe to close). Each move clicked.
         case .pageDrag, .pageLift: true
         // #1283: the bar's progress line under a finger. Each move and the lift clicked. A tap

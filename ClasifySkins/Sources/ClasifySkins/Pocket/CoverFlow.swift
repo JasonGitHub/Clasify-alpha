@@ -12,7 +12,7 @@ struct PocketCoverFlow: View {
     var input: @MainActor (Action) -> Void = { _ in }
     /// False from a screen move until the cover flight's 0.4 s end (`PocketScreen.landedSeq`).
     var landed = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @Environment(\.artwork) private var artwork
     /// CLA-202: the covers' pixels pick the default or the large cover (`CoverSize.album`).
     @Environment(\.pocketMeasures) private var m
@@ -201,7 +201,7 @@ struct PocketCoverFlow: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            LetterBox(letter: state.coverFlowLetter)
+            LetterBox(letter: state.coverFlowLetter, soft: state.features.letterThumb != nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // #814: the strip draws side covers past the screen's right edge. At rest the screen's
@@ -619,27 +619,40 @@ struct CoverEdge: GeometryEffect {
     }
 }
 
-/// The big letter of a fast spin (card AG): a 62 point box, radius 10, dark 78%, with the
-/// letter in bold 40 white, over the middle cover. It fades in over 0.15 s and out over 0.3 s.
+/// The big letter of a fast spin (card AG): a 62 point box, radius 10, in the look's
+/// color (`PocketPalette.letterBox`), with the letter in bold 40 white, over the middle cover. It
+/// fades in over 0.15 s and out over 0.3 s. On the iPhone it is softer (#1491): in over 0.3 s, out
+/// over 0.35 s, with an ease at both ends.
+/// #1473: also on Artists, Albums and Songs (`PocketList`), in the middle of the list.
 struct LetterBox: View {
     let letter: String?
+    /// On a list: no offset, the list's overlay centers it.
+    var onList = false
+    /// The iPhone's fade.
+    var soft = false
     /// The letter that fades out after the spin ends.
     @State private var last = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// CLA-202: centered over the middle cover (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.pocketPalette) private var palette
 
     var body: some View {
         Text(letter ?? last)
+            .transaction { $0.animation = nil }  // only the box fades, or the last spin's letter turns into this one
             .pocketFont(40, bold: true).foregroundStyle(.white)
             .frame(width: 62, height: 62)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1c2026).opacity(0.78)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(palette.letterBox))
             .opacity(letter == nil ? 0 : 1)
-            .animation(reduceMotion ? nil : .linear(duration: letter == nil ? 0.3 : 0.15), value: letter == nil)
-            .offset(x: Pocket.screenWidth / 2 - 31, y: m.flowTop + m.flowSide / 2 - 31)
+            .animation(reduceMotion ? nil : Self.fade(shows: letter != nil, soft: soft), value: letter == nil)
+            .offset(x: onList ? 0 : Pocket.screenWidth / 2 - 31, y: onList ? 0 : m.flowTop + m.flowSide / 2 - 31)
             .onChange(of: letter) { _, new in if let new { last = new } }
             .accessibilityHidden(letter == nil)
             .allowsHitTesting(false)
+    }
+
+    static func fade(shows: Bool, soft: Bool) -> Animation {
+        soft ? .easeInOut(duration: shows ? 0.3 : 0.35) : .linear(duration: shows ? 0.15 : 0.3)
     }
 }
 

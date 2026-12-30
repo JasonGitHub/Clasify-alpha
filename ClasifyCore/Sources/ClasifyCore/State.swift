@@ -395,6 +395,8 @@ public struct AppState: Equatable, Sendable {
     public internal(set) var systemDark = false
     /// CLA-406: turns `Features.artistAlbums` off. Only tests set it.
     public var artistAlbumsOff = false
+    /// #1473: turns `Features.letterLists` off. Only tests set it.
+    public var letterListsOff = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
@@ -409,12 +411,12 @@ public struct AppState: Equatable, Sendable {
     /// always Black on the Mac.
     public var wheelColor = WheelColor.black
     /// The iPhone's build (`Features.bodyBuild`). Invisible (the default) is today's device. The
-    /// Body list sets it; not saved yet. The skin draws `shownBuild`.
+    /// Body list sets it. The skin draws `shownBuild`.
     public var bodyBuild = BodyBuild.invisible
     /// The person's own build, which Custom shows. Kept while another build shows.
     public var custom = CustomBody()
-    /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
-    public var bodyBuildTest = false
+    /// CLA-408: turns `Features.bodyBuild` off. Only tests set it.
+    public var bodyBuildOff = false
     /// #1425: turns `Features.listFirst` off. Only tests set it.
     public var listFirstOff = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;
@@ -534,9 +536,9 @@ public struct AppState: Equatable, Sendable {
     var offlineBox = Heap(PhoneOffline()) {
         didSet { if oldValue.value.filter != offlineBox.value.filter { albumLists = AlbumListCache() } }
     }
-    /// The times of the last Cover Flow wheel steps, at most `features.fastSpin.steps`.
+    /// The times of the last wheel steps on Cover Flow, or on a list of `letterList` (#1473), at most `features.fastSpin.steps`.
     public var coverFlowSteps: [Double] = []
-    /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
+    /// While Cover Flow, or a list of `letterList` (#1473), shows the big letter: each wheel step jumps to the next or previous
     /// letter. 0 when the letter is hidden.
     public var letterUntil: Double = 0
     public var toast = ""
@@ -706,6 +708,10 @@ struct ReadAheadState: Equatable, Sendable {
     /// CLA-335: the All list, read at launch together with Albums (not the `reading` key).
     /// When its read ends with no list, it is skipped too.
     var alongside: String?
+    /// #1463: the token of the main menu's own Albums read that the launch reads joined.
+    var joined: Int?
+    /// #1463: the first playlist list and the All list started together, and the list is not in yet.
+    var listWithAll = false
 }
 
 /// CLA-183: Search's part of AppState.
@@ -730,6 +736,8 @@ struct FlowState: Equatable, Sendable {
     var caught = false
     /// CLA-369: the direction of the last Cover Flow wheel step (-1 or 1; 0 before one).
     var stepSign = 0
+    /// #1491: the wheel steps toward the next letter (`AppState.letterSteps`).
+    var letterSteps = 0
     /// CLA-370: the thumb's follow of the strip (`AppState.wheelFollow`).
     var follow: WheelFollow?
 }

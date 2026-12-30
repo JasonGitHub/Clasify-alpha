@@ -137,7 +137,14 @@ extension EnvironmentValues {
 
 /// One half of the main menu in the doors move: the left half (`side` -1) slides left and
 /// fades out, the right half (`side` 1) slides right.
+/// #1459: `stage` is already the place for this frame, so SwiftUI must add no animation to it: a
+/// second press during the doors gave them its own move, and they opened late. The transaction
+/// must cover the content too: SwiftUI animates an offset where the content is drawn, so a
+/// scoped `.animation(nil)` or `.transaction(_:body:)` does not stop it (run 52302767714).
 struct DoorHalf: ViewModifier {
+    /// Under this the doors are shut (0.15 pt), and the screen at rest keeps its own animations:
+    /// the closing stage may end a rounding error above 0.
+    static let shut = 0.001
     let side: Double
     @Environment(\.doorsStage) private var stage
 
@@ -145,6 +152,7 @@ struct DoorHalf: ViewModifier {
         content
             .offset(x: side * stage.open * Pocket.paneWidth)
             .opacity(side < 0 ? 1 - stage.open : 1)
+            .transaction { [open = stage.open] in if open > Self.shut { $0.animation = nil } }
     }
 }
 

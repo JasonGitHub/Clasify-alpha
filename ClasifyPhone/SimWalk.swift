@@ -6,6 +6,7 @@ import ClasifyShell
 import CoreGraphics
 import Foundation
 import ImageIO
+import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
@@ -196,10 +197,13 @@ actor SimWalkCovers {
 /// `PhoneHaptics` and the walk's finger (`PhoneModel.walkFinger`) call it; only with `-SimWalk`.
 @MainActor enum SimWalkSound {
     private(set) static var clicks = 0, taps = 0
+    /// CLA-414: when each click was asked for (`systemUptime`).
+    private(set) static var clickedAt: [Double] = []
 
     static func click(_ from: String) {
         guard SimWalk.on else { return }
         clicks += 1
+        clickedAt.append(ProcessInfo.processInfo.systemUptime)
         PlayLog.shared.add("simwalk sound: click (\(from))")
     }
 
@@ -240,6 +244,7 @@ actor SimWalkCovers {
     private func walk() async {
         PlayLog.shared.add("simwalk start")
         await probe()
+        watchUtility()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
         await sideways()
@@ -343,10 +348,11 @@ actor SimWalkCovers {
         // MENU back to the main menu.
         step("menu back", await backToMain())
         await still(2)
-        await samplePass()
         await shot("done")
         await large()
         await own()
+        await turns()
+        await samplePass()
     }
 
     /// First build of the album screen (CTO 12:57 JST 12-23): the phone turns on its side by a
@@ -576,8 +582,13 @@ actor SimWalkCovers {
     /// CLA-385 (report only): a second pass of the flight to Now Playing, its still and MENU back
     /// (fly back, flip), while macOS `sample` records the app. It comes after the checked pass,
     /// so sampling cannot change the checked numbers. Its lines are "simwalk sample pass", not
-    /// steps: a miss here does not fail the walk.
+    /// steps: a miss here does not fail the walk. It is the walk's last part (#1495): `spindump` works
+    /// on for over a minute after its 10 s, and must not take the runner's CPU from checked steps.
     private func samplePass() async {
+        // phone.yml ends the app 300 s after its start.
+        guard elapsed < 240 else { return PlayLog.shared.add("simwalk sample pass: NOT RUN, the walk took \(Int(elapsed)) s") }
+        SimWalkLibrary.own = nil
+        guard await account(nil) else { return PlayLog.shared.add("simwalk sample pass: NOT RUN, the small library did not come back") }
         guard await sample("now-flight", seconds: 10) else { return }
         func note(_ name: String, _ ok: Bool) { PlayLog.shared.add("simwalk sample pass \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)")) }
         note("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
@@ -597,6 +608,33 @@ actor SimWalkCovers {
         await wait(1.5)
         PlayLog.shared.add("simwalk sample: end")
         note("back to main", await backToMain())
+        await wait(3)  // the sampler ends before the app does
+    }
+
+    /// The number of the last utility task of `watchUtility` that ran.
+    nonisolated private static let utilityRan = Atomic<Int>(0)
+
+    /// #1495 (report only): the quiet reads are utility tasks. On #1490 (run 52466645252, attempt 2)
+    /// none of them ended for 64 s, and no line said why. Every 0.5 s this starts an empty utility
+    /// task. One that has not run after 2 s gives a line, then one every 10 s, and a line when it runs.
+    private func watchUtility() {
+        Task { @MainActor in
+            for n in 1... {
+                let asked = Date()
+                var next = 2.0
+                Task.detached(priority: .utility) { Self.utilityRan.store(n, ordering: .relaxed) }
+                while Self.utilityRan.load(ordering: .relaxed) < n {
+                    await wait(0.1)
+                    let late = Date().timeIntervalSince(asked)
+                    if late >= next {
+                        PlayLog.shared.add("simwalk utility: a task has not run for \(Int(late)) s")
+                        next = late + 10
+                    }
+                }
+                if next > 2 { PlayLog.shared.add("simwalk utility: the task ran after \(Int(Date().timeIntervalSince(asked) * 1000)) ms") }
+                await wait(0.5)
+            }
+        }
     }
 
     /// Runner speed (report only; Builder 3: the same code ran 5-10x slower on some runners).

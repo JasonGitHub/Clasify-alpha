@@ -219,6 +219,22 @@ struct StorePreparedRetryTests {
         #expect(lines.last?.contains("playlistsRefreshed") == true)
         #expect(store.state == plain.state)
     }
+
+    /// The #1490 walk: a quiet reread's result, prepared at the reread's utility priority on a busy
+    /// machine, held the line for 15 s, and the songs of the album that was open waited behind it.
+    /// Nothing here awaits the quiet task's value: that would raise its priority.
+    @Test func aQuietReadsResultDoesNotHoldTheLineAtItsLowPriority() async {
+        let (s, id) = T.start()
+        let store = T.store(s)
+        let priority = await withCheckedContinuation { (seen: CheckedContinuation<TaskPriority, Never>) in
+            store.afterPrepare = { [weak store] _, _ in
+                store?.afterPrepare = nil
+                seen.resume(returning: Task.currentPriority)
+            }
+            Task(priority: .utility) { await store.sendPrepared(T.results(s, id)[0]) }
+        }
+        #expect(priority >= .userInitiated)
+    }
 }
 
 /// CLA-393 (plan builder2/reads-off-main/progress-plan.md): the library reports progress at the

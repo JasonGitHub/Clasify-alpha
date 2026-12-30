@@ -12,6 +12,9 @@ public protocol Player: AnyObject {
     /// CLA-331: the same load, starting at `at` seconds (nil: the start), so no sound comes from
     /// before that place. The default loads, then seeks.
     func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int)
+    /// CLA-438: the app opened and shows this song paused. The engine may get it ready, so a later
+    /// load of it starts faster. It plays and reports nothing. The default does nothing.
+    func prepareAtOpen(trackID: String, context: String?, at: Double?)
     func pause()
     func resume()
     func stop()
@@ -38,6 +41,7 @@ extension Player {
         load(trackID: trackID, context: context, autoplay: autoplay, generation: generation)
         if let at, at > 0 { seek(to: at, generation: generation) }
     }
+    public func prepareAtOpen(trackID: String, context: String?, at: Double?) {}
     public func setActive(_ on: Bool) {}
     public func quit() {}
 }
@@ -260,6 +264,7 @@ public final class Store {
     /// the finger's moves themselves never click. `onWheelStep` stays the wheel's own step.
     @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
     @ObservationIgnored var flowStepper: Task<Void, Never>?
+    @ObservationIgnored let letterEnd = LetterEnd()  // #1491: the big letter's exact end on the iPhone
     /// #1240: the album screen strip's glide after a lift, one click and tap per album that it
     /// brings to the middle (`innerSteps`); a new finger action or another glide ends it.
     @ObservationIgnored var innerTicker: Task<Void, Never>?
@@ -277,15 +282,15 @@ public final class Store {
     @ObservationIgnored var halfCovers = HalfCoverClock.shared
     /// CLA-336: the play log line per Cover Flow finger gesture.
     @ObservationIgnored var flowLog = FlowGestureLog()
+    @ObservationIgnored private var listTurnLog = ListTurnLog()  // #1491
     /// Way A, PR 4: every write of `state` (each send, the library writer) and the case names of
     /// the last ones, so a prepared landing knows whether the state moved since its copy.
     @ObservationIgnored var writes = 0
     @ObservationIgnored var lastWrites = [String](repeating: "", count: Store.writesKept)
     /// Tests (way A, PR 5): runs after each try's copy is made, with the try number from 1.
     @ObservationIgnored var afterPrepare: (@MainActor (Action, Int) -> Void)?
-    /// Way A, PR 5: a prepared send is making its copy or landing; the others wait in line.
-    @ObservationIgnored var landingBusy = false
-    @ObservationIgnored var landingLine: [CheckedContinuation<Void, Never>] = []
+    /// Way A, PR 5: the last prepared send in line; the next one waits for it.
+    @ObservationIgnored var lastLanding: Task<Void, Never>?
 
     /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
     /// the play log's "taps" count.
@@ -661,9 +666,17 @@ public final class Store {
             state = prepared.state
             effects = prepared.effects
         } else {
-            effects = reduce(&state, action, env)
+            effects = reduce(&state, action, InputAge.seconds > 0 ? inputEnv() : env)
         }
         afterReduce(action, before: before, effects: effects)
+    }
+
+    /// CLA-414: the store's clock at the time the finger made this input (`InputAge`).
+    @inline(never) private func inputEnv() -> Dependencies {
+        let made = env.now() - InputAge.seconds
+        var env = env
+        env.now = { made }
+        return env
     }
 
     /// What follows the reducer: the log, the timeline, the saves, the sounds and the effects. In its
@@ -672,12 +685,13 @@ public final class Store {
         // CLA-393: a progress report that changed nothing is not a write, so a copy being
         // prepared stays good (the library reports at the end of every list read).
         if Self.changedNothing(action, from: before, to: state, effects: effects) { unwrote() }
-        let now = env.now()
+        let now = env.now() - InputAge.seconds
         // How long the state before this action held: read before the action changes it.
         let stateSeconds = timeline.stateSeconds(at: now)
         timeline.record(action, from: before, to: state, at: now)
         marksSavesAndSounds(action, from: before, now: now)
         logPlay(action, from: before, effects: effects, now: now)
+        if before.letterUntil != state.letterUntil { letterEnd.follow(self) }
         for effect in effects { runEffect(effect, for: action, before: before, now: now, stateSeconds: stateSeconds) }
     }
 
@@ -704,6 +718,11 @@ public final class Store {
         }
         // #1240: the album screen's strip, as Cover Flow's finger (`innerFlowSound`).
         if action.isFlow, state.innerShows { innerFlowSound(action, from: before, now: now) }
+        if playLog.isOn {  // #1491: the wheel's steps in Artists, Albums and Songs
+            for line in listTurnLog.record(action, from: before, to: state, moved: wheelMoved(from: before, to: state), now: now) {
+                playLog.add(line)
+            }
+        }
         if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
             for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
                 playLog.add(line)
@@ -719,6 +738,7 @@ public final class Store {
             player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
         case .loadAt(let id, let context, let at, let gen):  // CLA-331
             player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
+        case .prepareAtOpen(let id, let context, let at): player.prepareAtOpen(trackID: id, context: context, at: at)
         case .pause: player.pause()
         case .resume: player.resume()
         case .stop: player.stop()

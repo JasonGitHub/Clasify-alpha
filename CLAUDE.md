@@ -33,7 +33,7 @@ Swift 6, Xcode + Swift Package Manager; librespot (Rust) builds with cargo. Mini
 - Swift 6 language mode, strict concurrency on, zero compiler warnings. Don't silence concurrency errors with `@unchecked Sendable` or `nonisolated(unsafe)` without a comment saying why it is safe.
 - Login tokens live only in the Keychain. Crash reports and usage analytics are allowed.
 - Album covers come only from Spotify's image CDN, `https://i.scdn.co/image/<coverID>`, Apple's image server (`*.mzstatic.com`, from MusicKit `Artwork` URLs), and Apple's iTunesLibrary framework for Apple Music library songs (`AppleMusicArt`), and on the iPhone the picture stored with a library song (`PhoneOwnCovers`). On the Mac, and for every Spotify cover, Clasify keeps them in memory only and never writes a cover to disk: `ArtworkLoader` uses an NSCache and a URLSession with no URL cache, and reads library covers in memory. One exception (Jason decided 2026-12-12 17:34 JST): the iPhone app keeps Apple Music covers on disk too, in its Caches folder, at most 500 MB (Jason decided 2026-12-25 16:29 JST), least recently used out first (`DiskCoverStore`, given to `ArtworkLoader` as `disk:`). And (Jason decided 2026-12-14 10:11 JST) the iPhone app writes the playing Apple Music song's cover, 252 px, to one file in the App Group container for the lock card (`LockCoverFile`), overwritten on each song and removed when no song plays. And (Jason decided 2026-12-17 19:34 JST, CLA-367) the iPhone app keeps its songs' Apple Music cover IDs (cover addresses, own-cover IDs and library song IDs only, at most 20,000 songs) in one file in its Caches folder (`coverIDs.json`, `CoverIDFile`), so covers show after a restart with no network; removed at a sign-out. And (Jason decided 2026-12-19 15:34 JST) the iPhone app keeps the small Cover Flow copies (CLA-308, 128 px, raw pixels) in one file in its Caches folder (`tinyCovers.bin`, `TinyCoverFile`), at most 2,000 copies, read at launch; if iOS removes it they are built again; removed at a sign-out. And (Jason decided 2026-12-27 17:07 JST) on the iPhone, a library song with no cover from Apple's image server shows the picture stored with the song (from iOS, in memory; kept like the other iPhone covers). A server cover always wins. The picture gets no file in the cover store; its ID goes in `coverIDs.json`, its small copy in `tinyCovers.bin`, and the playing song's in the lock card file. The Mac writes no cover and no list. Skins get covers through the `artwork` environment value and never load them.
-- Everything the app stores on disk needs Jason's approval first. Stored today, all approved: login tokens in the Keychain; settings and the last song's place in UserDefaults; on the iPhone, Apple Music covers in its Caches folder (at most 500 MB), one cover ID file there (`coverIDs.json`, also own-cover IDs), one small Cover Flow copies file there (`tinyCovers.bin`), and one lock card cover file in the App Group. A new stored item is added to this list when Jason approves it. Run librespot with no credentials cache and no audio cache. Write no log files.
+- A new file or a new kind of stored data needs Jason's approval first. A setting the person picks in Settings does not (Jason decided 2026-12-30 14:33 JST). Stored today, all approved: login tokens in the Keychain; settings and the last song's place in UserDefaults; on the iPhone, Apple Music covers in its Caches folder (at most 500 MB), one cover ID file there (`coverIDs.json`, also own-cover IDs), one small Cover Flow copies file there (`tinyCovers.bin`), and one lock card cover file in the App Group. A new stored item is added to this list when Jason approves it. Run librespot with no credentials cache and no audio cache. Write no log files.
 - The last song, its list and its place are saved in UserDefaults (`ResumeSpot`, keys `resume.*`), as IDs and whole seconds only (Jason decided 2026-12-15 13:25 JST, CLA-331). After a restart the song shows paused; the music never starts by itself.
 - The library is read-only, for both services, with one exception (Jason decided 2026-12-13 22:06 JST and 2026-12-14 08:17 JST): on the iPhone, a hold of the center button on Now Playing adds the playing Apple Music song to the library with `MusicLibrary.add`, behind `Features.libraryAdd` and the store's `LibraryWriter`. Never call any other Spotify endpoint or MusicKit API that modifies playlists, liked songs or the library, and never write from the Mac.
 - librespot is linked as a static Rust library over a C FFI, not run as a separate helper process.
@@ -44,6 +44,7 @@ Swift 6, Xcode + Swift Package Manager; librespot (Rust) builds with cargo. Mini
 - Spotify library reads use librespot, with no Web API fallback. The shared Web API client ID is quota-blocked.
 - Apple Music library reads use MusicKit.
 - Skins are SwiftUI (Jason decided, 2026-11-04 22:58 JST). Use small AppKit wrappers only where SwiftUI cannot do the job.
+- Accessibility work (VoiceOver and the like) is P4. Do not start any without Jason's approval (Jason decided 2026-12-30 14:31 JST).
 
 ## Architecture
 
@@ -77,7 +78,8 @@ When you reply to Jason or explain something, make readability the first priorit
 
 - One fix or feature per PR, ideally under 200 changed lines, with a description of what changed and why.
 - PR titles become CHANGELOG lines, so write each title as a one-line changelog entry.
-- CI must be green (build with zero warnings, all tests pass) on the set that carries the PR to main. A PR's own CI run is not a gate.
+- CI must be green (zero warnings, all tests pass) before a PR merges.
+- A pull request that only runs a check is closed by its owner when its result is reported (Jason decided 2026-12-30 14:00 JST).
 
 ## Code review with Codex
 
@@ -92,14 +94,13 @@ When you push the final head of a PR, comment `@codex review` on it. Then work t
 
 ## Merging
 
-Changes reach main as sets. Workflow: https://claude.ai/artifact/4XTmW8KwF9MUJwq6cLhVTi
+Changes reach main in one of two modes: each PR alone (Mode 1, the default), or as a batch (Mode 2).
 
 - Before any CI run, build or merge, check that the repository is public (`gh api repos/JasonGitHub/Clasify-alpha -q .visibility`). If it is private, stop and ask Jason. Never change it.
-- A builder thread does not merge. It pushes one final head and reports "final head <sha>" to the CTO thread. It does not merge main into its PR unless GitHub shows a conflict.
-- The CTO thread reads each PR's diff in the turn its push is reported, at the same time as CI and Codex. It does not wait for the PR's own CI or Codex.
+- Every PR is fully reviewed alone before it merges or joins a batch: Codex has reviewed its last commit and every significant finding is handled, and the CTO thread has read the diff and the review result and approved that commit.
+- Mode 1 (default): a PR merges alone, after its own CI is green on the current main.
+- Mode 2 (batch, to save Mac check time): the CTO thread puts fully reviewed PRs on the newest main as one set, with one check run and one Codex review of the set. It merges the set when both are clean.
+- A builder thread does not merge. It pushes one final head and reports it to the CTO thread.
 - A PR is ready when the CTO thread has approved its latest commit, no question for Jason is open (a new dependency, a product choice, a step that needs his Mac), a look change has the designer's MATCH, and every PR it depends on is merged or in the same set.
-- The CTO thread builds a set as soon as the planned PRs are read: the newest main plus every ready head, one PR, one check run. Codex reviews the set.
-- When the set's CI is green and Codex has no significant finding, the CTO thread squash-merges the set, closes the member PRs with a note, and starts one TestFlight build for the set.
-- One PR may merge alone only when its CI ran on the current main.
 
 The CTO thread can escalate any PR to Jason. An escalated PR waits for Jason to merge it.

@@ -14,7 +14,9 @@ let package = Package(
         // are, because the front's alpha is a material id. CLA-196: the nano's (N.3D.1) too.
         .target(
             name: "ClasifySkins", dependencies: [.product(name: "ClasifyCore", package: "ClasifyCore")],
-            resources: ["stand", "wave", "think", "boba", "sleep"].map { Resource.copy("Resources/about-hp-\($0).png") }
+            // #1460: `dark-`: the same five for the iPhone's Dark Mode, with no white in the edge.
+            resources: ["stand", "wave", "think", "boba", "sleep", "dark-stand", "dark-wave", "dark-think", "dark-boba", "dark-sleep"]
+                .map { Resource.copy("Resources/about-hp-\($0).png") }
                 + ["front", "back", "nano-front", "nano-back"].map { Resource.copy("Resources/k3d-\($0).png") }
                 // Card BM, change 264: the service logos of Pick Your Music.
                 + ["spotify", "apple-music", "local"].map { Resource.copy("Resources/logo-\($0).png") }

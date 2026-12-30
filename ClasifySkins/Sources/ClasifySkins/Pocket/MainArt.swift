@@ -11,7 +11,10 @@ import SwiftUI
 struct MainArt: View {
     let tracks: [ClasifyCore.Track]  // not the skin's Track view
     @Environment(\.artwork) private var artwork
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (as CLA-394)
+    /// The system's Reduce Motion, unless a test sets `reduceMotionOverride` (the CI Mac has it on).
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     /// Build 308 (the 3D front showed a yellow box with a red "no" sign for the cover): the 3D
@@ -197,9 +200,10 @@ struct MainArt: View {
     }
 
     /// The new view fades in, and the old one stays fully shown until the fade ends, so the
-    /// dark background never shows through.
+    /// dark background never shows through. The removal is 0.01 s, not 0: an animation of zero length
+    /// skips its delay, and the old view was gone from the first frame (CLA-425).
     static var crossfade: AnyTransition {
-        .asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0).delay(fade)))
+        .asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0.01).delay(fade)))
     }
 
     /// One layer's cover. In the app, Core Animation pans it, so it moves below a pixel and

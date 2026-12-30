@@ -71,6 +71,7 @@ extension ReducerRun {
             guard n > 0 else { return }
             // CLA-183: on Search, the first turn selects the first row.
             if top.screen == .search && !s.searchPicked { s.searchPicked = true; top.sel = 0; top.off = 0; return }
+            if moveByLetter(d) { return }  // #1473
             // On a list, quick steps move more rows. On Now Playing, a step stays one step.
             let sel = clamp(top.sel + d * s.wheelSpeed.rows(at: now), 0, n - 1)
             top.off = clamp(top.off, sel - s.shownRows + 1, sel)
@@ -503,9 +504,10 @@ extension ReducerRun {
 
 extension ReducerRun {
     /// CLA-406: Center on artist `id` opens its albums: on Artists, with the Artists setting My
-    /// Songs, when its albums are known and there are two or more. Else its songs, as before.
+    /// Songs, when its albums are known and there is one or more (#1467, Jason 20:55 JST 12-28:
+    /// "half screen for even 1 is more consistent"). Else its songs, as before.
     private func opensAlbums(ofArtist id: String) -> Bool {
         guard s.features.artistAlbums, s.stack.last?.screen == .artists, !s.artistsOpenPopular else { return false }
-        return (s.artistAlbums(id)?.count ?? 0) >= 2
+        return s.artistAlbums(id)?.isEmpty == false
     }
 }

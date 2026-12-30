@@ -1,8 +1,10 @@
+/// <reference types="vite/client" />
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, sha256 } from "../src/activation";
 import type { Mailer } from "../src/mailer";
 import { keyOn, keyPattern, openKey, storeKey } from "../src/openkey";
+import wrangler from "../wrangler.jsonc?raw";
 
 // Paid flow build: the "Open myPod" key. One key per purchase; the app sends it with its device ID.
 
@@ -38,8 +40,12 @@ beforeEach(async () => {
 });
 
 describe("Open myPod key", () => {
-  it("is off unless OPEN_KEY is \"1\" and the secret is set; live and test start with \"0\"", async () => {
-    expect(env.OPEN_KEY).toBe("0");
+  it("is on, on live and on the test server", () => {
+    const config = JSON.parse(wrangler.replace(/^\s*\/\/.*$/gm, "")) as { vars: Record<string, string>; env: { test: { vars: Record<string, string> } } };
+    expect([config.vars.OPEN_KEY, config.env.test.vars.OPEN_KEY]).toEqual(["1", "1"]);
+  });
+
+  it("is off unless OPEN_KEY is \"1\" and the secret is set", async () => {
     expect(keyOn(env)).toBe(false);
     expect(keyOn({ OPEN_KEY: "1", OPEN_KEY_SECRET: "" })).toBe(false);
     expect(keyOn({ OPEN_KEY: "1", OPEN_KEY_SECRET: "s" })).toBe(true);

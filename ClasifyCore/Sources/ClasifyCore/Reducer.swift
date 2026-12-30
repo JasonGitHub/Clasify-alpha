@@ -309,6 +309,13 @@ extension ReducerRun {
         s.artTok += 1; s.artReads[all] = s.artTok
         fx.append(.readArtTracks(token: s.artTok, playlist: all))
     }
+    /// CLA-429: Now Playing opened, and the All list's launch read had failed (`readAheads` does not
+    /// try it again): one more try, as Albums and Cover Flow do, so the cover of a song that is only
+    /// in Favorite Songs or a playlist takes its tap. A list still in its launch turn is left to it.
+    @inline(never) private mutating func retryAllForCover() {
+        let all = Playlist.allSongsID
+        if s.readAheadBox.value.skipped.contains(all), !s.loadedTracks.contains(all) { readAllForAlbums() }
+    }
     /// #1340: Albums and Cover Flow also show the albums of the songs that only Favorite Songs
     /// has (`albumsAllTracks`), so Favorite Songs is read with the All list, quietly, and read
     /// again when it is old, as the All list.
@@ -436,6 +443,7 @@ extension ReducerRun {
         case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp, .openSettings: applyInnerAlbum()
         case .lineDrag, .lineLift, .lineCancel: applyLineDrag()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
+        case .wheelThumb(let touch): applyWheelThumb(touch)  // #1491
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
         case .wake, .touchDown, .appInactive, .appActive, .appFirstGot: break  // CLA-226, #1360: `reduce` takes them
@@ -532,6 +540,8 @@ extension ReducerRun {
         if s.localEmpty && s.signedIn && s.stack.count == 1 && top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
         if top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
         slideAfter(was)
+        if top.screen == .now && before.1 != .now { retryAllForCover() }  // CLA-429
+        letterAfter(before.1)  // #1473
         // A list shows its scroll bar for a moment when it appears: on a new screen, or when its
         // load ends. A reset starts with no bar.
         let listShows = top.screen.isList && !top.loading && !top.error

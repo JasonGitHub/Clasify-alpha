@@ -281,6 +281,12 @@ struct PocketScreen: View {
     @State private var landedSeq = -1
     /// The last `wholeSeq` whose doors have opened.
     @State private var openedSeq = -1
+    /// The newest `wholeSeq` whose screen SwiftUI has taken away, and the one the screen now came
+    /// in over (`glassStays`).
+    @State private var goneSeq = -1
+    @State private var under = Under()
+    /// Not observed: noting it at a move's start draws nothing.
+    @MainActor private final class Under { var seq = -1 }
 
     private var top: Frame { state.top }
 
@@ -392,13 +398,13 @@ struct PocketScreen: View {
     /// The content's identity: a new one slides in. Cover Flow and its song panel are one
     /// view, so the cover turns over in place, and so is Now Playing when the cover flies there
     /// (card AH). A negative ID never meets a `navSeq`.
-    private var contentID: Int {
-        guard state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers,
-            let i = state.stack.lastIndex(where: { $0.screen == .coverFlow })
-        else {
-            return state.navSeq
-        }
-        return -1 - i
+    private var contentID: Int { Self.coverFlowPlace(state).map { -1 - $0 } ?? state.navSeq }
+
+    /// Cover Flow's place in the stack while its one view shows: Cover Flow, its song panel, or
+    /// Now Playing that its cover flew to. Nil on every other screen.
+    nonisolated static func coverFlowPlace(_ state: AppState) -> Int? {
+        guard state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers else { return nil }
+        return state.stack.lastIndex { $0.screen == .coverFlow }
     }
 
     /// CLA-375 part 2: the move the list content came in with: its identity is that move's
@@ -500,20 +506,52 @@ struct PocketScreen: View {
     /// removed screen keeps the transition and the environment of its last update, so the old
     /// main menu cannot open its own doors: this new copy of it does (CLA-63). MENU closes the
     /// doors with the main menu's insertion, as before.
-    private var doorsMenu: AppState? {
-        guard !reduceMotion, state.navMove == .doors, state.navForward, top.screen == .coverFlow,
-            openedSeq != state.wholeSeq, state.stack.count >= 2
-        else { return nil }
+    ///
+    /// #1459: on the move clock, the copy stays through a second press until its doors are open:
+    /// Cover Flow's song panel, Now Playing that the cover flew to, or MENU, whose doors close
+    /// over it. It keeps the move it opened with. `whole` is that move's `wholeSeq`.
+    private var doorsMenu: (menu: AppState, whole: Int)? {
+        guard !reduceMotion else { return nil }
         var menu = state
-        menu.stack.removeLast()
-        return menu
+        if state.navMove == .doors, state.navForward, top.screen == .coverFlow {
+            guard openedSeq != state.wholeSeq, state.stack.count >= 2 else { return nil }
+            menu.stack.removeLast()
+            return (menu, state.wholeSeq)
+        }
+        guard let opening = moveDriver?.doorsOpening, opening >= 0 else { return nil }
+        let whole: Int
+        if state.wholeCame == opening, let place = Self.coverFlowPlace(state), place > 0 {
+            whole = state.wholeSeq
+            menu.stack.removeSubrange(place...)
+        } else if state.navMove == .doors, !state.navForward, state.wholeCame == state.navSeq {
+            whole = state.wholeSeq - 1
+        } else {
+            return nil
+        }
+        guard openedSeq < whole else { return nil }
+        menu.navSeq = opening
+        menu.wholeCame = opening
+        return (menu, whole)
+    }
+
+    /// #1459: a second press while the doors open shows Cover Flow's song panel or Now Playing.
+    /// Cover Flow's glass then stays until the doors are gone, so the old main menu under it does
+    /// not show through. On the phone only: elsewhere no doors move is kept after a second press.
+    /// `opened` is the whole-screen move whose doors are gone (`openedSeq`).
+    ///
+    /// The glass also waits until SwiftUI has taken away the screen it came in over: `gone`
+    /// (`goneSeq`) reaches `under`. The old main menu stays in its place under the glass until its
+    /// removal ends, about when `opened` changes, so some runs showed it for one frame (run
+    /// 52472547401: at 627 ms; main's run 52345933330: at 646 ms).
+    nonisolated static func glassStays(_ state: AppState, opened: Int, gone: Int, under: Int, clocked: Bool) -> Bool {
+        clocked && (opened != state.wholeSeq || gone < under) && coverFlowPlace(state) != nil
     }
 
     /// The doors open as the main menu's removal did: from closed (`side` 0) to open (-1).
-    private var doorsOpen: AnyTransition {
+    private func doorsOpen(_ menu: AppState) -> AnyTransition {
         // `doorsMenu` is nil with Reduce Motion, so the way never is `.none` here.
         if MoveWay.of(reduceMotion: false, driver: moveDriver != nil) == .clocked {  // move-120 plan 3
-            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: state.navSeq, came: state.wholeCame, from: 0, to: -1),
+            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: menu.navSeq, came: menu.wholeCame, from: 0, to: -1),
                                removal: .identity)
         }
         return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: .identity)
@@ -547,16 +585,23 @@ struct PocketScreen: View {
                 }
             }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                .background { if top.screen == .coverFlow { palette.glass.fill } }
+                .background {
+                    if top.screen == .coverFlow
+                        || Self.glassStays(state, opened: openedSeq, gone: goneSeq, under: under.seq, clocked: moveDriver != nil) {
+                        palette.glass.fill
+                    }
+                }
+                .onDisappear { [seq = state.wholeSeq] in goneSeq = max(goneSeq, seq) }  // after its move out (`glassStays`)
                 .modifier(FirstRunFadeIn(flow: firstRunFlow))
                 .id(state.wholeSeq)
                 .transition(whole)
                 .zIndex(Double(state.wholeSeq))
-            if let menu = doorsMenu {
+            if let (menu, whole) = doorsMenu {
                 PocketScreen(state: menu, doorsOnly: true)
-                    .id(state.wholeSeq)
-                    .transition(doorsOpen)
-                    .zIndex(Double(state.wholeSeq) + 0.5)
+                    .id(whole)
+                    .transition(doorsOpen(menu))
+                    .environment(\.navForward, true)  // also under a MENU that closes the doors
+                    .zIndex(Double(whole) + 0.5)
                     .accessibilityHidden(true)
             }
         }
@@ -575,6 +620,7 @@ struct PocketScreen: View {
             try? await Task.sleep(for: .seconds(DoorsStage.openTime + 0.05))
             if !Task.isCancelled { openedSeq = seq }
         }
+        .onChange(of: state.wholeSeq) { old, _ in under.seq = old }
         .animation(moveAnimation, value: state.navSeq)
         .onChange(of: state.navSeq) {
             // Move-120 plan 3: the phone's move clock starts each animated move, with
@@ -583,7 +629,7 @@ struct PocketScreen: View {
             // CLA-375: with the probe, the move waits for SwiftUI's first frame (`MoveProbe`), so
             // the slide and the parts SwiftUI animates (the list box width) start and end together.
             moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime(),
-                             pending: moveFrames != nil, forward: state.navForward)
+                             pending: moveFrames != nil, forward: state.navForward, doors: state.navMove == .doors)
         }
         .onChange(of: state.navSeq) {
             // CLA-375 (log only): trace each push and pop, on the clock or not. CLA-394: the doors

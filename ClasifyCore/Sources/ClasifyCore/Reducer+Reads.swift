@@ -98,11 +98,40 @@ func readAheads(_ s: inout AppState) -> [Effect] {
         if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
     }
     guard s.readAheadBox.value.reading == nil, s.setupDone, s.signedIn, !s.offline, s.words.libraryRows,
-        s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.artReads.isEmpty, s.refreshing.isEmpty,
+        s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.refreshing.isEmpty,
         !s.stack.contains(where: \.loading) else { return [] }
     // CLA-247: when Cover Flow shows the playlists, their list reads before the big Songs read,
     // so a Cover Flow opened soon after launch does not get them late and move by itself.
     let early = s.words.coverFlowPlaylists && s.coverFlowShows == .all
+    /// The lists that read together with Albums, each once.
+    func withAlbums() -> [Effect] {
+        var fx: [Effect] = []
+        // CLA-247 (build 36): when Cover Flow shows the playlists, their list reads together with
+        // Albums, not after it: the Albums read is one read per album and can take seconds. It is
+        // not the read-ahead's `reading` key, so a failed list is tried once more in its turn.
+        if early, !isRead(playlists), !inFlight(playlists), !s.readAheadBox.value.skipped.contains(playlists) {
+            s.refreshing.insert(playlists)
+            fx.append(.refreshPlaylists)
+        }
+        // CLA-335 (Jason "Ok" 12-15, D): with the Library setting All, the All list reads together
+        // with Albums at launch, not after it, so a Cover Flow opened soon after launch gets its
+        // outside albums (CLA-250) before it shows. Its own turn later finds it read.
+        let all = Playlist.allSongsID
+        if s.albumsHaveAll, !isRead(all), !inFlight(all), !s.readAheadBox.value.skipped.contains(all) {
+            s.artTok += 1; s.artReads[all] = s.artTok
+            s.readAheadBox.value.alongside = all
+            s.readAheadBox.value.listWithAll = !fx.isEmpty
+            fx.append(.readArtTracks(token: s.artTok, playlist: all))
+        }
+        return fx
+    }
+    // #1463: at a real launch the main menu starts the Albums read itself, for its covers, in the
+    // step of the sign-in. The lists that read with Albums join that read, once.
+    if s.artReads.count == 1, let albums = s.artReads[s.albumsList], albums != s.readAheadBox.value.joined {
+        s.readAheadBox.value.joined = albums
+        return withAlbums()
+    }
+    guard s.artReads.isEmpty else { return [] }
     let keys = early ? [s.albumsList, playlists, s.shuffleTarget, artists] : [s.albumsList, s.shuffleTarget, playlists, artists]
     guard let key = keys.first(where: { !isRead($0) && !s.readAheadBox.value.skipped.contains($0) }) else { return [] }
     s.readAheadBox.value.reading = key
@@ -115,24 +144,8 @@ func readAheads(_ s: inout AppState) -> [Effect] {
         return [.refreshArtists]
     default:
         s.artTok += 1; s.artReads[key] = s.artTok
-        var fx: [Effect] = [.readArtTracks(token: s.artTok, playlist: key)]
-        // CLA-335 (Jason "Ok" 12-15, D): with the Library setting All, the All list reads together
-        // with Albums at launch, not after it, so a Cover Flow opened soon after launch gets its
-        // outside albums (CLA-250) before it shows. Its own turn later finds it read.
-        let all = Playlist.allSongsID
-        if key == s.albumsList, s.albumsHaveAll, !isRead(all), !inFlight(all), !s.readAheadBox.value.skipped.contains(all) {
-            s.artTok += 1; s.artReads[all] = s.artTok
-            s.readAheadBox.value.alongside = all
-            fx.append(.readArtTracks(token: s.artTok, playlist: all))
-        }
-        // CLA-247 (build 36): when Cover Flow shows the playlists, their list reads together with
-        // Albums, not after it: the Albums read is one read per album and can take seconds. It is
-        // not the read-ahead's `reading` key, so a failed list is tried once more in its turn.
-        guard early, key == s.albumsList, !isRead(playlists), !inFlight(playlists),
-            !s.readAheadBox.value.skipped.contains(playlists) else { return fx }
-        s.refreshing.insert(playlists)
-        fx.insert(.refreshPlaylists, at: 1)
-        return fx
+        let read = Effect.readArtTracks(token: s.artTok, playlist: key)
+        return key == s.albumsList ? [read] + withAlbums() : [read]
     }
 }
 
