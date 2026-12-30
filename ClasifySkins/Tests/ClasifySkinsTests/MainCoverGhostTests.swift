@@ -204,15 +204,16 @@ import Testing
         return looks
     }
 
-    /// The second set does not fade in while the first one's fade still shows the cover before it: never three
-    /// covers at once. `waits` false is the check's control: there it shows three.
+    /// The second set waits until the first one shows whole, and it does not fade in over the cover before both.
+    /// `waits` false is the check's control: there the first set never shows whole. (A slow Mac reads the window
+    /// each 0.1 to 0.2 s, so a read of all three covers at once can be missed; the control does not ask for one.)
     @Test(arguments: [false, true]) func aSecondSetWaitsForTheFade(waits: Bool) async throws {
         var looks: [Look]?
         for _ in 0..<3 where looks == nil { looks = try await Self.smallLibrary(waits: waits) }
         let reads = try #require(looks, "the Mac never read the fade before its middle")
-        let three = reads.contains { $0.red > 30 && $0.green > 30 }
-        #expect(three == !waits)
-        if waits { #expect(reads.contains { $0.blue > 200 && $0.red < 30 && $0.green < 30 }, "the first set shows whole") }
+        let whole = reads.contains { $0.blue > 200 && $0.red < 30 && $0.green < 30 }
+        #expect(whole == waits, "the first set shows whole: \(whole)")
+        if waits { #expect(!reads.contains { $0.red > 30 && $0.green > 30 }, "three covers at once") }
         let end = try #require(reads.last)
         #expect(end.green > 200 && end.red < 15 && end.blue < 15, "at the end the new cover: \(end)")
     }
