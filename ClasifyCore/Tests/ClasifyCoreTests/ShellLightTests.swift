@@ -26,10 +26,13 @@ import Testing
         paint.line = [Self.grey(0, 0, 0.5), Self.grey(0.25, 0, 0)]
         let light = Self.light(paint)
         // Row 199.5 of 400: at 0.49875 of the height. Column 0: no side shade. Row 0: half as light.
-        #expect(Self.near(light.color(0, 199).x, 255 * (1 - 0.49875 / 0.5)) && Self.near(light.color(0, 199).y, 127.5))
+        // The sums stand alone, with their type: the Mac's compiler gives up on them inside `#expect`.
+        let (tone, side, line): (Double, Double, Double) = (1 - 0.49875 / 0.5, (150.5 / 200 - 0.5) / 0.5, 0.00125 / 0.25)
+        let (red, blue, green): (Double, Double, Double) = (255 * tone, 255 * (1 - 0.4 * side), 127.5 * (0.5 + 0.5 * line))
+        #expect(Self.near(light.color(0, 199).x, red) && Self.near(light.color(0, 199).y, 127.5))
         #expect(Self.near(light.color(0, 399).z, 255) && Self.near(light.color(0, 399).x, 0), "flat after the last stop")
-        #expect(Self.near(light.color(150, 300).z, 255 * (1 - 0.4 * (150.5 / 200 - 0.5) / 0.5)))
-        #expect(Self.near(light.color(0, 0).y, 127.5 * (0.5 + 0.5 * 0.00125 / 0.25)))
+        #expect(Self.near(light.color(150, 300).z, blue))
+        #expect(Self.near(light.color(0, 0).y, green))
     }
 
     /// The edge line is 1 point wide on every side, square on an SE, and follows a round corner.
