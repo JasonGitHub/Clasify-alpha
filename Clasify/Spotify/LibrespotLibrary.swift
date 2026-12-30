@@ -333,7 +333,6 @@ final class LibrespotLibrary: Library {
         let mine = session
         let client = self.client
         let uri = id == Playlist.likedSongsID ? nil : id
-        let name = uri ?? "Liked Songs"
         // How far the read is, for the first library read's count (card AY, CLA-55).
         let report: @Sendable (Int, Int, Int) -> Void = { [weak self] done, total, albums in
             Task { @MainActor in self?.onProgress?(id, done, total, albums) }
@@ -346,7 +345,7 @@ final class LibrespotLibrary: Library {
                     try await client.tracks(playlistURI: uri, progress: report)
                 }
             } catch let error as BridgeError {
-                log.error("cannot read \(name, privacy: .public): status \(error.status, privacy: .public)")
+                log.error("cannot read \(Playlist.logName(id), privacy: .public): status \(error.status, privacy: .public)")
                 throw error
             }
         }

@@ -18,6 +18,19 @@ struct Push: ViewModifier {
     }
 }
 
+/// `Push`'s offset for a move on the phone's clock (CLA-439). A press during a slide puts two of them
+/// on the middle screen: its way in and its way out. Two `visualEffect` offsets, one in the other, did
+/// not add up on the glass (Mac run of f77fd523: each offset right, their sum up to 13 points off), so
+/// two lists lay over each other or apart. Two of these add up.
+struct PushOffset: GeometryEffect {
+    /// The offset as a part of the width (`Push.offset`).
+    let part: Double
+
+    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: part * size.width, y: 0))
+    }
+}
+
 private struct NavForwardKey: EnvironmentKey {
     static let defaultValue = true
 }

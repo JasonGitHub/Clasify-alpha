@@ -6,7 +6,8 @@ import Synchronization
 /// its own, no analytics. About's Report a Problem shares `text` through the iOS share sheet.
 /// It is off until the app calls `start`. #836: the Mac app starts it too, with a copy of each
 /// line to the system log (`start(echo:)`); it shows nothing there either. Never log a
-/// token, the music user token or an email; titles and playlist names are fine.
+/// token, the music user token or an email, nor a name or an ID (CLA-452): `PlayLogNumbers.swift`
+/// has the forms for a song, an entry, a playlist and a title.
 public final class PlayLog: Sendable {
     /// The one log of the app. The Store, the player and the library write here.
     public static let shared = PlayLog()
@@ -18,6 +19,7 @@ public final class PlayLog: Sendable {
         var echo: (@Sendable (_ line: String, _ names: Bool) -> Void)?
         var ring: [String] = []
         var next = 0  // where the next line goes once the ring is full
+        var numbers: [Kind: [String: Int]] = [:]  // CLA-452
     }
     private let lines = Mutex(Lines())
 
@@ -28,6 +30,17 @@ public final class PlayLog: Sendable {
     /// (`carriesNames`), so the Mac's `log stream` shows the lines.
     public func start(echo: (@Sendable (_ line: String, _ names: Bool) -> Void)? = nil) {
         lines.withLock { $0.on = true; $0.echo = echo }
+    }
+
+    enum Kind { case song, entry, playlist }
+
+    /// CLA-452: "#3" for the third thing of its kind that the log met; the same one keeps its number.
+    func number(_ kind: Kind, _ id: String) -> String {
+        lines.withLock { l in
+            let n = l.numbers[kind]?[id] ?? (l.numbers[kind]?.count ?? 0) + 1
+            l.numbers[kind, default: [:]][id] = n
+            return "#\(n)"
+        }
     }
 
     public var isOn: Bool { lines.withLock { $0.on } }
@@ -50,11 +63,11 @@ public final class PlayLog: Sendable {
         echo?(line, Self.carriesNames(text))
     }
 
-    /// #836: the lines that carry a song title or a playlist name, which the Mac's system log
+    /// CLA-452: no line carries a name now; this stays as a guard. #836: the lines about one song or playlist, which the Mac's system log
     /// keeps private: the player's one-song queue and poll entry lines, and every "playlist …"
     /// line except the fixed-word ones in `playlistWords` (a line in one of the name forms is
     /// private even when the name starts like a fixed line). Every other line has only counts,
-    /// IDs, times and step names.
+    /// numbers, times and step names.
     public static func carriesNames(_ event: String) -> Bool {
         if event.hasPrefix("poll entry ") { return true }
         if event.hasPrefix("player load ") && event.contains(" queue the one song ") { return true }
