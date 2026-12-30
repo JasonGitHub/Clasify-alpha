@@ -435,7 +435,7 @@ extension ReducerRun {
             top.sel = BodyBuild.allCases.firstIndex(of: s.bodyBuild) ?? 0
         case .build(let build):  // the turn already changed the device: back to Settings, or on to Custom
             if build == .custom { s.stack.append(Frame(screen: .customBody)) } else { s.stack.removeLast() }
-        case .customShell: s.custom.shell = s.custom.shell.next
+        case .customShell: s.custom.takeNextShell()
         case .customWheel: s.stack.append(Frame(screen: .bodyColor(.wheel)))
         case .customTextMode: s.custom.text = s.custom.text == nil ? s.custom.shownText : nil  // from Auto's color
         case .customText: s.stack.append(Frame(screen: .bodyColor(.text)))

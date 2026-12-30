@@ -110,6 +110,26 @@ import Testing
         #expect(seen == [.graphite, .silver, .invisible] && s.top.screen == .customBody)
     }
 
+    /// CLA-448: Black is the shell's own black. Every other color, also one mixed near it, stays.
+    @Test func aBlackWheelFollowsTheShell() {
+        for own in [nil, BodyColor(code: 0x00ff00)] {
+            var s = onCustom()
+            s.custom = CustomBody(wheel: BodyColor(code: 0x242424), text: own)
+            var seen: [UInt32] = []
+            for _ in 0..<3 {
+                send(&s, .select)
+                seen.append(s.custom.wheel.code)
+                #expect(s.custom.readyPlace == 2 && s.custom.text == own)
+            }
+            #expect(seen == [0x202123, 0x202123, 0x242424])
+        }
+        for color in [BodyColor.start, BodyColor(code: 0xffffff), BodyColor(code: 0xa11d1a), BodyColor(hue: 210, strength: 8, brightness: 14)] {
+            var s = onCustom()
+            s.custom.wheel = color
+            for _ in 0..<3 { send(&s, .select); #expect(s.custom.wheel == color) }
+        }
+    }
+
     @Test func wheelTextStartsFromAutosColorAndAutoTakesItAway() {
         var s = onCustom(.customTextMode)
         let auto = s.custom.shownText, look = s.custom.look, sel = s.top.sel

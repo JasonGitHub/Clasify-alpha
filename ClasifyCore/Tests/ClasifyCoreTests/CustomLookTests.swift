@@ -128,6 +128,32 @@ import Testing
         #expect(body.look == WheelLook(top: old.top, bottom: old.top, marks: old.marks, flush: true))
     }
 
+    /// CLA-448: the nine ready colors, with the spec's bottoms and Auto marks on both kinds of shell.
+    @Test func theReadyColorsAreTheSpecs() {
+        let spec: [(String, UInt32, UInt32, UInt32, UInt32, UInt32)] = [
+            ("White", 0xffffff, 0xdbdbdb, 0x424242, 0xffffff, 0x8d939a), ("Silver", 0xbabec1, 0xaeb2b4, 0x3a4047, 0xbabec1, 0x3a4047),
+            ("Black", 0x242424, 0x181818, 0x999999, 0x202123, 0xededed), ("Midnight", 0x252d34, 0x21272e, 0x9aa3ad, 0x252d34, 0x9aa3ad),
+            ("Deep Blue", 0x363b4f, 0x2e3345, 0xa3a9bb, 0x363b4f, 0xa3a9bb), ("Burgundy", 0x521a23, 0x48161f, 0xb99aa0, 0x521a23, 0xb99aa0),
+            ("Dark Red", 0x7c1211, 0x6d0609, 0xcdb8b6, 0x7c1211, 0xcdb8b6), ("Red", 0xa11d1a, 0x820d0e, 0xf3e4e2, 0xa11d1a, 0xf3e4e2),
+            ("Cosmic Orange", 0xa75a26, 0x98501f, 0xf6ece4, 0xa75a26, 0xf6ece4),
+        ]
+        #expect(CustomLook.readyWheels.map(\.name) == spec.map(\.0))
+        for (place, (name, top, bottom, marks, metal, metalMarks)) in spec.enumerated() {
+            for shell in BodyShell.allCases {
+                var body = CustomBody(shell: shell)
+                body.pickReady(place)
+                #expect(body.look == (shell == .invisible ? WheelLook(top: top, bottom: bottom, marks: marks, flush: false)
+                                        : WheelLook(top: metal, bottom: metal, marks: metalMarks, flush: true)), "\(name) \(shell)")
+                #expect(body.readyPlace == place && body.wheel.code == CustomLook.readyWheels[place].code(on: shell))
+            }
+        }
+        // Every old color is one of them, and a saved #242424 in a metal shell counts as Black, unchanged.
+        #expect(CustomLook.oldWheels.allSatisfy { CustomBody(old: $0.color).readyPlace != nil })
+        let saved = CustomBody(shell: .silver, wheel: BodyColor(code: 0x242424))
+        #expect(saved.readyPlace == 2 && saved.look == WheelLook(top: 0x242424, bottom: 0x242424, marks: 0x999999, flush: true))
+        #expect(CustomBody(wheel: BodyColor(hue: 4, strength: 84, brightness: 64)).readyPlace == nil)
+    }
+
     /// No wheel step from a round place lands on an old color by chance.
     @Test func theStepsNeverMeetAnOldColor() {
         let old = Set(CustomLook.oldWheels.map(\.top))
