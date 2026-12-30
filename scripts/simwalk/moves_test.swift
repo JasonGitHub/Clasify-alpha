@@ -1,6 +1,10 @@
 // Tests of moves_check.swift on made-up frames: the good screen is ok, and each fault is red.
 // Runs on any machine: swiftc moves_check.swift moves_test.swift && ./main
-import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 #if !os(macOS)  // on a Mac film_moves runs it: `film_moves --test`
 @main
@@ -51,7 +55,8 @@ enum MovesTest {
                     let cells = (0..<1176).map { UInt8($0 < n ? 200 : 20) }
                     // The right half may do something else.
                     let m = right?(part, at) ?? see(part, at)
-                    let whole = (0..<1152).map { UInt8(Double($0) < ($0 % 36 > 18 ? m : see(part, at)) * 1152 ? 200 : 20) }
+                    let left = see(part, at) * 1152
+                    let whole = (0..<1152).map { (i: Int) -> UInt8 in Double(i) < (i % 36 > 18 ? m * 1152 : left) ? 200 : 20 }
                     out.append(Shot(t: t + at, part: part, sel: 0, off: 0, cover: red, line: nil, rows: [cells], screen: whole))
                 }
                 t += time

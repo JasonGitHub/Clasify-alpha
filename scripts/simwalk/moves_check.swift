@@ -4,7 +4,12 @@
 // The rule: outside the moves we want, a frame shows what a fresh draw of its state shows.
 // Moves we want: the main cover's pan, its 0.6 s fade to one new cover, the letter box, the
 // scroll bar, the slide between screens, and the doors of Cover Flow.
-import Foundation
+// No Foundation: its first import is slow on a busy runner (see film_reader.h).
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// What one film frame shows.
 struct Shot {
@@ -60,7 +65,14 @@ struct Report {
     var word: String { faults > 0 ? "RED, \(faults) faults" : notChecked > 0 ? "RED, not checked" : "ok" }
 }
 
-func f(_ x: Double, _ n: Int = 3) -> String { String(format: "%.\(n)f", x) }
+/// `x` with `n` digits after the point.
+func f(_ x: Double, _ n: Int = 3) -> String {
+    guard x.isFinite else { return "\(x)" }
+    let ten = (0..<n).reduce(1) { p, _ in p * 10 }, all = Int((abs(x) * Double(ten)).rounded())
+    let part = String(all % ten)
+    return (x < 0 && all > 0 ? "-" : "") + String(all / ten)
+        + (n > 0 ? "." + String(repeating: "0", count: n - part.count) + part : "")
+}
 func distance(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + ($1.0 - $1.1) * ($1.0 - $1.1) }.squareRoot() }
 /// The part of the cells that differ.
 func differs(_ a: [UInt8], _ b: [UInt8]) -> Double {
@@ -127,7 +139,10 @@ func checkStart(_ all: [Shot]) -> Report {
         }
         var far = 0.0, most = 0.0, off = 0.0, back = shots[p.to], third = back
         for shot in way {
-            let part = zip(zip(shot.cover, p.color), zip(q.color, p.color)).reduce(0.0) { $0 + ($1.0.0 - $1.0.1) * ($1.1.0 - $1.1.1) } / (length * length)
+            // A plain loop: as one expression it took the compiler 4 s, on a busy runner far more.
+            var along = 0.0
+            for i in p.color.indices { along += (shot.cover[i] - p.color[i]) * (q.color[i] - p.color[i]) }
+            let part = along / (length * length)
             let beside = distance(shot.cover, zip(p.color, q.color).map { $0 + part * ($1 - $0) })
             far = max(far, part)
             if far - part > most { most = far - part; back = shot }

@@ -2,7 +2,11 @@
 // Usage: film_moves <film.mov> gate|report <list changes of the fast turns in Dark> <and in Light> <file for the numbers of frames to save>. film_reader.m reads the film. It prints numbers, never pictures;
 // `film_tool save` saves the first faulty frames of each part.
 // `film_moves --test` runs moves_test.swift.
-import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// Places in the film of the newest Pro Max, 1320 x 2868 pixels, 3 a point.
 enum Place {
@@ -58,12 +62,12 @@ func shot(_ base: UnsafePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: Int) -> 
 @main struct FilmMoves {
     static func stop(_ why: String) -> Never { print("moving screen: RED, not checked (\(why))"); exit(1) }
 
-    static func main() throws {
+    static func main() {
         let arguments = CommandLine.arguments
         if arguments.dropFirst() == ["--test"] { MovesTest.main() }
         guard arguments.count == 6, let dark = Int(arguments[3]), let light = Int(arguments[4]) else { stop("usage: film_moves <film.mov> gate|report <dark> <light> <file>") }
         var shots: [Shot] = [], unmarked = 0
-        let began = Date()
+        let clock = ContinuousClock(), began = clock.now
         let count = film_read(arguments[1]) { frame in
             guard let f = frame?.pointee, let pixels = f.pixels else { return 1 }
             guard (Int(f.width), Int(f.height)) == Place.size else { stop("the film is \(f.width) x \(f.height), not 1320 x 2868") }
@@ -72,10 +76,12 @@ func shot(_ base: UnsafePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: Int) -> 
             return 1
         }
         guard count > 0 else { stop("the film could not be read") }
-        print("moving screen: \(shots.count) marked frames and \(unmarked) others, read in \(Int(Date().timeIntervalSince(began))) s")
+        print("moving screen: \(shots.count) marked frames and \(unmarked) others, read in \((clock.now - began).components.seconds) s")
         let (lines, frames, code) = checkAll(shots, moved: (dark, light), gate: arguments[2] == "gate")
         print(lines.joined(separator: "\n"))
-        try (frames.joined(separator: "\n") + "\n").write(toFile: arguments[5], atomically: true, encoding: .utf8)
+        guard let file = fopen(arguments[5], "w") else { stop("cannot write \(arguments[5])") }
+        for frame in frames { fputs(frame + "\n", file) }
+        fclose(file)
         exit(code)
     }
 }
