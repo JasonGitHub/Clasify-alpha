@@ -25,8 +25,12 @@ film() {
   xcrun simctl launch "$device" com.apple.Preferences
   sleep 5
   xcrun simctl io "$device" recordVideo --codec=h264 --force "$work/film.mov" > "$work/record.log" 2>&1 & recorder=$!
-  for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
-  grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
+  # A busy runner can take longer than 10 s to start the recorder (CLA-453).
+  SECONDS=0
+  for _ in $(seq 300); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
+  grep -q "Recording started" "$work/record.log" \
+    || { echo "dark start: no recording after $SECONDS s; the recorder said:"; cat "$work/record.log"; return 1; }
+  echo "dark start: the recording started after $SECONDS s"
   sleep 1
   xcrun simctl launch --console-pty "$device" "$app_id" -SimWalk -setup.done true > "$work/log.txt" 2>&1 & launched=$!
   # The film ends 1 s after the main menu has its lists.
