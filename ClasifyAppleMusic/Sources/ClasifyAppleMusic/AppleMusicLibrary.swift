@@ -568,15 +568,13 @@ public final class AppleMusicLibrary: Library {
         return await artists()
     }
 
-    /// CLA-338: the last run's song, read alone: the library or the catalog by its ID, then the
-    /// kept playlist reads (a playlist song that no read by ID knows, CLA-202), and only then its
-    /// whole list, which also tells that it is gone. A cover read runs only for a song with none.
+    /// CLA-338: the last run's song, read alone: the library or the catalog by its ID, or the
+    /// playlist reads (a playlist song that no read by ID knows, CLA-202), and only then its
+    /// whole list, which also tells that it is gone. CLA-438: `ResumeSearch` says the order; the
+    /// playlists are read with no wait for their covers.
     public func resumeSong(_ id: String, in list: String) async -> [ClasifyCore.Track]? {
         let start = ContinuousClock.now
         func done(_ how: String) { PlayLog.shared.add("resume spot: \(how) in \(PlayLog.ms(since: start)) ms") }  // no IDs
-        var failed = false
-        var song: Song?
-        do { song = try await AppleMusicReads.song(id) } catch { failed = true }
         // CLA-338: a song that answers under another ID (the Store keeps the saved ID). "Library
         // copy" = no https cover of its own, as library songs (a catalog song has one).
         func other(_ song: Song) {
@@ -584,15 +582,35 @@ public final class AppleMusicLibrary: Library {
             let copy = AppleMusicReads.cover(song.artwork) == nil ? "yes" : "no"
             PlayLog.shared.add("resume spot: the read answered under another ID, library copy \(copy)")  // no IDs
         }
-        if let song { done("found by ID"); other(song); return await AppleMusicReads.tracks([song]) }
-        if let found = await AppleMusicReads.playlistSong(id) {
-            done("found in a playlist read"); other(found); return await AppleMusicReads.tracks([found])
+        let search = ResumeSearch<Song>(
+            library: { try await AppleMusicReads.librarySong(id) },
+            catalog: { try await AppleMusicReads.catalogSong(id) },
+            playlists: { await Self.playlists(for: list) },
+            // The shared read, which the list's own read uses too, so no playlist is read twice.
+            inPlaylist: { (try? await AppleMusicReads.songs(ofPlaylist: $0))?.first { AppleMusicID.song($0.id) == id } },
+            kept: { await AppleMusicReads.playlistSong(id) })
+        let failed: Bool
+        switch await search.find() {
+        case .byID(let song):
+            done("found by ID"); other(song); return await AppleMusicReads.tracks([song])
+        case .inPlaylist(let song):
+            done("found in a playlist read, \(search.asked) playlists asked,")
+            return await AppleMusicReads.tracks([song], early: .oneSong())
+        case .none(let error): failed = error
         }
         guard !list.isEmpty else { done(failed ? "read by ID failed" : "not found by ID"); return failed ? nil : [] }
         guard let all = await self.tracks(of: list) else { done("list read failed"); return nil }
         let found = all.filter { $0.id == id }
         done(found.isEmpty ? "not in its list" : "found in its list")
         return found
+    }
+
+    /// The playlists whose songs `list` shows: itself, or every one for the merged Songs list. None
+    /// for a list that has other reads (Favorite Songs, an album, an artist).
+    private static func playlists(for list: String) async -> [String] {
+        if list.hasPrefix(AppleMusicID.playlistPrefix) { return [list] }
+        guard list == ClasifyCore.Playlist.allSongsID, let all = try? await AppleMusicReads.libraryPlaylists() else { return [] }
+        return FavoritesPlaylist.withoutFavorites(all, name: \.name).map { AppleMusicID.playlist($0.id) }
     }
 
     public func track(_ id: String) async -> ClasifyCore.Track? {

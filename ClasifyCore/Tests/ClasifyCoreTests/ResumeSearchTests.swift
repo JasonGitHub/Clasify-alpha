@@ -88,4 +88,55 @@ import Testing
         phone.catalogHeld = true
         #expect(await phone.soon("3") == "in a playlist")
     }
+
+    /// A playlist read that hangs does not hold the song from the catalog.
+    @Test func aCatalogSongDoesNotWaitForThePlaylists() async {
+        let phone = Phone()
+        phone.lists = [("a", ["1"])]
+        phone.heldLists = ["a"]
+        phone.catalog = "9"
+        #expect(await phone.soon("9") == "by ID")
+    }
+
+    /// As before: a song in the phone's library asks nothing else.
+    @Test func aLibrarySongReadsNothingMore() async {
+        let phone = Phone()
+        phone.lists = [("a", ["1"])]
+        phone.library = "1"
+        #expect(await phone.soon("1") == "by ID")
+        #expect(phone.catalogAsks == 0 && phone.songReads.isEmpty)
+    }
+
+    /// The reads at a start with 14 playlists, as on build 211: the merged Songs list reads each
+    /// playlist anyway. The search makes some of those reads sooner, and none twice.
+    @Test func theSearchAddsNoRead() async {
+        let phone = Phone()
+        phone.lists = (0..<14).map { ("p\($0)", ["s\($0)"]) }
+        let search = phone.search("s5")
+        guard case .inPlaylist("s5") = await search.find() else { Issue.record("not found"); return }
+        #expect(phone.mostAtOnce == 4)
+        #expect(search.asked < 14)  // it stops at the song
+        for list in phone.lists { _ = await phone.read(list.id) }  // the merged Songs list
+        #expect(phone.songReads.count == 14 && Set(phone.songReads).count == 14)
+        #expect(phone.catalogAsks == 1)
+    }
+
+    /// As before: a song that nothing knows is "gone" only when no read by ID failed.
+    @Test(arguments: [(false, false, "gone"), (true, false, "failed"), (false, true, "failed")])
+    func aSongNotFound(libraryFails: Bool, catalogFails: Bool, answer: String) async {
+        let phone = Phone()
+        phone.lists = [("a", ["1"])]
+        (phone.libraryFails, phone.catalogFails) = (libraryFails, catalogFails)
+        phone.open()
+        #expect(await phone.resume("7") == answer)
+    }
+
+    /// With no playlist to look in (an album, an artist), a kept playlist read still gives it.
+    @Test func aKeptReadGivesTheSong() async {
+        let phone = Phone()
+        phone.lists = [("a", ["1"])]
+        _ = await phone.read("a")
+        phone.lists = []
+        #expect(await phone.soon("1") == "in a playlist")
+    }
 }

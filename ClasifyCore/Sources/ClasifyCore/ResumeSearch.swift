@@ -28,11 +28,63 @@ public final class ResumeSearch<Song: Sendable> {
         self.playlists = playlists; self.inPlaylist = inPlaylist; self.kept = kept
     }
 
+    /// The phone's own library first: it answers at once. Then the catalog and the playlists beside
+    /// each other, and the first song found wins. No step waits for a cover.
     public func find() async -> Answer {
         var failed = false
         do { if let song = try await library() { return .byID(song) } } catch { failed = true }
-        do { if let song = try await catalog() { return .byID(song) } } catch { failed = true }
+        let (parts, out) = AsyncStream.makeStream(of: Part.self)
+        let ask = Task<Void, Never> {
+            do { out.yield(.catalog(try await catalog(), failed: false)) } catch { out.yield(.catalog(nil, failed: true)) }
+        }
+        let look = Task<Void, Never> { out.yield(.playlists(await searchPlaylists())) }
+        defer { ask.cancel(); look.cancel() }
+        var left = 2
+        for await part in parts {
+            switch part {
+            case .catalog(let song?, _): return .byID(song)
+            case .playlists(let song?): return .inPlaylist(song)
+            case .catalog(nil, let error): failed = failed || error
+            case .playlists(nil): break
+            }
+            left -= 1
+            if left == 0 { break }
+        }
         if let song = await kept() { return .inPlaylist(song) }
         return .none(failed: failed)
+    }
+
+    private enum Part: Sendable {
+        case catalog(Song?, failed: Bool), playlists(Song?)
+    }
+
+    /// At most this many playlists at a time, as the merged Songs list reads them.
+    static var atOnce: Int { 4 }
+
+    /// The song from the first playlist that has it; the playlists after it are not read here.
+    private func searchPlaylists() async -> Song? {
+        let lists = await playlists()
+        guard !lists.isEmpty else { return nil }
+        let (songs, out) = AsyncStream.makeStream(of: Song?.self)
+        let readers = (0..<min(Self.atOnce, lists.count)).map { _ in
+            Task<Void, Never> {
+                while !Task.isCancelled, asked < lists.count {
+                    asked += 1
+                    if let song = await inPlaylist(lists[asked - 1]) {
+                        out.yield(song)
+                        return
+                    }
+                }
+                out.yield(nil)
+            }
+        }
+        defer { readers.forEach { $0.cancel() } }
+        var left = readers.count
+        for await song in songs {
+            if let song { return song }
+            left -= 1
+            if left == 0 { break }
+        }
+        return nil
     }
 }
