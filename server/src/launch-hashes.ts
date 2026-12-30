@@ -5,14 +5,14 @@ export const launchScripts = [
   "'sha256-/x6XIf2CsM4nSJEDXl/nSWrQSFnpW/cz7Oqmq8t07Zo='",
   "'sha256-OF/aXvXEDH5pVhCwIHl5aEcVW4VURJ/nGzPkBz+kv70='",
   "'sha256-Co+d1/bgdshA3cNe4bLTYngpXPj+cpH3pR9C9cETiIs='",
-  "'sha256-7ehLIkSrqn/n5PV2SdPA5uXZEbtUx+Im0GVCuqnIV+Q='",
+  "'sha256-tLo+lqIltb8RKYoUs/ql513lN8KP6yK+ib1O0OMyVi0='",
   "'sha256-Qz4Ri3zfi5C/twXaANjI19FJ/LkJN7HrU2d2ud5OBVE='",
 ];
 
 /** The <style> elements and style="..." attributes of the launch page. */
 export const launchStyles = [
   "'sha256-XZk/gIJqTBhWre9KqvfUBso6MSGenWu8sl1O1uL2ZLg='",
-  "'sha256-9Qw59kdqVeonsalRJ0ITpC9yhsqJiQwsOo3/WzElmzQ='",
+  "'sha256-H5eG19Vf/ZGzvDbxl8N/RZth2LEoqjVbB04f8+MvsnU='",
   "'sha256-aqNNdDLnnrDOnTNdkJpYlAxKVJtLt9CtFLklmInuUAE='",
   "'sha256-8SmS4f+tjct9mbsqjKfeCeVqmBUPb+6bHc3H4rYArS0='",
   "'sha256-W/8Igpf8J9mjZPghhq9QvZXrMNj+0jKI51S1mEcNIQg='",

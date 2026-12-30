@@ -447,14 +447,13 @@ body .nav .psw a{display:block}body.hm .hero .nav .psw a{padding:0;border-radius
 @media (max-width:760px){.ipc .ips{display:block}.ipg>img,.ipg span,.ipg b{display:none}.ipg{margin-top:36px}.ipg p a{display:inline-block}.ipg a::first-letter{text-transform:uppercase}.ipc .ipt>p{font-size:19px}.ipc{display:block;height:760px;border-radius:32px;width:calc(100% - 32px)}.ipt{padding:56px 24px 0;text-align:center;align-items:center}.ipc h2{text-align:center}.ipg{margin-top:24px;flex-direction:column;gap:12px}.ipd{width:270px;height:551px;border-radius:40px;margin-top:40px}}
 .foot2 .ftm{display:none}
 /* phone: a calmer top. Now both sizes: the Mac page has the design of the iPhone page (one wall, window light, one type) in its own color, blue. */
-body.lc{--ink:#f5f9ff;--soft:#bdd0ee;--navy:#0c1c3d;--side:max(6.2vw,calc(50vw - 780px));background:#0b1f4e;color:var(--ink);overflow-x:clip}
+body.lc{--ink:#f5f9ff;--soft:#bdd0ee;--navy:#0c1c3d;--side:max(6.2vw,calc(50vw - 780px));background:#0e285e;color:var(--ink);overflow-x:clip}
 .lc,.lc .psw a{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display",Inter,"Helvetica Neue",sans-serif}
 /* the walls: each one comes up out of the page's deep blue and goes back into it, so there is no line between two parts */
 .lc .hero,.lc .real.d,.lc .feat,.lc .colors,.lc .ipc,.lc .get{position:relative;z-index:auto;isolation:isolate;background:none;margin:0;max-width:none;color:var(--ink)}
-.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .get::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px,#000 calc(100% - 360px),rgba(0,0,0,.84) calc(100% - 280px),rgba(0,0,0,.5) calc(100% - 180px),rgba(0,0,0,.16) calc(100% - 80px),transparent);mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px,#000 calc(100% - 360px),rgba(0,0,0,.84) calc(100% - 280px),rgba(0,0,0,.5) calc(100% - 180px),rgba(0,0,0,.16) calc(100% - 80px),transparent);background:60% 40%/cover}
-body.lc.hm .hero{background:linear-gradient(rgba(11,31,78,0) calc(100% - 360px),rgba(11,31,78,.5) calc(100% - 190px),#0b1f4e) 0 0/100% 100%,#12346f url(/iphone/img/m-sky.webp) 60% 40%/cover}.lc .hero.dmode::after{display:none}
+.lc .real.d::before,.lc .feat::before,.lc .colors::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px,#000 calc(100% - 360px),rgba(0,0,0,.84) calc(100% - 280px),rgba(0,0,0,.5) calc(100% - 180px),rgba(0,0,0,.16) calc(100% - 80px),transparent);mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px,#000 calc(100% - 360px),rgba(0,0,0,.84) calc(100% - 280px),rgba(0,0,0,.5) calc(100% - 180px),rgba(0,0,0,.16) calc(100% - 80px),transparent);background:60% 40%/cover}
+body.lc.hm .hero{background:linear-gradient(rgba(14,40,94,0) calc(100% - 360px),rgba(14,40,94,.5) calc(100% - 190px),#0e285e) 0 0/100% 100%,#12346f url(/iphone/img/m-sky.webp) 60% 40%/cover}.lc .hero.dmode::after{display:none}
 .lc .real.d::before{background-image:url(/iphone/img/m-azure.webp)}.lc .feat::before{background-image:url(/iphone/img/m-night.webp)}.lc .colors::before{background-image:url(/iphone/img/m-late.webp)}
-.lc .get::before{background-image:url(/iphone/img/m-sky.webp)}
 /* type */
 .lc .hero h1,.lc .real h2,.lc .feat h2,.lc .colors h2,.lc .ipc h2,.lc .get h2{font-size:min(4.7vw,76px,10svh);line-height:1.04;letter-spacing:-.034em;font-weight:600;text-wrap:balance;margin:0;color:inherit}
 .lc .hero h1{font-size:min(5.35vw,92px,12svh);white-space:nowrap}.lc .hero h1 em{color:inherit;background:none;-webkit-text-fill-color:currentColor}
@@ -491,31 +490,33 @@ body.hm .hero .nav .psw a{color:#d3e1f7}body.hm .hero .nav .psw a[aria-current]{
 /* the three screens */
 .lc .feat{padding:60px var(--side) 190px;color:#f4f8ff}.lc .feat .sub,.lc .feat .f p{color:#b9cae6}
 .lc .fgrid{gap:40px;margin:64px auto 0;max-width:1180px}.lc .f .shot{background:#0a0a0c;box-shadow:12px 26px 44px rgba(2,8,26,.65)}
-.lc .f h3{font-size:26px;font-weight:600;letter-spacing:-.022em;margin:30px 0 8px}.lc .f p{font-size:17px;line-height:1.45;max-width:310px;margin-left:auto;margin-right:auto}
+.lc .f h3{font-size:26px;font-weight:600;letter-spacing:-.022em;margin:30px 0 8px}.lc .f p{text-wrap:balance;font-size:17px;line-height:1.45;max-width:310px;margin-left:auto;margin-right:auto}
 /* the two colors */
 .lc .colors{padding:60px 20px 190px;color:#f4f8ff}.lc .colors .sub{color:#cbdcf4}
 .lc .pair{margin-top:56px;gap:clamp(14px,6vw,96px)}.lc .pair img{width:min(42vw,300px);clip-path:inset(3% -50px -70px);filter:drop-shadow(14px 28px 28px rgba(4,16,46,.6))}.lc .pair figcaption{color:#cbdcf4;font-size:17px;font-weight:500;margin-top:24px}
-/* also on the iPhone: another product, so it comes after the whole Mac page, full width, in the iPhone page's color, with one straight edge (Jason 23:35 JST) */
-.lc .mk{padding-bottom:72px}
-.lc .ipc{box-sizing:border-box;width:100%;max-width:none;border-radius:0;height:660px;overflow:hidden;padding:0 max(var(--side),calc(50vw - 590px));grid-template:660px/1fr 1fr;color:#1d1d1f;background:#d5c5af url(/iphone/img/w-day.webp) 62% 30%/cover}
-.lc .ipc h2{text-align:left;font-size:min(4.7vw,68px)}.lc .ipc .ipt{padding:0}.lc .ipc .ipt>p{margin:18px 0 0;color:#574f47}.lc .ipg a:last-child{color:#1d1d1f}
-.lc .ipd{margin:68px auto 0;width:min(34vw,350px);height:auto;aspect-ratio:358/731}
+/* the end of the page: one wall behind "Get myPod.", the iPhone card, Cappy and the footer (Jason 23:40 JST: no hard lines, no flat dark part) */
+.lc .end{position:relative;isolation:isolate}
+.lc .end::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;background:url(/iphone/img/m-end.webp) 50% 0/100% 100%;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px);mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px)}
+/* also on the iPhone: a second card under the Mac card, same size and corners, in the iPhone page's color, with the whole phone in it */
+.lc .ipc{box-sizing:border-box;width:calc(100% - 40px);max-width:980px;height:auto;margin:0 auto;border-radius:32px;overflow:hidden;padding:0;grid-template:auto/1fr 1fr;align-items:center;color:#1d1d1f;background:#d5c5af url(/iphone/img/w-day.webp) 62% 30%/cover;box-shadow:0 30px 60px -20px rgba(2,8,28,.7)}
+.lc .ipc h2{text-align:left;font-size:44px}.lc .ipc .ipt{padding:0 0 0 44px}.lc .ipc .ipt>p{margin:12px 0 0;font-size:19px;color:#574f47}.lc .ipg a:last-child{color:#1d1d1f}
+.lc .ipd{margin:44px auto;width:210px;height:auto;aspect-ratio:358/731}
 /* get it */
-.lc .get{padding:60px 20px 70px}.lc .panel{--ink:#10192a;color:var(--ink);max-width:980px;margin:48px auto 0;border:0;border-radius:32px;background:#f7fbff;box-shadow:0 30px 60px -20px rgba(2,8,28,.7)}
+.lc .get{padding:60px 20px 28px}.lc .panel{--ink:#10192a;color:var(--ink);max-width:980px;margin:48px auto 0;border:0;border-radius:32px;background:#f7fbff;box-shadow:0 30px 60px -20px rgba(2,8,28,.7)}
 .lc .panel .l,.lc .panel .r{padding:44px}.lc .panel .r{background:none;border-left:1px solid rgba(16,42,84,.1)}
 .lc #buy .cta{height:56px;background:var(--ink);color:#fff;border:0;border-radius:28px;box-shadow:none;font-weight:600}.lc #buy .cta.try{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(16,25,42,.3)}
 .lc .get .ver{color:#5c7190}.lc .get .price{font-weight:600;letter-spacing:-.034em}.lc .get .pnote,.lc .get .note{color:#53688a}
-.lc .panel h4{font-size:20px;font-weight:600;letter-spacing:-.015em}.lc .steps li{color:#2b3c55;font-size:16px}.lc .steps li::before{background:none;box-shadow:inset 0 0 0 1.5px rgba(16,25,42,.3);color:var(--ink);font-weight:600}
-.lc .bugc{max-width:980px;background:none;border:0;box-shadow:none;padding:20px 0;color:var(--ink)}.lc .bugc p{color:var(--soft);font-size:16px}.lc .bugc h3{font-size:24px;font-weight:600;letter-spacing:-.022em}.lc .bugc p a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}.lc .bugc .bb{background:#fff;color:var(--navy);border-radius:22px;box-shadow:none}
+.lc .panel h4{margin:0 0 20px;font-size:20px;font-weight:600;letter-spacing:-.015em}.lc .steps li{color:#2b3c55;font-size:16px;text-wrap:balance}.lc .panel .steps li+li{margin-top:18px}.lc .panel .note{margin-bottom:0}.lc .panel .steps li:last-child{margin-bottom:0}.lc .steps li::before{background:none;box-shadow:inset 0 0 0 1.5px rgba(16,25,42,.3);color:var(--ink);font-weight:600}
+.lc .bugc{max-width:980px;background:none;border:0;box-shadow:none;margin:72px auto 48px;padding:0;color:var(--ink)}.lc .bugc p{color:var(--soft);font-size:16px;line-height:1.5;text-wrap:balance}.lc .bugc h3{font-size:24px;font-weight:600;letter-spacing:-.022em}.lc .bugc p a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}.lc .bugc .bb{background:#fff;color:var(--navy);border-radius:22px;box-shadow:none}
 .lc .mk{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.022em;color:var(--ink);text-wrap:balance}
-.lc .foot2{background:#eadfce;padding-top:32px}.lc .foot2 .legal{color:#6d6257}.lc .foot2 a{color:#4b4239}
+.lc .foot2{background:none;padding:14px 24px 48px}.lc .foot2 .legal{color:#a9c0e4;font-size:12px;line-height:1.75;max-width:860px}.lc .foot2 .legal a{white-space:nowrap}.lc .foot2 a{color:#cfdef5}
 @media (min-width:901px) and (max-width:1100px){.lc .fgrid{gap:20px}.lc .f .shot{zoom:.84}}
 @media (max-width:900px){
 .lc .real .sub,.lc .feat .sub,.lc .colors .sub,.lc .ipc .ipt>p,.lc .get .sub,.lc .hero .lead{font-size:min(4.7vw,22px);line-height:1.38;margin:10px auto 0;max-width:min(340px,86vw)}
 @media (min-width:600px){.lc .real .sub,.lc .feat .sub{max-width:480px!important}}
 .lc .rdesk .dic{display:none}
 .lc .hero h1,.lc .real h2,.lc .feat h2,.lc .colors h2,.lc .ipc h2,.lc .get h2{font-size:min(10.6vw,60px)}
-body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .get::before{background-position:36% 40%}
+body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::before,.lc .colors::before{background-position:36% 40%}
 .lc .nav{padding:0 min(20px,5vw)}.lc.lc .hero .nav>a{font-size:15px;padding:10px min(18px,4vw)!important}
 .lc .hero{height:max(calc(100svh + 150px),calc(min(74vw,330px)*1.7 + 480px))}
 .lc .hero .in{display:block!important;height:auto;min-height:0;padding:92px 20px 0!important;text-align:center}
@@ -528,10 +529,10 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
 .lc .rdesk .fw{left:10%;top:16%;width:46%;height:54%;grid-template-rows:13% 1fr;border-radius:10px}.lc .rdesk .fw .gr{grid-template-columns:repeat(4,1fr)}.lc .rdesk .fw .gr div:nth-child(n+7){display:flex}
 .lc .feat{padding:50px 20px 160px}.lc .fgrid{grid-template-columns:1fr;gap:56px;margin-top:44px}.lc .f h3{font-size:24px;margin:24px 0 6px}
 .lc .colors{padding:50px 20px 160px}.lc .pair{margin-top:44px;gap:14px}.lc .pair figcaption{margin-top:18px}
-.lc .mk{padding-bottom:56px}.lc .ipc{display:block;height:calc(min(66vw,300px)*1.72 + 330px);padding:0 16px;background-position:36% 40%}.lc .ipc h2{text-align:center;font-size:min(9.4vw,48px)}.lc .ipc .ips{display:block}.lc .ipg{flex-direction:column;gap:12px}.lc .ipg>img,.lc .ipg span,.lc .ipg b{display:none}.lc .ipt{align-items:center}.lc .ipg a::first-letter{text-transform:uppercase}.lc .ipg p a{display:inline-block}.lc .ipc .ipt{padding:60px 0 0;text-align:center}.lc .ipg{margin-top:20px}.lc .ipd{margin-top:36px;width:min(66vw,300px)}.lc .ipc .ipt>p{margin:10px auto 0;max-width:none}
-.lc .get{padding:50px 20px 60px}.lc .panel{margin-top:32px;border-radius:28px;max-width:480px}.lc .panel .l,.lc .panel .r{padding:30px 24px}.lc .panel .r{border-left:0;border-top:1px solid rgba(16,42,84,.1)}
-.lc .bugc{flex-direction:column;text-align:center;align-items:center;gap:12px;width:calc(100% - 40px);padding:10px 0 0}.lc .mk{font-size:22px}
-.lc .foot2 .legal{display:none}.lc .foot2 .ftm{display:block;margin:0;font-size:13px;color:#6d6257}.lc .foot2 a{color:inherit;text-decoration:underline;text-underline-offset:3px}.lc .foot2{padding:24px 20px 44px}
+.lc .ipc{display:block;max-width:480px;border-radius:28px;background-position:36% 40%}.lc .ipc h2{text-align:center;font-size:min(8.4vw,38px)}.lc .ipc .ips{display:block}.lc .ipg{flex-direction:column;gap:12px}.lc .ipg>img,.lc .ipg span,.lc .ipg b{display:none}.lc .ipt{align-items:center}.lc .ipg a::first-letter{text-transform:uppercase}.lc .ipg p a{display:inline-block}.lc .ipc .ipt{padding:40px 16px 0;text-align:center}.lc .ipg{margin-top:20px}.lc .ipd{margin-top:36px;width:min(52vw,220px);margin-bottom:40px}.lc .ipc .ipt>p{margin:10px auto 0;max-width:none}
+.lc .get{padding:50px 20px 20px}.lc .panel{margin-top:32px;border-radius:28px;max-width:480px}.lc .panel .l,.lc .panel .r{padding:30px 24px}.lc .panel .r{border-left:0;border-top:1px solid rgba(16,42,84,.1)}
+.lc .end::before{background-size:cover}.lc .bugc .bb{padding:12px 22px;margin-top:6px}.lc .bugc{flex-direction:column;text-align:center;align-items:center;gap:12px;width:calc(100% - 40px);margin:56px auto 32px;padding:0}.lc .mk{font-size:22px}
+.lc .foot2 .legal{display:none}.lc .foot2 .ftm{display:block;margin:0;font-size:13px;color:#b3c8ea}.lc .foot2 a{color:inherit;text-decoration:underline;text-underline-offset:3px}.lc .foot2{padding:24px 20px 44px}
 }
 @media (max-width:350px){.lc.lc .hero .nav>a{display:none}.lc .feat .shot{zoom:.88}}
 /* end calmer top */
@@ -660,6 +661,7 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
 
 
 
+<div class="end">
 <section class="get" id="buy">
   <h2>Get myPod.</h2>
   <p class="sub">For your Mac. Ready in a minute.</p>
@@ -679,17 +681,18 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
     </div>
   </div>
 </section>
-<div class="bugc"><img src="cappy-think.webp" width="82" height="96" alt=""><div class="bx"><h3>Found a bug?</h3><p>Cappy reads every note. In myPod, choose Help › Report a Problem, or write to <a href="mailto:feedback@getmypod.app?subject=myPod%20bug">feedback@getmypod.app</a>.</p></div><a class="vb bb" href="mailto:feedback@getmypod.app?subject=myPod%20bug">Write to us</a></div>
-
-<div class="slot">Reserved for the pre-order block (pricing test). Hidden until it is decided.</div>
-
-<p class="mk">“Made for everyone who still misses their iPod.”</p>
 <section class="ipc" id="iphone">
   <div class="ipt"><h2>Also on your iPhone.</h2><p>The same wheel, under your thumb.<br>With your Apple Music library.</p>
   <div class="ipg"><img src="/iphone/img/qr.svg" width="104" height="104" alt="QR code: myPod on the App Store"><a class="ips" href="https://apps.apple.com/app/id6840238201"><img src="/iphone/img/app-store.svg" width="168" height="56" alt="Download on the App Store"></a><p><b>One price, yours to keep.</b><span>Scan with your iPhone,<br>or </span><a href="/iphone/">take a closer look</a><span>.</span></p></div></div>
   <div class="ipd"><img src="/iphone/img/still.jpg" alt="myPod on an iPhone" loading="lazy"><img src="/iphone/img/frame.webp" alt="" loading="lazy"></div>
 </section>
+<div class="bugc"><img src="cappy-think.webp" width="82" height="96" alt=""><div class="bx"><h3>Found a bug?</h3><p>Cappy reads every note. In myPod, choose Help › Report a Problem, or write to <a href="mailto:feedback@getmypod.app?subject=myPod%20bug">feedback@getmypod.app</a>.</p></div><a class="vb bb" href="mailto:feedback@getmypod.app?subject=myPod%20bug">Write to us</a></div>
+
+<div class="slot">Reserved for the pre-order block (pricing test). Hidden until it is decided.</div>
+
+<p class="mk">“Made for everyone who still misses their iPod.”</p>
 <footer class="foot2"><p class="ftm">© 2026 CappyAI Ltd. <a href="/privacy/">Privacy</a></p><span class="legal"><span>© 2026 CappyAI Ltd. myPod is not affiliated with Apple or Spotify. <a href="/privacy/">Privacy</a> · <a href="/apple-music/">Apple Music</a> · <a href="/mac-music/">Music on your Mac</a> · <a href="/faq/">Questions</a> · <a href="/guides/">Guides</a> · <a href="/press/">Press</a> · <a href="/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="/de/" lang="de" hreflang="de">Deutsch</a></span> <span>Guides: <a href="/guides/ipod-classic-app-mac/">iPod Classic app for Mac</a> · <a href="/guides/spotify-ipod-classic/">Spotify on an iPod Classic</a> · <a href="/guides/apple-music-ipod-classic/">Apple Music on an iPod Classic</a> · <a href="/guides/ipod-style-music-players-mac/">iPod-style music players for Mac</a> · <a href="/guides/best-small-music-players-mac/">Best small music players for Mac</a> · <a href="/guides/spotify-mini-player-mac/">Spotify mini player for Mac</a> · <a href="/guides/apple-music-mini-player-mac/">Apple Music mini player for Mac</a> · <a href="/guides/cover-flow-mac/">Cover Flow on Mac</a> · <a href="/guides/nano-music-player-mac/">Nano-style music player</a> · <a href="/guides/music-player-no-feed-mac/">Music player with no feed</a></span> <span>Spotify is a trademark of Spotify AB. Apple, Apple&nbsp;Music, Mac and macOS are trademarks of Apple Inc.</span></span></footer>
+</div><!-- end -->
 
 <script>
 (function(){
@@ -844,7 +847,7 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
 
 <script>/* phones, Windows and Linux: email the link instead of a Mac download (as the beta page: the same test as notMac in beta-page/logic.js) */(function(){var c=document.querySelectorAll('.row > a.cta'),wl=document.getElementById('wl');if(!wl)return;wl.addEventListener('submit',function(e){e.preventDefault();if(!wl.querySelector('input').checkValidity())return;wl.classList.add('done');});wl.querySelector('button').textContent='Email me the link';wl.querySelector('.ok').textContent='Sent. Open it on your Mac.';var nm=(function(t){return !/Mac|iPhone|iPad|iPod|Android/i.test(t)&&/Windows|Linux|X11|CrOS|Chrome OS/i.test(t)})(((navigator.userAgentData&&navigator.userAgentData.platform)||'')+' '+navigator.userAgent);if(nm)document.body.classList.add('nomac');if(nm||matchMedia('(max-width:700px), (hover:none) and (pointer:coarse)').matches){c.forEach(function(x){x.style.display='none';});wl.style.display='flex';}})();</script>
 <script>/* phone: "Email me the link" opens the email box in its place */(function(){var w=document.getElementById('wl');if(!w)return;var b=w.querySelector('button'),i=w.querySelector('input');b.addEventListener('click',function(e){if(w.classList.contains('open'))return;e.preventDefault();w.classList.add('open');b.textContent='Send';i.focus()})})();
-/* the flying device keeps its moving picture; it changes to the app's still picture just before it lands */(function(){var m=document.getElementById('morph'),v=document.querySelector('.dw video'),d=document.querySelector('.dw'),t=document.querySelector('.rdesk .app');if(!m||!v||!d||!t)return;var c=document.createElement('canvas'),x=c.getContext('2d'),on=0;c.width=450;c.height=338;m.appendChild(c);function go(){if(m.style.visibility!=='visible'){on=0;return}var w=d.offsetWidth,e=t.offsetWidth,k=(m.offsetWidth-e)/(w-e||1);c.style.opacity=Math.max(0,Math.min(1,(k-.02)/.07));if(v.readyState>1)x.drawImage(v,0,0,450,338);requestAnimationFrame(go)}var n=document.querySelector('.real .txt'),r=document.getElementById('real');function s(){n.style.opacity=Math.max(0,Math.min(1,(scrollY/r.offsetTop-.7)/.18));if(!on&&m.style.visibility==='visible'){on=1;go()}}addEventListener('scroll',s,{passive:true});s()})();</script>
+/* the flying device keeps its moving picture; it changes to the app's still picture just before it lands */(function(){var m=document.getElementById('morph'),v=document.querySelector('.dw video'),d=document.querySelector('.dw'),t=document.querySelector('.rdesk .app');if(!m||!v||!d||!t)return;var c=document.createElement('canvas'),x=c.getContext('2d'),on=0;c.width=450;c.height=338;m.appendChild(c);function go(){if(m.style.visibility!=='visible'){on=0;return}var w=d.offsetWidth,e=t.offsetWidth,k=(m.offsetWidth-e)/(w-e||1);c.style.opacity=Math.max(0,Math.min(1,(k-.02)/.07));if(v.readyState>1)x.drawImage(v,0,0,450,338);requestAnimationFrame(go)}var n=document.querySelector('.real .txt'),r=document.getElementById('real');function s(){n.style.opacity=Math.max(0,Math.min(1,(scrollY/r.offsetTop-.86)/.12));if(!on&&m.style.visibility==='visible'){on=1;go()}}addEventListener('scroll',s,{passive:true});s()})();</script>
 <script>
 (function(){var w=document.querySelector('.hero .cpk'),im=document.querySelector('.dw img');if(!w||!im)return;
 var pre=new Image();pre.src='hv/flat2d-s-A.webp';
