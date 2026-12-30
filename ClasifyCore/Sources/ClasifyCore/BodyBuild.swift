@@ -7,12 +7,19 @@ public enum BodyBuild: String, CaseIterable, Sendable {
     case silver = "Silver", silverBlack = "Silver Black"
     /// The person's own: `AppState.custom`.
     case custom = "Custom"
+
+    /// The name that the person sees. CLA-445: Graphite is now the Mac's black body, named Black; its
+    /// raw value is the saved one and stays, so a phone that saved Graphite opens on Black.
+    public var title: String { self == .graphite ? "Black" : rawValue }
 }
 
 /// CLA-408: the shell of a custom build. The center button, the screen border and the shell's
 /// light go with it, as in the finished builds.
 public enum BodyShell: String, CaseIterable, Sendable {
     case invisible = "Invisible", graphite = "Graphite", silver = "Silver"
+
+    /// The name that the person sees (`BodyBuild.title`).
+    public var title: String { self == .graphite ? "Black" : rawValue }
 
     public var next: BodyShell {
         switch self {

@@ -15,10 +15,10 @@ extension PocketSnapshotTests {
         #expect(ClickWheel.Flat.phone(parts: .invisible) == ClickWheel.Flat.phone, "Invisible is today's Black wheel")
         #expect(builds.map { parts[$0]!.shell } == [.black, .black, .graphite, .silver, .silver])
         #expect(builds.map { parts[$0]!.center } == [.built, .built, .graphite, .silver, .silver])
-        #expect(builds.map { parts[$0]!.wheel.top } == [0x242424, 0xa11d1a, 0x131313, 0xffffff, 0x131313])
-        #expect(builds.map { parts[$0]!.wheel.bottom } == [0x181818, 0x820d0e, 0x131313, 0xffffff, 0x131313])
+        #expect(builds.map { parts[$0]!.wheel.top } == [0x242424, 0xa11d1a, 0x202123, 0xffffff, 0x202123])
+        #expect(builds.map { parts[$0]!.wheel.bottom } == [0x181818, 0x820d0e, 0x202123, 0xffffff, 0x202123])
         #expect(builds.map { parts[$0]!.wheel.flush } == [false, false, true, true, true])
-        #expect(builds.map { parts[$0]!.marks } == [0x999999, 0xf3e4e2, 0xb7b7b7, 0x626262, 0xb7b7b7])
+        #expect(builds.map { parts[$0]!.marks } == [0x999999, 0xf3e4e2, 0xededed, 0x8d939a, 0xededed])
         #expect(builds.map { parts[$0]!.border } == [.built, .built, .black, .black, .black])
     }
 
@@ -40,7 +40,7 @@ extension PocketSnapshotTests {
         func text(_ row: Row) -> Labels.RowText { Labels.row(row, on: .settings, in: s) }
         #expect(text(.bodies) == .init(label: "Body", value: "Silver Black", opens: true))
         #expect(BodyBuild.allCases.map { text(.build($0)).opens } == [false, false, false, false, false, true])
-        #expect(text(.customShell) == .init(label: "Shell", value: "Graphite"))
+        #expect(text(.customShell) == .init(label: "Shell", value: "Black"))
         #expect(text(.customWheel) == .init(label: "Wheel Color", opens: true, swatch: s.custom.wheel.code))
         #expect(text(.customTextMode) == .init(label: "Wheel Text", value: "Auto"))
         s.custom.text = BodyColor(code: 0x202020)

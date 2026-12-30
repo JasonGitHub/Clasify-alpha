@@ -48,7 +48,9 @@ import Testing
     }
 
     @Test func theListOpensOnTheCurrentBuild() {
-        #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "Graphite", "Silver", "Silver Black", "Custom"])
+        #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "Graphite", "Silver", "Silver Black", "Custom"])  // the saved values
+        #expect(BodyBuild.allCases.map(\.title) == ["Invisible", "Invisible Red", "Black", "Silver", "Silver Black", "Custom"])
+        #expect(BodyShell.allCases.map(\.title) == ["Invisible", "Black", "Silver"])
         for (i, build) in BodyBuild.allCases.enumerated() {
             var s = onRow(build)
             send(&s, .select)

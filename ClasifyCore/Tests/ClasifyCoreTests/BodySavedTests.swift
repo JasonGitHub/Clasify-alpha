@@ -86,6 +86,17 @@ import Testing
         }
     }
 
+    /// CLA-445: a phone that saved Graphite, as a build or as a Custom shell, opens on Black, and
+    /// saves the same value again.
+    @Test func aSavedGraphiteOpensAsBlack() {
+        let saved = store(["settings.bodyBuild": "Graphite", "settings.customShell": "Graphite"])
+        let s = launch(saved)
+        #expect(s.shownBuild == .graphite && s.shownBuild.title == "Black" && s.custom.shell.title == "Black")
+        s.settings.save(to: saved)
+        #expect(saved.values["settings.bodyBuild"] == "Graphite" && saved.values["settings.customShell"] == "Graphite")
+        #expect(launch(store(["settings.bodyBuild": "Black"])).shownBuild == .invisible, "Black is no saved value")
+    }
+
     /// The colors come back exactly, with uneven numbers too, also while another build shows.
     @Test func aCustomBodyComesBackExactly() {
         for shell in BodyShell.allCases {

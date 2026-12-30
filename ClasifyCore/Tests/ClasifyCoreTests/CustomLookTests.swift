@@ -90,7 +90,13 @@ import Testing
         #expect(body.look == WheelLook(top: top, bottom: bottom, marks: marks, flush: false))
         for shell in [BodyShell.graphite, .silver] {
             body.shell = shell
-            #expect(body.look == WheelLook(top: top, bottom: top, marks: marks, flush: true))
+            // CLA-445: pure white on metal is the Mac's silver wheel.
+            let auto = top == 0xffffff ? 0x8d939a : marks
+            #expect(body.look == WheelLook(top: top, bottom: top, marks: auto, flush: true))
+            #expect(body.shownText.code == auto)
+            var own = body
+            own.text = BodyColor(code: 0x202020)
+            #expect(own.look.marks == 0x202020, "the person's own color stays")
         }
     }
 
