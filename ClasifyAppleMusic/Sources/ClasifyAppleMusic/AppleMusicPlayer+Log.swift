@@ -40,7 +40,7 @@ extension EnginePlayer {
     }
 
     /// CLA-230: one play log line for each change of the queue's entry or of the status, not
-    /// one for each poll: the entry, its title, our store ID for it, the status and the time.
+    /// one for each poll: the entry, its title’s length, our number for its song, the status and the time.
     func logChange(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
         guard log.isOn else { return }
         let entry = engine.currentEntry
