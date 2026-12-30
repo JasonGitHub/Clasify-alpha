@@ -451,10 +451,10 @@ body.lc{--ink:#10192a;--soft:#3a4f6c;--side:max(6.2vw,calc(50vw - 780px));backgr
 .lc,.lc .psw a{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display",Inter,"Helvetica Neue",sans-serif}
 /* the walls: each one fades in over the end of the one before */
 .lc .hero,.lc .real.d,.lc .feat,.lc .colors,.lc .ipc,.lc .get{position:relative;z-index:auto;isolation:isolate;background:none;margin:0;max-width:none;color:var(--ink)}
-.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .ipc::before,.lc .get::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.12) 30px,rgba(0,0,0,.5) 74px,rgba(0,0,0,.88) 118px,#000 148px);mask:linear-gradient(transparent,rgba(0,0,0,.12) 30px,rgba(0,0,0,.5) 74px,rgba(0,0,0,.88) 118px,#000 148px);background:60% 40%/cover}
+.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .get::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.12) 30px,rgba(0,0,0,.5) 74px,rgba(0,0,0,.88) 118px,#000 148px);mask:linear-gradient(transparent,rgba(0,0,0,.12) 30px,rgba(0,0,0,.5) 74px,rgba(0,0,0,.88) 118px,#000 148px);background:60% 40%/cover}
 body.lc.hm .hero{background:#7ca6d4 url(/iphone/img/m-sky.webp) 60% 40%/cover}.lc .hero.dmode::after{display:none}
 .lc .real.d::before{background-image:url(/iphone/img/m-azure.webp)}.lc .feat::before{background-image:url(/iphone/img/m-night.webp)}.lc .colors::before{background-image:url(/iphone/img/m-late.webp)}
-.lc .ipc::before{background-image:url(/iphone/img/w-day.webp)}.lc .get::before{background-image:linear-gradient(rgba(220,235,249,0) 60%,#dcebf9),url(/iphone/img/m-sky.webp)}
+.lc .get::before{background-image:linear-gradient(rgba(220,235,249,0) 60%,#dcebf9),url(/iphone/img/m-sky.webp)}
 /* type */
 .lc .hero h1,.lc .real h2,.lc .feat h2,.lc .colors h2,.lc .ipc h2,.lc .get h2{font-size:min(4.7vw,76px,10svh);line-height:1.04;letter-spacing:-.034em;font-weight:600;text-wrap:balance;margin:0;color:inherit}
 .lc .hero h1{font-size:min(5.35vw,92px,12svh);white-space:nowrap}.lc .hero h1 em{color:inherit;background:none;-webkit-text-fill-color:currentColor}
@@ -495,12 +495,14 @@ body.hm .hero .nav .psw a{color:#2f4766}body.hm .hero .nav .psw a[aria-current]{
 /* the two colors */
 .lc .colors{padding:60px 20px 190px;color:#f4f8ff}.lc .colors .sub{color:#cbdcf4}
 .lc .pair{margin-top:56px;gap:clamp(14px,6vw,96px)}.lc .pair img{width:min(42vw,300px);clip-path:inset(3% -50px -70px);filter:drop-shadow(14px 28px 28px rgba(4,16,46,.6))}.lc .pair figcaption{color:#cbdcf4;font-size:17px;font-weight:500;margin-top:24px}
-/* also on the iPhone: this part has the iPhone page's own wall */
-.lc .ipc{width:auto;height:auto;border-radius:0;overflow:visible;padding:60px var(--side) 230px;grid-template:auto/1fr 1fr;align-items:center;color:#1d1d1f}
-.lc .ipc h2{text-align:left}.lc .ipc .ipt{padding:0}.lc .ipc .ipt>p{margin:18px 0 0;color:#574f47}.lc .ipg a:last-child{color:#1d1d1f}
-.lc .ipd{margin:0 auto;width:min(28vw,350px);height:auto;aspect-ratio:358/731}
+/* also on the iPhone: another app, so its own panel in the iPhone page's color, on the blue wall; a clear edge, no fade (Jason 23:34 JST) */
+.lc{--ph:600px}
+.lc .ipc{z-index:1;box-sizing:border-box;width:min(1180px,calc(100% - 2*var(--side)));height:var(--ph);margin:0 auto;border-radius:44px;overflow:hidden;padding:0;grid-template:var(--ph)/1.15fr 1fr;color:#1d1d1f;background:#d5c5af url(/iphone/img/w-day.webp) 62% 30%/cover;box-shadow:0 40px 70px -24px rgba(8,30,70,.55)}
+.lc .ipc h2{text-align:left;font-size:min(4.3vw,62px)}.lc .ipc .ipt{padding:0 20px 0 72px}.lc .ipc .ipt>p{margin:18px 0 0;color:#574f47}.lc .ipg a:last-child{color:#1d1d1f}
+.lc .ipd{margin:64px auto 0;width:min(28vw,350px);height:auto;aspect-ratio:358/731}
+.lc .get::before{top:calc(-150px - var(--ph))}
 /* get it */
-.lc .get{padding:60px 20px 70px}.lc .panel{max-width:980px;margin:48px auto 0;border:0;border-radius:32px;background:#f7fbff;box-shadow:0 30px 60px -20px rgba(14,44,92,.45)}
+.lc .get{padding:110px 20px 70px}.lc .panel{max-width:980px;margin:48px auto 0;border:0;border-radius:32px;background:#f7fbff;box-shadow:0 30px 60px -20px rgba(14,44,92,.45)}
 .lc .panel .l,.lc .panel .r{padding:44px}.lc .panel .r{background:none;border-left:1px solid rgba(16,42,84,.1)}
 .lc #buy .cta{height:56px;background:var(--ink);color:#fff;border:0;border-radius:28px;box-shadow:none;font-weight:600}.lc #buy .cta.try{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(16,25,42,.3)}
 .lc .get .ver{color:#5c7190}.lc .get .price{font-weight:600;letter-spacing:-.034em}.lc .get .pnote,.lc .get .note{color:#53688a}
@@ -514,7 +516,7 @@ body.hm .hero .nav .psw a{color:#2f4766}body.hm .hero .nav .psw a[aria-current]{
 @media (min-width:600px){.lc .real .sub,.lc .feat .sub{max-width:480px!important}}
 .lc .rdesk .dic{display:none}
 .lc .hero h1,.lc .real h2,.lc .feat h2,.lc .colors h2,.lc .ipc h2,.lc .get h2{font-size:min(10.6vw,60px)}
-body.lc.hm .hero{background-position:36% 40%}.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .ipc::before,.lc .get::before{background-position:36% 40%}
+body.lc.hm .hero{background-position:36% 40%}.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .get::before{background-position:36% 40%}
 .lc .nav{padding:0 min(20px,5vw)}.lc.lc .hero .nav>a{font-size:15px;padding:10px min(18px,4vw)!important}
 .lc .hero{height:max(calc(100svh + 150px),calc(min(74vw,330px)*1.7 + 480px))}
 .lc .hero .in{display:block!important;height:auto;min-height:0;padding:92px 20px 0!important;text-align:center}
@@ -527,8 +529,8 @@ body.lc.hm .hero{background-position:36% 40%}.lc .real.d::before,.lc .feat::befo
 .lc .rdesk .fw{left:10%;top:16%;width:46%;height:54%;grid-template-rows:13% 1fr;border-radius:10px}.lc .rdesk .fw .gr{grid-template-columns:repeat(4,1fr)}.lc .rdesk .fw .gr div:nth-child(n+7){display:flex}
 .lc .feat{padding:50px 20px 160px}.lc .fgrid{grid-template-columns:1fr;gap:56px;margin-top:44px}.lc .f h3{font-size:24px;margin:24px 0 6px}
 .lc .colors{padding:50px 20px 160px}.lc .pair{margin-top:44px;gap:14px}.lc .pair figcaption{margin-top:18px}
-.lc .ipc{display:block;padding:50px 0 200px}.lc .ipc h2{text-align:center}.lc .ipc .ipt{padding:0 20px;text-align:center}.lc .ipg{margin-top:20px}.lc .ipd{margin-top:36px;width:min(66vw,290px)}.lc .ipc .ipt>p{margin:10px auto 0}
-.lc .get{padding:50px 20px 60px}.lc .panel{margin-top:32px;border-radius:28px;max-width:480px}.lc .panel .l,.lc .panel .r{padding:30px 24px}.lc .panel .r{border-left:0;border-top:1px solid rgba(16,42,84,.1)}
+.lc{--ph:min(calc(66vw*1.5 + 300px),720px)}.lc .ipc{display:block;width:calc(100% - 32px);max-width:560px;border-radius:36px;background-position:36% 40%}.lc .ipc h2{text-align:center;font-size:min(9.4vw,48px)}.lc .ipc .ips{display:block}.lc .ipg{flex-direction:column;gap:12px}.lc .ipg>img,.lc .ipg span,.lc .ipg b{display:none}.lc .ipt{align-items:center}.lc .ipg a::first-letter{text-transform:uppercase}.lc .ipg p a{display:inline-block}.lc .ipc .ipt{padding:48px 20px 0;text-align:center}.lc .ipg{margin-top:20px}.lc .ipd{margin-top:36px;width:min(66vw,290px)}.lc .ipc .ipt>p{margin:10px auto 0}
+.lc .get{padding:80px 20px 60px}.lc .panel{margin-top:32px;border-radius:28px;max-width:480px}.lc .panel .l,.lc .panel .r{padding:30px 24px}.lc .panel .r{border-left:0;border-top:1px solid rgba(16,42,84,.1)}
 .lc .bugc{flex-direction:column;text-align:center;align-items:center;gap:12px;width:calc(100% - 40px);padding:10px 0 0}.lc .mk{font-size:22px}
 .lc .foot2 .legal{display:none}.lc .foot2 .ftm{display:block;margin:0;font-size:13px;color:#53688a}.lc .foot2 a{color:inherit;text-decoration:underline;text-underline-offset:3px}.lc .foot2{padding:14px 20px 44px}
 }
