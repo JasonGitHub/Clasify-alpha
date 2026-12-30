@@ -67,8 +67,9 @@ extension AppState {
     }
 
     /// The iPhone's main menu closes: picks the new covers that it opens with next time.
-    mutating func pickMenuArt(seed: () -> Int) {
-        guard platform == .phone, rememberedArt.isEmpty, let pool = menuPool(mainRow) else { menuArt = []; return }
+    /// `row`: the menu's selected row as it closed; `mainRow` is nil by now.
+    mutating func pickMenuArt(row: Row?, seed: () -> Int) {
+        guard platform == .phone, rememberedArt.isEmpty, let pool = menuPool(row) else { menuArt = []; return }
         artSeed = seed(); artSkip = []; artAvoid = nil; artPicked = nil
         menuArt = Self.artSet(pool, skip: [], avoid: nil, seed: artSeed, count: mainArtCount)
     }

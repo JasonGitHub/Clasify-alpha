@@ -85,4 +85,28 @@ import ClasifyCore
         _ = reduce(&s, .select, env)
         #expect(s.top.screen != .main && s.menuArt.isEmpty)
     }
+
+    /// Codex on #1559: the Playlists row has its own covers, so the set that waits comes from them.
+    @Test func thePlaylistsRowWaitsWithItsOwnCovers() {
+        var s = Self.state(albums: 1_000)
+        let own = (0..<20).map { i in
+            Track(id: "applemusic:song:p\(i)", title: "P \(i)", artist: "Artist", duration: 200, coverID: "psmall\(i)",
+                  album: Album(id: "applemusic:album:l.p\(i)", name: "Album p\(i)", artist: "Artist"), largeCoverID: "plarge\(i)")
+        }
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "Mix", tracks: own))
+        s.loadedTracks.insert("applemusic:playlist:p")
+        var now = 1001.0
+        func act(_ action: Action) { let at = now; _ = reduce(&s, action, Dependencies(now: { at }, random: { n in 424_243 % n })) }
+        s.top.sel = s.rows(for: s.top).firstIndex { $0 == .playlists } ?? 0
+        for _ in 0..<20 { now += 0.25; act(.tick) }
+        s.artRow = .playlists
+        s.refreshArt()
+        #expect(!s.mainArt.isEmpty && s.mainArt.allSatisfy { $0.coverID?.hasPrefix("psmall") == true })
+        act(.select)
+        #expect(s.top.screen == .playlists)
+        let waits = s.menuArt
+        #expect(!waits.isEmpty && waits.allSatisfy { $0.coverID?.hasPrefix("psmall") == true })
+        act(.menu)
+        #expect(s.top.screen == .main && s.mainArt == waits)
+    }
 }
