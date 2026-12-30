@@ -409,25 +409,13 @@ struct ClickWheel: View {
             if let flat {
                 // CLA-239 (Jason 00:22 JST 12-13): over the labels, so MENU and the icons darken
                 // with the ring; under the finger dot and the center.
-                spot(Flat.pressSpot, at: lean.pressSpot, strength: lean.press * flat.spots)
-                spot(Flat.turnSpot, at: lean.turnSpot, strength: lean.turn * flat.spots)
+                WheelShade(wheel: flat.top, center: lean.pressSpot, size: wheelSize, strength: lean.press)
+                WheelShade(wheel: flat.top, turn: true, center: lean.turnSpot, size: wheelSize, strength: lean.turn)
             }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
         }
         .frame(width: wheelSize, height: wheelSize)
-    }
-
-    /// CLA-229: a dark spot on the ring toward the lean's side, over the labels (CLA-239).
-    private func spot(_ look: (opacity: Double, end: CGFloat), at center: UnitPoint, strength: Double) -> some View {
-        let far = hypot(wheelSize * max(center.x, 1 - center.x), wheelSize * max(center.y, 1 - center.y))
-        return Circle()
-            .fill(RadialGradient(
-                colors: [.black.opacity(look.opacity), .black.opacity(0)],
-                center: center, startRadius: 0, endRadius: look.end * far))
-            .opacity(strength)
-            .frame(width: wheelSize, height: wheelSize)
-            .allowsHitTesting(false)
     }
 
     /// The color pick's fingertip dot until the first color step (card BQ, change 287). No light

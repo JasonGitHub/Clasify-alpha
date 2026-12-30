@@ -84,21 +84,21 @@ import Testing
         #expect(flats.map(\.hint) == [.white, .white, .white, .blue, .white], "only the white wheel has blue hints")
         for color in WheelColor.allCases {  // today's wheels keep today's drawing
             let flat = ClickWheel.Flat.phone(color: color)
-            #expect(!flat.flush && flat.metal == nil && flat.hint == .white && flat.spots == 1, "\(color)")
+            #expect(!flat.flush && flat.metal == nil && flat.hint == .white, "\(color)")
         }
-        #expect(flats.map(\.spots) == [1, 1, 1, 0.32, 1])
+        #expect(flats.map(\.top) == [0x242424, 0xa11d1a, 0x131313, 0xffffff, 0x131313])  // CLA-444: the shade's color
         // The two sides of luminance 0.6: grey 202 is 0.599, grey 203 is 0.606.
         #expect(!ClickWheel.Flat.isLight(0xcacaca) && ClickWheel.Flat.isLight(0xcbcbcb))
         #expect(!ClickWheel.Flat.isLight(0xbabec1), "today's Silver wheel is not light")
         var parts = BuildParts.of(.silver)
         parts.wheel = .init(top: 0xcacaca, bottom: 0xcacaca, flush: true)
-        #expect(ClickWheel.Flat.phone(parts: parts).spots == 1 && ClickWheel.Flat.phone(parts: parts).hint == .white)
+        #expect(ClickWheel.Flat.phone(parts: parts).hint == .white)
         parts.wheel = .init(top: 0xcbcbcb, bottom: 0xcbcbcb, flush: true)
-        #expect(ClickWheel.Flat.phone(parts: parts).spots == 0.32 && ClickWheel.Flat.phone(parts: parts).hint == .blue)
+        #expect(ClickWheel.Flat.phone(parts: parts).hint == .blue)
     }
 
-    /// The dark spot under a press and a turn is x 0.32 on the white wheel: 13 and 14 % black at
-    /// its middle, not 40 and 45 %. On a black wheel it is as built.
+    /// The dark spot under a press and a turn is 13 and 14 % on the white wheel, not 40 and 45 %.
+    /// CLA-444: `PressShade` gives this now, with no rule for light wheels.
     @Test func thePressSpotIsWeakerOnTheWhiteWheel() throws {
         let out = Self.side * 0.36, finger = CGPoint(x: Self.side / 2 + out, y: Self.side / 2)
         for (name, lean, share) in [("press-next", ClickWheel.Lean.press(at: finger, size: Self.side), 0.40),

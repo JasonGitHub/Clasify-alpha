@@ -11,11 +11,11 @@ extension ClickWheel {
         var metal: Metal?
         /// CLA-408: the color of the center hint light and the tour hints.
         var hint = FirstRunLight.Hint.white
-        /// CLA-408: the strength of the dark press and turn spots: x 0.32 on a light wheel.
-        var spots = 1.0
+        /// CLA-444: the wheel's top color, which the press and turn shades come from (`PressShade`).
+        var top: UInt32 = 0x242424
 
         /// Whether a wheel of color `rgb` is light: a luminance above 0.6 (the spec's formula).
-        /// White is; today's Silver wheel, 0.52, is not. A light wheel has blue hints and weaker spots.
+        /// White is; today's Silver wheel, 0.52, is not. A light wheel has blue hints.
         static func isLight(_ rgb: UInt32) -> Bool {
             func part(_ shift: UInt32) -> Double { pow(Double((rgb >> shift) & 0xff) / 255, 2.2) }
             return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0) > 0.6
@@ -56,7 +56,7 @@ extension ClickWheel {
             case .deepBlue: (0x363b4f, 0x2e3345, 0xa3a9bb)
             case .cosmicOrange: (0xa75a26, 0x98501f, 0xf6ece4)
             }
-            return Flat(ring: [Color(hex: top), Color(hex: bottom)], center: Self.phone.center, label: Color(hex: label))
+            return Flat(ring: [Color(hex: top), Color(hex: bottom)], center: Self.phone.center, label: Color(hex: label), top: top)
         }
         /// CLA-408: the wheel, marks and center button of a Body build.
         static func phone(parts: BuildParts) -> Flat {
@@ -68,7 +68,7 @@ extension ClickWheel {
             let light = isLight(parts.wheel.top)
             return Flat(ring: [Color(hex: parts.wheel.top), Color(hex: parts.wheel.bottom)], center: Self.phone.center,
                         label: Color(hex: parts.marks), flush: parts.wheel.flush, metal: metal,
-                        hint: light ? .blue : .white, spots: light ? 0.32 : 1)
+                        hint: light ? .blue : .white, top: parts.wheel.top)
         }
         /// "Classic feel" (Jason 19:30 JST 12-12, Designer 2's values), in wheel units (225),
         /// so the labels grow with the wheel: MENU bold 14.4 with 0.61 letter spacing, and the
@@ -91,10 +91,9 @@ extension ClickWheel {
         /// as CSS's `radial-gradient(circle at ...)` does.
         static let spotOut: CGFloat = 0.42
         /// CLA-249: the press spot sits on the finger, 46 % of the wheel's width times k out
-        /// from the middle, at 40 %, its fade ending at 58 %.
+        /// from the middle, its fade ending at 58 %. A turn's fade ends at 44 %.
         static let pressOut: CGFloat = 0.46
-        static let pressSpot: (opacity: Double, end: CGFloat) = (0.40, 0.58)
-        static let turnSpot: (opacity: Double, end: CGFloat) = (0.45, 0.44)
+        static let pressEnd: CGFloat = 0.58, turnEnd: CGFloat = 0.44
         /// The pressed center: smaller, darker, with a deeper inner shadow.
         static let centerScale: CGFloat = 0.965
         static let centerDown = [Color(hex: 0x000000), Color(hex: 0x060606)]
@@ -124,6 +123,29 @@ struct FlatRing: View {
         Circle().fill(LinearGradient(colors: flat.ring, startPoint: .top, endPoint: .bottom))
             .overlay { if !flat.flush { Circle().strokeBorder(ClickWheel.Flat.ringEdge, lineWidth: 1) } }
             .frame(width: size, height: size)
+    }
+}
+
+/// CLA-444: the shade of a press or a turn on the ring (CLA-229), a multiply over the wheel and the
+/// marks under it (CLA-239): `PressShade`'s color at `center`, nothing at `end` of the way to the
+/// box's far corner. The same color fades out, which in a multiply is the fade to white.
+struct WheelShade: View {
+    /// The wheel's top color.
+    let wheel: UInt32
+    var turn = false
+    let center: UnitPoint, size: CGFloat, strength: Double
+
+    var body: some View {
+        let far = hypot(size * max(center.x, 1 - center.x), size * max(center.y, 1 - center.y))
+        let part = PressShade.factor(wheel, turn: turn)
+        let color = Color(.sRGB, red: part[0], green: part[1], blue: part[2])
+        Circle()
+            .fill(RadialGradient(colors: [color, color.opacity(0)], center: center, startRadius: 0,
+                                 endRadius: (turn ? ClickWheel.Flat.turnEnd : ClickWheel.Flat.pressEnd) * far))
+            .opacity(strength)
+            .frame(width: size, height: size)
+            .blendMode(.multiply)  // last: an opacity after it would cut it off from the wheel
+            .allowsHitTesting(false)
     }
 }
 
