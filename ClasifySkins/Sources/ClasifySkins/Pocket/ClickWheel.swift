@@ -499,7 +499,8 @@ struct ClickWheel: View {
 
     /// CLA-414: an input of the drag.
     private func send(_ action: Action) {
-        if Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, input) } else { input(action) }
+        if case .wheel = action { WheelAsMain.made.append(ProcessInfo.processInfo.systemUptime) }
+        if !WheelAsMain.on, Self.sendsAfterTouch(phone: flat != nil, follows: follows) { Self.afterTouch(action, WheelAsMain.timed(input)) } else { input(action) }
     }
 
     /// CLA-414: on the iPhone the drag's inputs go out just after the touch event (`afterTouch`). Not in
@@ -764,5 +765,18 @@ extension View {
     /// CLA-196: the view times `tint`, or the view as it is with no tint.
     @ViewBuilder func tinted(_ tint: Color?) -> some View {
         if let tint { colorMultiply(tint) } else { self }
+    }
+}
+
+/// CLA-414, check only, never to merge: the drag sends its inputs inside the touch event, as on main.
+@MainActor public enum WheelAsMain {
+    public static var on = false
+    /// From the drag's event to the store, in ms.
+    public static var waits: [Double] = []
+    /// When the finger made each wheel step (`systemUptime`), in both ways.
+    public static var made: [Double] = []
+    static func timed(_ input: @escaping @MainActor (Action) -> Void) -> @MainActor (Action) -> Void {
+        let from = ProcessInfo.processInfo.systemUptime
+        return { waits.append((ProcessInfo.processInfo.systemUptime - from) * 1000); input($0) }
     }
 }

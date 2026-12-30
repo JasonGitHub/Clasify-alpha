@@ -1,5 +1,6 @@
 #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
 import ClasifyCore
+import ClasifySkins
 import SwiftUI
 import UIKit
 
@@ -49,8 +50,42 @@ extension SimWalkRun {
         let box = wheel.convert(wheel.bounds, to: window), r = box.width * 0.36
         var angle = -20.0, moves: [Double] = [], missing: [String] = []
         func point() -> CGPoint { CGPoint(x: box.midX + r * cos(angle * .pi / 180), y: box.midY + r * sin(angle * .pi / 180)) }
+        WheelAsMain.made = []
         let clicks = SimWalkSound.clickedAt.count, drawings = Drawings(rest: rest)
-        for _ in 0..<swipes {
+        // Check only: the finger's place comes from the clock, as a real finger's does. A frame that the
+        // app misses does not slow it down, and each swipe starts at its own time.
+        var ends: [Double] = [], begins: [Double] = []
+        if link {
+            let period = frames + 6, start = ProcessInfo.processInfo.systemUptime
+            var finger: WalkFinger?, swipe = -1, last = 0
+            func go(to k: Int) {
+                guard k > last else { return }
+                angle += degrees * Double(k - last)
+                last = k
+                moves.append(ProcessInfo.processInfo.systemUptime)
+                finger?.move(to: point())
+            }
+            func end() {
+                guard let up = finger else { return }
+                go(to: frames - 1)
+                if let move = moves.last { ends.append(move) }
+                missing = up.missing
+                up.lift()
+                finger = nil
+            }
+            await Self.eachFrame {
+                let frame = Int((ProcessInfo.processInfo.systemUptime - start) * 60 + 0.5), k = frame % period
+                if frame / period != swipe { end() }
+                guard frame / period < swipes else { return false }
+                if k >= frames { end() } else if finger == nil {
+                    (swipe, last) = (frame / period, 0)
+                    begins.append(ProcessInfo.processInfo.systemUptime)
+                    finger = WalkFinger(at: point(), in: window)
+                } else { go(to: k) }
+                return true
+            }
+        }
+        for _ in 0..<(link ? 0 : swipes) {
             var finger: WalkFinger?, left = frames
             func move() {
                 guard let finger else { finger = WalkFinger(at: point(), in: window); return }
@@ -79,6 +114,23 @@ extension SimWalkRun {
         PlayLog.shared.add("simwalk turn \(name): sel \(from) to \(s.top.sel), \(drawings.count) drawings, at rest \(Self.count(rest)) layers, most \(drawings.most), "
                            + "move to click \(late.count) times, median \(Self.ms(late.isEmpty ? 0 : late[late.count / 2])) ms, "
                            + "longest \(Self.ms(late.last ?? 0)) ms, missing \(missing)")
+        // Check only: the rows that the wheel's rule gives for the finger's own times, and for the times
+        // the steps came. The list must have moved by the first.
+        func rows(_ times: [Double]) -> Int { var speed = WheelSpeed(); return times.reduce(0) { $0 + speed.rows(at: $1) } }
+        let made = WheelAsMain.made
+        // From the finger's move to the wheel's own drag event, and each swipe's last move to the next one's first touch.
+        let lag: [Double] = made.compactMap { (m: Double) -> Double? in
+            guard let move = moves.last(where: { $0 <= m }) else { return nil }
+            return (m - move) * 1000
+        }.sorted()
+        let swipeGaps: [String] = zip(ends, begins.dropFirst()).map { (end, begin) in Self.ms((begin - end) * 1000) }
+        let stepGaps: [String] = zip(made, made.dropFirst()).map { (a, b) in Self.ms((b - a) * 1000) }
+        PlayLog.shared.add("simwalk turn \(name): move to drag event median \(Self.ms(lag.isEmpty ? 0 : lag[lag.count / 2])) ms, longest \(Self.ms(lag.last ?? 0)) ms, "
+                           + "swipe gaps \(swipeGaps.joined(separator: " ")), "
+                           + "step gaps \(stepGaps.joined(separator: " "))")
+        PlayLog.shared.add("simwalk turn \(name): steps \(made.count), clicks \(clicked.count), rows moved \(s.top.sel - from), by the finger's times \(rows(made)), "
+                           + "by the times they came \(rows(Array(clicked))), gaps over 0.11 s: finger \(zip(made, made.dropFirst()).count { $1 - $0 >= 0.11 }), "
+                           + "came \(zip(clicked, clicked.dropFirst()).count { $1 - $0 >= 0.11 })")
         let ok = drawings.faults == 0 && drawings.count > 20 && s.top.sel > from + 25
         step("turn \(name) (\(drawings.faults) drawings with wrong rows)", ok)
         return ok
