@@ -20,6 +20,9 @@ extension Store {
             let found = tracks?.contains { $0.id == id } ?? false
             log.add("resume spot: " + (state.resumePick != nil ? "found" : tracks == nil ? "read failed"
                 : found ? "another song showed first" : "song gone"))
+            if before.resumeBox.value.playOnRestore {  // CLA-438: the part of an early press before the load
+                log.add("resume spot: Play waited \(Int(((now - before.resumeBox.value.playAskedAt) * 1000).rounded())) ms for it")
+            }
         case .libraryAddEnded(let result, let id) where before.addsRunning[id] == true && state.current?.track != id:
             log.add("library add: ended \(result) after the song changed, no toast")  // CLA-320 (d), no IDs
         case .appFirstGot:  // #1360: fixed words, no date
