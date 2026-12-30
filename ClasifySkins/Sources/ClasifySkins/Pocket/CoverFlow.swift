@@ -639,6 +639,7 @@ struct LetterBox: View {
 
     var body: some View {
         Text(letter ?? last)
+            .transaction { $0.animation = nil }  // only the box fades, or the last spin's letter turns into this one
             .pocketFont(40, bold: true).foregroundStyle(.white)
             .frame(width: 62, height: 62)
             .background(RoundedRectangle(cornerRadius: 10).fill(palette.letterBox))
