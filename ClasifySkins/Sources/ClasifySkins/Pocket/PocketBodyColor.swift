@@ -3,28 +3,39 @@ import SwiftUI
 
 /// CLA-408 (Jason "i like it send it to build" 23:39 JST 12-26, body-build-spec.md "Color screen"):
 /// the color of a custom build's wheel or text, as a circle over three bars. The wheel moves the
-/// active bar's diamond, which jumps; the other two show a thin white mark.
+/// active bar's diamond, which jumps; the other two show a thin white mark. CLA-448: the wheel's
+/// screen has the row of ready colors in place of the circle.
 struct PocketBodyColor: View {
     let color: BodyColor
-    let bar: BodyColorBar
+    /// Nil while the row is active.
+    let bar: BodyColorBar?
+    var row: ReadyRow?
+    /// The seconds in which the tenth color grows in; a test makes them longer.
+    var growTime = 0.26
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
 
-    /// The tops of the circle and the bars under the title bar. A 225 unit screen (the Duo's front) is closer.
-    static func tops(screenHeight: CGFloat) -> (circle: CGFloat, bars: [CGFloat]) {
-        screenHeight < 240 ? (12, [56, 103, 150]) : (22, [88, 143, 198])
+    /// The tops of the circle, the row and the bars under the title bar. A 225 unit screen (the Duo's front) is closer.
+    static func tops(screenHeight: CGFloat) -> (circle: CGFloat, row: CGFloat, bars: [CGFloat]) {
+        screenHeight < 240 ? (12, 9, [56, 103, 150]) : (22, 33, [88, 143, 198])
     }
 
     var body: some View {
         let tops = Self.tops(screenHeight: screenHeight)
         ZStack(alignment: .topLeading) {
-            BodySwatch(code: color.code, side: 32).offset(x: (Pocket.screenWidth - 32) / 2, y: tops.circle)
+            if let row {
+                let ten = row.codes.count > CustomLook.readyWheels.count
+                ReadyColors(row: row, grown: ten ? 1 : 0).animation(.easeOut(duration: growTime), value: ten)
+                    .offset(x: 30, y: tops.row)
+            } else {
+                BodySwatch(code: color.code, side: 32).offset(x: (Pocket.screenWidth - 32) / 2, y: tops.circle)
+            }
             ForEach(BodyColorBar.allCases, id: \.self) { each in
                 BodyColorTrack(color: color, bar: each, active: each == bar).offset(x: 30, y: tops.bars[each.rawValue])
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(bar.spoken(color))
+        .accessibilityLabel(bar?.spoken(color) ?? row?.name ?? "")
     }
 }
 
@@ -71,7 +82,7 @@ extension BodyColorBar {
 
 /// One bar: its name, 14 high, and 18 under its top the 240 x 13.2 track in the built bars' size,
 /// with a gloss but no fill and no reflection.
-private struct BodyColorTrack: View {
+struct BodyColorTrack: View {
     let color: BodyColor
     let bar: BodyColorBar
     let active: Bool
@@ -113,6 +124,45 @@ private struct BodyColorTrack: View {
         RoundedRectangle(cornerRadius: 1.2).fill(.white)
             .frame(width: 2.4, height: 16.2)
             .overlay { RoundedRectangle(cornerRadius: 1.2).inset(by: -0.3).stroke(.black.opacity(0.45), lineWidth: 0.6) }
+    }
+}
+
+/// CLA-448 (Jason "build" 21:00 JST 12-30, ready-colors/spec.md "Look"): the ready colors as a
+/// fourth bar: the chosen color's name over nine circles, 240 wide. When the person's own color
+/// comes (`grown` 0 to 1), the nine move together and it grows in at the end; nothing else moves.
+struct ReadyColors: View, Animatable {
+    let row: ReadyRow
+    var grown: Double
+    @Environment(\.pocketPalette) private var palette
+
+    // `Animatable` is nonisolated while `View` is on the main actor. `grown` is a plain Double
+    // in a value type, so reading and writing it from any isolation is safe.
+    nonisolated var animatableData: Double {
+        get { grown }
+        set { grown = newValue }
+    }
+
+    /// The middle of a circle, from the row's left: the first at 9, the last at 231. The tenth stands still.
+    static func middle(_ place: Int, grown: Double) -> CGFloat {
+        let at = Double(place)
+        return place > 8 ? 231 : 9 + 222 * (at / 8 + (at / 9 - at / 8) * grown)
+    }
+
+    var body: some View {
+        let ink = row.active ? palette.ink : palette.detail, width: CGFloat = row.active ? 2 : 1.4
+        ZStack(alignment: .topLeading) {
+            Text(row.name).pocketFont(12, bold: true).foregroundStyle(ink).fixedSize().frame(height: 14).offset(y: -2)
+            ForEach(row.codes.indices, id: \.self) { place in
+                let own = place > 8
+                BodySwatch(code: row.codes[place], side: 16)
+                    .overlay {
+                        if place == row.chosen { Circle().inset(by: -2 - width / 2).stroke(ink, lineWidth: width) }
+                    }
+                    .scaleEffect(own ? grown : 1).opacity(own ? grown : 1)
+                    .offset(x: Self.middle(place, grown: grown) - 8, y: 19)
+            }
+        }
+        .transaction { $0.animation = nil }  // `grown` alone moves: the ring and the colors jump
     }
 }
 

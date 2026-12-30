@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 
 private struct PocketDropShadowKey: EnvironmentKey {
@@ -60,6 +61,22 @@ enum BL {
             let new: CGFloat = at <= a ? at * k : at >= b ? 1 - (1 - at) * k : ma + (at - a) / (b - a) * (mb - ma)
             return .init(color: stop.color, location: new)
         }
+    }
+
+    /// CLA-445: `PocketSkin.device`'s body as numbers, for a phone screen of `size` points
+    /// (`ShellLight` draws it). The same layers and `fit` as `body`.
+    static func paint(black: Bool, size: CGSize) -> ShellPaint {
+        func numbers(_ list: [Gradient.Stop], from: CGFloat, to: CGFloat) -> [ShellPaint.Stop] {
+            fit(list, from: from, to: to).map { stop in
+                let c = stop.color.resolve(in: EnvironmentValues())
+                return .init(at: Double(stop.location), red: Double(c.red), green: Double(c.green), blue: Double(c.blue), opacity: Double(c.opacity))
+            }
+        }
+        return ShellPaint(
+            tone: numbers(black ? blackTone : silverTone, from: classic.height, to: size.height),
+            side: numbers(sideShade, from: classic.width, to: size.width),
+            line: numbers(topLine, from: classic.height, to: size.height),
+            edge: edge(black: black), tile: Grain.pixels(), tilePoints: Grain.tile, grain: grain(black: black))
     }
 
     /// `edge`: the 1 point line around the body.

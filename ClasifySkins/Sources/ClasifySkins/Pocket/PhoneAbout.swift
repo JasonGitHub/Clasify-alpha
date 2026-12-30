@@ -44,7 +44,7 @@ struct PhoneAbout: View {
                                          ("Playlists", number(counts.playlists)), ("Version", Labels.aboutVersion(in: state)),
                                          ("Service", state.words.service)]
         if !state.founderEdition {  // founders: the gold line
-            rows.append(state.features.bodyBuild ? ("Body", state.shownBuild.rawValue) : ("Wheel", state.wheelColor.rawValue))  // CLA-408
+            rows.append(state.features.bodyBuild ? ("Body", state.shownBuild.title) : ("Wheel", state.wheelColor.rawValue))  // CLA-408
         }
         rows.append(("Model", "myPod for iPhone"))
         return rows
