@@ -78,6 +78,7 @@ When you reply to Jason or explain something, make readability the first priorit
 - One fix or feature per PR, ideally under 200 changed lines, with a description of what changed and why.
 - PR titles become CHANGELOG lines, so write each title as a one-line changelog entry.
 - CI must be green (zero warnings, all tests pass) before a PR merges.
+- A pull request that only runs a check is closed by its owner when its result is reported (Jason decided 2026-12-30 14:00 JST).
 
 ## Code review with Codex
 
