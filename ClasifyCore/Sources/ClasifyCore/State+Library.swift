@@ -149,7 +149,8 @@ extension AppState {
         // CLA-333: the artist lines of the songs of each outside album keyed by its picture.
         var lines: [String: [String]] = [:]
         for track in albumTracks {
-            guard var album = track.album else { continue }
+            // CLA-447: a song with no album name (a person's own file) gives no album row.
+            guard var album = track.album, !album.name.allSatisfy(\.isWhitespace) else { continue }
             if OutsideAlbum.hasPicture(album.id) { lines[album.id, default: []].append(album.artist ?? track.artist) }
             guard found[album.id] == nil else { continue }
             if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
