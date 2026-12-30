@@ -89,7 +89,7 @@ extension EnginePlayer {
         queueQueued = rows.upperBound
         log.add("player load \(id) top up (\(why)): \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
             + "index \(index.map(String.init) ?? "-"), "
-            + "current entry \(engine.currentEntry.map(engine.entryID) == playing ? "kept" : "changed to \(engine.currentEntry.map(engine.entryID) ?? "none")"), "
+            + "current entry \(engine.currentEntry.map(engine.entryID) == playing ? "kept" : "changed to \(log.entry(engine.currentEntry.map(engine.entryID)))"), "
             + "waited \(PlayLog.ms(since: since)) ms, \(queueQueued) of \(queueOrder.count) queued")
         if log.isOn {  // CLA-352 (log only): the kinds of song that we added, in queue order
             let known = added.filter { engine.catalogID($0) != nil }.count
@@ -142,7 +142,7 @@ extension EnginePlayer {
         seenEntries = (id, engine.entries.count)  // CLA-352 (log only): our own change
         log.add("player reorder in place: shuffle \(shuffle) repeat \(repeatMode.rawValue), \(engine.entries.count) entries, "
             + "\(queueQueued) of \(queueOrder.count) queued, "
-            + "current entry \(engine.currentEntry.map(engine.entryID) == engine.entryID(playing) ? "kept" : "changed to \(engine.currentEntry.map(engine.entryID) ?? "none")")")
+            + "current entry \(engine.currentEntry.map(engine.entryID) == engine.entryID(playing) ? "kept" : "changed to \(log.entry(engine.currentEntry.map(engine.entryID)))")")
     }
 
     /// CLA-396: offline with a known downloaded set (Offline Mode, or no network), a queue that
