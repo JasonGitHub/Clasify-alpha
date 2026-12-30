@@ -445,38 +445,70 @@ body .nav .psw a{display:block}body.hm .hero .nav .psw a{padding:0;border-radius
 .ipg p{margin:0;font-size:16px;line-height:1.38;color:#5f5c57}.ipg b{display:block;color:#1d1d1f;font-size:19px;font-weight:600;letter-spacing:-.01em;margin-bottom:3px}.ipg a{color:#1d1d1f;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .ipc .ips{display:none}.ipc .ips img{background:none;padding:0;border-radius:0}.ipc .ipt>p{text-wrap:balance}
 @media (max-width:760px){.ipc .ips{display:block}.ipg>img,.ipg span,.ipg b{display:none}.ipg{margin-top:36px}.ipg p a{display:inline-block}.ipg a::first-letter{text-transform:uppercase}.ipc .ipt>p{font-size:19px}.ipc{display:block;height:760px;border-radius:32px;width:calc(100% - 32px)}.ipt{padding:56px 24px 0;text-align:center;align-items:center}.ipc h2{text-align:center}.ipg{margin-top:24px;flex-direction:column;gap:12px}.ipd{width:270px;height:551px;border-radius:40px;margin-top:40px}}
-/* phone: a calmer top: the headline, the device, one email pill. The rest is said in "Get myPod." */
+.foot2 .ftm{display:none}
+/* phone: a calmer top. The Mac page at iPhone size has the look of the iPhone page: one wall, the light goes from morning to night. */
 @media (max-width:700px){
+body.lc{background:#e9dcc8;overflow-x:clip}
+.lc,.lc .psw a{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display",Inter,"Helvetica Neue",sans-serif}
+/* the walls: each one fades in over the end of the one before */
+.lc .hero,.lc .real.d,.lc .feat,.lc .colors,.lc .ipc,.lc .get{position:relative;z-index:auto;isolation:isolate;background:none;color:#1d1d1f}
+.lc .real.d::before,.lc .feat::before,.lc .colors::before,.lc .ipc::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.12) 30px,rgba(0,0,0,.5) 74px,rgba(0,0,0,.88) 118px,#000 148px);mask:linear-gradient(transparent,rgba(0,0,0,.12) 30px,rgba(0,0,0,.5) 74px,rgba(0,0,0,.88) 118px,#000 148px);background:36% 40%/cover}
+body.lc.hm .hero{background:#d5c5af url(/iphone/img/w-day.webp) 36% 40%/cover}.lc .hero.dmode::after{display:none}
+.lc .real.d::before{background-image:url(/iphone/img/w-sun.webp)}.lc .feat::before{background-image:url(/iphone/img/w-dusk.webp)}.lc .colors::before{background-image:url(/iphone/img/w-violet.webp)}.lc .ipc::before{background-image:linear-gradient(rgba(233,220,200,0) 72%,#e9dcc8),url(/iphone/img/w-day.webp)}
+/* type */
+.lc .hero h1,.lc .real h2,.lc .feat h2,.lc .colors h2,.lc .ipc h2,.lc .get h2{font-size:min(10.6vw,46px);line-height:1.04;letter-spacing:-.034em;font-weight:600;text-wrap:balance;margin:0;color:inherit}
+.lc .real .sub,.lc .feat .sub,.lc .colors .sub,.lc .ipc .ipt>p,.lc .get .sub,.lc .hero .lead{font-size:min(4.7vw,20px);line-height:1.38;font-weight:450;letter-spacing:-.008em;text-wrap:balance;margin:10px auto 0;max-width:340px;color:#574f47}
+/* top bar */
+.lc .nav,.lc .nav .brand,.lc .nav a{color:#1d1d1f}.lc .nav .psw{background:rgba(70,48,24,.13)!important}
+.lc.lc .hero .nav>a{font-size:15px;line-height:20px;background:#1d1d1f!important;color:#fff!important;border-radius:22px;padding:10px min(18px,4vw)!important}.lc .nav{padding:0 min(20px,5vw)}
+body.hm .hero .nav .psw a{color:#4d4238}body.hm .hero .nav .psw a[aria-current]{background:#1d1a17;color:#fff}
+/* first screen */
+.lc .hero{overflow:visible;padding:0 0 170px}
 .lc .hero .svc,.lc.lc .hero .macnote,.lc .hero .row .bver,.lc .hero .cpk{display:none}
-body.hm .hero{background:radial-gradient(330px 400px at 50% 56%,rgba(104,172,246,.46),rgba(90,163,240,0) 72%),linear-gradient(#0a0f16,#101a27 55%,#16263a)}
-.lc .hero .in{display:flex;flex-direction:column;align-items:center;gap:0;padding:84px 20px 42px}
-.lc .hero .in>div:first-child{display:contents}
-.lc .hero h1{order:1;font-size:min(42px,10.6vw);line-height:1.04;letter-spacing:-.04em;margin:0}
-.lc .hero .lead{order:2;font-size:17px;line-height:1.4;margin:12px 0 0;color:#a9b8c9}
-.lc .hero .devc{order:3;margin:24px 0 0}
-.lc .dw img{height:clamp(250px,calc(100svh - 386px),500px)}
-.lc .hero .row{order:4;width:100%;max-width:380px;margin:26px 0 0}
-.lc .wl{position:relative;flex-direction:row;flex-wrap:wrap;gap:0;padding:5px;box-sizing:border-box}
-.lc .wl::before{content:"";position:absolute;left:0;right:0;top:0;height:58px;box-sizing:border-box;border-radius:29px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18)}
-.lc .wl:focus-within::before{border-color:#5aa3f0}
-.lc .wl input{position:relative;width:0!important;flex:1 1 0!important;height:48px;background:none;border:0;padding:0 8px 0 17px}
-.lc .wl input::placeholder{color:#94a5b9;opacity:1}
-.lc .wl button{position:relative;width:auto;height:48px;padding:0 min(18px,4.4vw);font-size:min(15.5px,4.1vw)}
-.lc .wl .ok{flex:1 1 100%;margin:13px 0 0;text-align:center}
-.lc .wl.done::before{display:none}.lc .wl.done .ok{margin:12px 0}
+.lc .hero .in{display:block;padding:92px 20px 0;text-align:center;min-height:0}
+.lc .hero h1 em{color:inherit;background:none;-webkit-text-fill-color:currentColor}
+.lc .hero .row{display:block;margin:20px 0 0}
+.lc .hero .devc{display:block;margin:34px auto 0;width:min(74vw,330px)}
+.lc .hero .dw{position:relative;isolation:isolate}.lc .hero .dw img{width:100%;height:auto;filter:none}
+.lc .hero .dw::before{content:"";z-index:-1;position:absolute;inset:6% 5% 6%;border-radius:34px;box-shadow:16px 30px 44px 4px rgba(66,44,22,.55),4px 8px 14px rgba(66,44,22,.35)}
+/* one button; the email box opens in its place */
+.lc .hero .wl{display:block;min-height:56px;width:max-content;max-width:100%;margin:0 auto}
+.lc .hero .wl button{height:56px;padding:0 28px;border-radius:28px;background:#1d1d1f;box-shadow:none;font-size:17px;font-weight:600;letter-spacing:-.01em;width:auto}
+.lc .hero .wl input{display:none}
+.lc .hero .wl.open{position:relative;width:min(100%,350px)}
+.lc .hero .wl.open input{display:block;width:100%!important;height:56px;padding:0 100px 0 22px;border:0;border-radius:28px;background:#fff;color:#1d1d1f;box-shadow:0 8px 24px -8px rgba(66,44,22,.4)}
+.lc .hero .wl.open input::placeholder{color:#8b8177}
+.lc .hero .wl.open button{position:absolute;right:5px;top:5px;height:46px;padding:0 20px;font-size:16px}
+.lc .hero .wl .ok{color:#1d1d1f;text-align:center;margin:12px 0 0;font-size:16px}.lc .hero .wl.done{width:auto;display:grid;place-items:center}.lc .hero .wl.done .ok{margin:0;font-size:17px}.lc .hero .wl.done input,.lc .hero .wl.done button{display:none}
+/* the real app: the right end of a Mac's screen */
+body.lc>.rarrow,.lc #morph,.lc .sndnote{display:none!important}body.lc.morphing .dw{visibility:visible}
+.lc .real.d{height:auto;margin:0;padding:50px 0 170px}
+.lc .real.d .stick{position:static;height:auto;overflow:visible;display:block}
+.lc .real.d .stick::after{display:none}
+.lc .real.d .txt{position:static;padding:0 20px}.lc .real.d .sub{color:#5f4128}
+.lc .real.d .rdesk{position:relative;left:auto;top:auto;width:640px;aspect-ratio:16/10.6;margin:48px 0 0 calc(100vw - 664px);transform:none!important;opacity:1!important;border-radius:18px;box-shadow:0 0 0 9px #0a0a0c,18px 40px 60px 6px rgba(90,48,10,.55)}
+.lc .real.d .rdesk .app{opacity:1!important;right:3.4%;top:7.5%;height:74%;filter:drop-shadow(0 14px 22px rgba(0,0,0,.4))}
+.lc .rdesk .fw{left:10%;top:16%;width:46%;height:54%;grid-template-rows:13% 1fr;border-radius:10px}.lc .rdesk .fw .gr{grid-template-columns:repeat(4,1fr)}.lc .rdesk .fw .gr div:nth-child(n+7){display:flex}
+/* the three screens */
+.lc .feat{padding:50px 20px 160px;color:#fbf6ee}.lc .feat .sub,.lc .feat .f p{color:#cdd3e6}
+.lc .fgrid{gap:56px;margin-top:44px}.lc .f .shot{background:#0a0a0c;box-shadow:12px 26px 44px rgba(8,12,34,.6)}
+.lc .f h3{font-size:24px;font-weight:600;letter-spacing:-.022em;margin:24px 0 6px}.lc .f p{font-size:17px;line-height:1.4;max-width:310px}
+/* the two colors */
+.lc .colors{padding:50px 20px 160px;margin:0;color:#fbf6ee}.lc .colors .sub{color:#cfc9e0}
+.lc .pair{margin-top:44px;gap:14px}.lc .pair img{width:min(42vw,180px);clip-path:inset(3% -50px -70px);filter:drop-shadow(12px 24px 26px rgba(10,4,30,.6))}.lc .pair figcaption{color:#cfc9e0;font-weight:500;margin-top:18px}
+/* also on the iPhone */
+.lc .ipc{width:auto;height:auto;margin:0;border-radius:0;overflow:visible;padding:50px 0 90px}.lc .ipt{padding:0 20px}.lc .ipg{margin-top:20px}.lc .ipd{margin-top:36px;width:min(66vw,290px);height:auto;aspect-ratio:358/731}
+.lc .ipg a:last-child{color:#1d1d1f}
+/* get it */
+.lc .get{padding:40px 20px 60px;max-width:none}.lc .panel{margin-top:32px;border-radius:28px;background:#fffaf2;box-shadow:0 24px 50px -18px rgba(66,44,22,.38)}
+.lc .panel .l,.lc .panel .r{padding:30px 24px}.lc .panel .r{background:none;border-top:1px solid rgba(66,44,22,.12)}
+.lc #buy .cta{background:#1d1d1f;color:#fff;border:0;border-radius:28px;box-shadow:none;font-weight:600}.lc #buy .cta.try{background:none;color:#1d1d1f;box-shadow:inset 0 0 0 1.5px rgba(29,29,31,.28)}
+.lc .get .ver{color:#8a7d6e}.lc .get .price{font-weight:600;letter-spacing:-.034em}.lc .get .pnote,.lc .get .note{color:#6f6557}
+.lc .steps li{color:#3c352d}.lc .steps li::before{background:none;box-shadow:inset 0 0 0 1.5px rgba(29,29,31,.3);color:#1d1d1f;font-weight:600}
+.lc .bugc{width:calc(100% - 40px);background:none;border:0;box-shadow:none;padding:10px 0 0;color:#1d1d1f}.lc .bugc p{color:#574f47}.lc .bugc h3{font-size:24px;font-weight:600;letter-spacing:-.022em}.lc .bugc p a{color:#1d1d1f;text-decoration:underline;text-underline-offset:3px}.lc .bugc .bb{background:#1d1d1f;border-radius:22px;box-shadow:none}
+.lc .mk{font-size:22px;line-height:1.2;font-weight:600;letter-spacing:-.022em;color:#1d1d1f;text-wrap:balance}.lc .foot2 .legal{display:none}.lc .foot2 .ftm{display:block;margin:0;font-size:13px;color:#6f6557}.lc .foot2 a{color:inherit;text-decoration:underline;text-underline-offset:3px}.lc .foot2{padding:14px 20px 44px}
 }
-/* computer: the box is gone, so the words and the device get the room */
-@media (min-width:901px){
-.lc .hero h1{font-size:clamp(44px,4.9vw,74px);white-space:nowrap;line-height:1;letter-spacing:-.042em;margin:0 0 clamp(16px,2.8vh,28px)}
-.lc .hero .lead{font-size:clamp(18px,1.5vw,22px);margin:0 0 clamp(18px,3vh,28px)}
-.lc .hero .svc{margin:0 0 clamp(28px,5vh,48px)}
-.lc .hero .row a.cta{height:56px;padding:0 28px;font-size:17px}
-}
-/* soft ends: no cut shadow under the desktop, no hard edge under the two colors, no lone last words */
-.real.d .stick::after{content:"";position:absolute;left:0;right:0;bottom:0;height:80px;background:linear-gradient(rgba(245,247,249,0),#f5f7f9);pointer-events:none}
-.colors{background:linear-gradient(#f5f7f9,#e6ecf2 55%,#f5f7f9)}
-.real .sub,.feat .sub,.colors .sub,.get .sub,.f p{text-wrap:balance}
-@media (min-width:901px) and (max-width:1030px){.feat .shot{zoom:.84}}
+@media (max-width:350px){.lc.lc .hero .nav>a{display:none}.lc .feat .shot{zoom:.88}}
 /* end calmer top */
 </style>
 </head>
@@ -492,6 +524,9 @@ body.hm .hero{background:radial-gradient(330px 400px at 50% 56%,rgba(104,172,246
 <ul class="svc"><li><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#2f7fe6"/><path d="M5.6 10.4l3 3 5.8-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Apple Music</li><li><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#2f7fe6"/><path d="M5.6 10.4l3 3 5.8-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Spotify Premium</li><li><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#2f7fe6"/><path d="M5.6 10.4l3 3 5.8-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Music on your Mac</li></ul>
   <p class="macnote"><b>myPod is a Mac app.</b> We’ll email you the link, so you can open it on your Mac.</p>
   <div class="row"><form class="wl" id="wl" novalidate><input type="email" required placeholder="Your email" aria-label="Email"><button class="cta" type="submit">Save me a spot</button><p class="ok">You’re on the list. We’ll write to you.</p></form><a class="cta" href="#checkout">Buy myPod · $9.99</a><a class="cta tryh" href="#download"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v10M4.5 8 9 12.5 13.5 8M3 15.5h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Try free</a><p class="bver">macOS 15 or later</p></div>
+  <div class="box">
+   <div><h4>Highlights</h4><ul><li><i>Feel every click.</i> Your trackpad taps back.</li><li><i>Cover Flow.</i> Flip through your albums.</li><li><i>Turn it over.</i> Hold ⌘ and drag.</li></ul></div>
+  </div>
   
   
     </div>
@@ -629,7 +664,7 @@ body.hm .hero{background:radial-gradient(330px 400px at 50% 56%,rgba(104,172,246
 <div class="slot">Reserved for the pre-order block (pricing test). Hidden until it is decided.</div>
 
 <p class="mk">“Made for everyone who still misses their iPod.”</p>
-<footer class="foot2"><span class="legal"><span>© 2026 CappyAI Ltd. myPod is not affiliated with Apple or Spotify. <a href="/privacy/">Privacy</a> · <a href="/apple-music/">Apple Music</a> · <a href="/mac-music/">Music on your Mac</a> · <a href="/faq/">Questions</a> · <a href="/guides/">Guides</a> · <a href="/press/">Press</a> · <a href="/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="/de/" lang="de" hreflang="de">Deutsch</a></span> <span>Guides: <a href="/guides/ipod-classic-app-mac/">iPod Classic app for Mac</a> · <a href="/guides/spotify-ipod-classic/">Spotify on an iPod Classic</a> · <a href="/guides/apple-music-ipod-classic/">Apple Music on an iPod Classic</a> · <a href="/guides/ipod-style-music-players-mac/">iPod-style music players for Mac</a> · <a href="/guides/best-small-music-players-mac/">Best small music players for Mac</a> · <a href="/guides/spotify-mini-player-mac/">Spotify mini player for Mac</a> · <a href="/guides/apple-music-mini-player-mac/">Apple Music mini player for Mac</a> · <a href="/guides/cover-flow-mac/">Cover Flow on Mac</a> · <a href="/guides/nano-music-player-mac/">Nano-style music player</a> · <a href="/guides/music-player-no-feed-mac/">Music player with no feed</a></span> <span>Spotify is a trademark of Spotify AB. Apple, Apple&nbsp;Music, Mac and macOS are trademarks of Apple Inc.</span></span></footer>
+<footer class="foot2"><p class="ftm">© 2026 CappyAI Ltd. <a href="/privacy/">Privacy</a></p><span class="legal"><span>© 2026 CappyAI Ltd. myPod is not affiliated with Apple or Spotify. <a href="/privacy/">Privacy</a> · <a href="/apple-music/">Apple Music</a> · <a href="/mac-music/">Music on your Mac</a> · <a href="/faq/">Questions</a> · <a href="/guides/">Guides</a> · <a href="/press/">Press</a> · <a href="/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="/de/" lang="de" hreflang="de">Deutsch</a></span> <span>Guides: <a href="/guides/ipod-classic-app-mac/">iPod Classic app for Mac</a> · <a href="/guides/spotify-ipod-classic/">Spotify on an iPod Classic</a> · <a href="/guides/apple-music-ipod-classic/">Apple Music on an iPod Classic</a> · <a href="/guides/ipod-style-music-players-mac/">iPod-style music players for Mac</a> · <a href="/guides/best-small-music-players-mac/">Best small music players for Mac</a> · <a href="/guides/spotify-mini-player-mac/">Spotify mini player for Mac</a> · <a href="/guides/apple-music-mini-player-mac/">Apple Music mini player for Mac</a> · <a href="/guides/cover-flow-mac/">Cover Flow on Mac</a> · <a href="/guides/nano-music-player-mac/">Nano-style music player</a> · <a href="/guides/music-player-no-feed-mac/">Music player with no feed</a></span> <span>Spotify is a trademark of Spotify AB. Apple, Apple&nbsp;Music, Mac and macOS are trademarks of Apple Inc.</span></span></footer>
 
 <script>
 (function(){
@@ -783,6 +818,7 @@ body.hm .hero{background:radial-gradient(330px 400px at 50% 56%,rgba(104,172,246
 
 
 <script>/* phones, Windows and Linux: email the link instead of a Mac download (as the beta page: the same test as notMac in beta-page/logic.js) */(function(){var c=document.querySelectorAll('.row > a.cta'),wl=document.getElementById('wl');if(!wl)return;wl.addEventListener('submit',function(e){e.preventDefault();if(!wl.querySelector('input').checkValidity())return;wl.classList.add('done');});wl.querySelector('button').textContent='Email me the link';wl.querySelector('.ok').textContent='Sent. Open it on your Mac.';var nm=(function(t){return !/Mac|iPhone|iPad|iPod|Android/i.test(t)&&/Windows|Linux|X11|CrOS|Chrome OS/i.test(t)})(((navigator.userAgentData&&navigator.userAgentData.platform)||'')+' '+navigator.userAgent);if(nm)document.body.classList.add('nomac');if(nm||matchMedia('(max-width:700px), (hover:none) and (pointer:coarse)').matches){c.forEach(function(x){x.style.display='none';});wl.style.display='flex';}})();</script>
+<script>/* phone: "Email me the link" opens the email box in its place */(function(){var w=document.getElementById('wl');if(!w||!matchMedia('(max-width:700px)').matches)return;var b=w.querySelector('button'),i=w.querySelector('input');b.addEventListener('click',function(e){if(w.classList.contains('open'))return;e.preventDefault();w.classList.add('open');b.textContent='Send';i.focus()})})();</script>
 <script>
 (function(){var w=document.querySelector('.hero .cpk'),im=document.querySelector('.dw img');if(!w||!im)return;
 var pre=new Image();pre.src='hv/flat2d-s-A.webp';
