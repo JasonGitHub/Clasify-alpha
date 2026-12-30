@@ -200,9 +200,10 @@ struct MainArt: View {
     }
 
     /// The new view fades in, and the old one stays fully shown until the fade ends, so the
-    /// dark background never shows through.
+    /// dark background never shows through. The removal is 0.01 s, not 0: an animation of zero length
+    /// skips its delay, and the old view was gone from the first frame (CLA-425).
     static var crossfade: AnyTransition {
-        .asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0).delay(fade)))
+        .asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0.01).delay(fade)))
     }
 
     /// One layer's cover. In the app, Core Animation pans it, so it moves below a pixel and
