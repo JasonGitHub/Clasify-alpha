@@ -19,7 +19,7 @@ import Testing
 
     /// Each set that the panel gets from the start on, true for the last song's cover. `saved`: the covers
     /// kept from the last run. `resume`: the service of the last song (nil: none).
-    static func sets(_ steps: [Step], saved: [Track] = [song], resume: MusicService? = .appleMusic, albums: [Track] = own,
+    static func sets(_ steps: [Step], saved: [Track] = [song], resume: MusicService? = .appleMusic, albums: [Track] = own, lists: [Playlist] = playlists,
                      end: Double = 3) -> [(song: Bool, count: Int, at: Double)] {
         var s = AppState(platform: .phone)
         s.setupDone = true; s.service = .appleMusic; s.words = .appleMusic
@@ -45,7 +45,7 @@ import Testing
                 switch next.answer {
                 case .albums: read(Playlist.libraryID, albums, now)
                 case .all: read(Playlist.allSongsID, albums + [track("Outside")], now)
-                case .lists: send(&s, .playlistsRefreshed(playlists), now: now)
+                case .lists: send(&s, .playlistsRefreshed(lists), now: now)
                 case .song: send(&s, .resumeRead(list: playlists[0].id, track: song.id, tracks: [song]), now: now)
                 case .songGone: send(&s, .resumeRead(list: playlists[0].id, track: song.id, tracks: []), now: now)
                 case .songFailed: send(&s, .resumeRead(list: playlists[0].id, track: song.id, tracks: nil), now: now)
@@ -121,14 +121,29 @@ import Testing
         }
     }
 
-    /// CLA-434, open: a library with fewer than 8 covers. Its set is not full, so the next list that brings a cover
-    /// gives another set, here 0.1 to 0.3 s after the one before: inside its 0.6 s fade.
-    @Test func aSmallLibrarysSetsDoNotChangeInsideAFade() {
-        withKnownIssue("CLA-434, not fixed: a set with room takes each new cover at once") {
-            for steps in Self.landings {
-                let sets = Self.sets(steps, resume: nil, albums: Array(Self.own.prefix(2)), end: 5)
-                for (a, b) in zip(sets, sets.dropFirst()) { #expect(b.at - a.at >= 0.7 || a.at == 0, "\(sets)") }
+    // MARK: - CLA-434: a set with room
+
+    /// Three playlists with their own pictures: fewer covers than a set holds.
+    static let pictures = (0..<3).map { Playlist(id: "applemusic:playlist:\($0)", name: "\($0)", tracks: [], trackCount: 1, coverID: "p\($0)") }
+
+    /// A set with fewer than 8 covers takes the covers of the next list, but not inside its own 0.6 s fade:
+    /// a library of 2 albums, and a large one whose playlists land just before its albums.
+    @Test(arguments: [true, false]) func aSetWithRoomDoesNotChangeInsideItsFade(small: Bool) {
+        for steps in Self.landings {
+            for saved in [[Self.song], []] {
+                let sets = Self.sets(steps, saved: saved, resume: nil, albums: small ? Array(Self.own.prefix(2)) : Self.own,
+                                     lists: small ? Self.playlists : Self.pictures, end: 5)
+                #expect(sets.last?.count == (small ? 3 : mainArtCount), "\(sets)")  // the late covers do come
+                for (a, b) in zip(sets, sets.dropFirst()) where a.at > 0 {
+                    #expect(b.at - a.at > 0.65 && b.at - a.at < 0.85, "\(sets)")
+                }
             }
         }
+    }
+
+    /// With no fade running, the next covers come at once, as before.
+    @Test func aSetWithRoomChangesAtOnceAfterItsFade() {
+        let sets = Self.sets([(1, .albums), (2, .all)], resume: nil, albums: Array(Self.own.prefix(2)))
+        #expect(sets.map(\.count) == [1, 2, 3] && sets.map(\.at) == [0, 1, 2], "\(sets)")
     }
 }
