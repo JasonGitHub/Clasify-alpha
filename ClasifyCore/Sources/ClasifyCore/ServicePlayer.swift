@@ -41,6 +41,9 @@ public final class ServicePlayer: Player {
     public func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
         active?.load(trackID: trackID, context: context, autoplay: autoplay, at: at, generation: generation)
     }
+    public func prepareAtOpen(trackID: String, context: String?, at: Double?) {
+        active?.prepareAtOpen(trackID: trackID, context: context, at: at)
+    }
     public func pause() { active?.pause() }
     public func resume() { active?.resume() }
     public func stop() { active?.stop() }

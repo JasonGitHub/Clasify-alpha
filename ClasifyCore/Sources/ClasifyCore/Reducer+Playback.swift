@@ -526,6 +526,10 @@ extension ReducerRun {
             s.nowMode = .volume
             s.stack.append(Frame(screen: .now))
             playResumePick(pick)
+        } else if s.features.openPrepare, !s.payGated, !s.offline {  // CLA-438: ready before Play
+            // The modes first, as in `playResumePick`, so the queue gets its order now.
+            fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
+            fx.append(.prepareAtOpen(trackID: id, context: list.isEmpty ? nil : list, at: s.t > 0 ? s.t : nil))
         }
     }
 }

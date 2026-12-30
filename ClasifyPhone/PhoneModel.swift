@@ -196,6 +196,15 @@ final class PhoneModel {
             guard let state = store?.state, state.downloadedOnly else { return nil }
             return state.downloaded
         }
+        // CLA-438: the last song is prepared at the open, on every second start (a test, by the
+        // start's second), and never over another app's sound.
+        let openPrepareOn = OpenPrepare.on(atSecond: Calendar.current.component(.second, from: .now))
+        PlayLog.shared.add("open prepare: test switch " + (openPrepareOn ? "on" : "off"))
+        player.openPrepareBlock = {
+            if !openPrepareOn { return .switchOff }
+            if UIApplication.shared.applicationState == .background { return .notInFront }
+            return AVAudioSession.sharedInstance().isOtherAudioPlaying ? .otherSound : nil
+        }
         self.volume = volume
         PlayLog.shared.add(store.state.settings.playValues)
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
