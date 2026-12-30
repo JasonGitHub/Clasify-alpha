@@ -40,7 +40,7 @@ extension PocketSnapshotTests {
         func text(_ row: Row) -> Labels.RowText { Labels.row(row, on: .settings, in: s) }
         #expect(text(.bodies) == .init(label: "Body", value: "Silver Black", opens: true))
         #expect(BodyBuild.allCases.map { text(.build($0)).opens } == [false, false, false, false, false, true])
-        #expect(text(.customShell) == .init(label: "Shell", value: "Graphite"))
+        #expect(text(.customShell) == .init(label: "Shell", value: "Black"))
         #expect(text(.customWheel) == .init(label: "Wheel Color", opens: true, swatch: s.custom.wheel.code))
         #expect(text(.customTextMode) == .init(label: "Wheel Text", value: "Auto"))
         s.custom.text = BodyColor(code: 0x202020)

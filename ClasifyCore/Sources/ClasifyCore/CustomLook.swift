@@ -52,7 +52,7 @@ extension BodyColor {
     }
 }
 
-/// What the wheel shows, as 0xRRGGBB. `flush`: one flat color with no edge line, as on Graphite and Silver.
+/// What the wheel shows, as 0xRRGGBB. `flush`: one flat color with no edge line, as on Black and Silver.
 public struct WheelLook: Equatable, Sendable {
     public var top: UInt32, bottom: UInt32, marks: UInt32, flush: Bool
     public init(top: UInt32, bottom: UInt32, marks: UInt32, flush: Bool) {
@@ -89,8 +89,10 @@ public enum CustomLook {
     }
 
     /// Wheel Text "Auto": an old wheel color keeps its own marks; any other color gets dark marks
-    /// when it is light (luminance above 0.2), else light ones.
-    public static func autoText(on code: UInt32) -> UInt32 {
+    /// when it is light (luminance above 0.2), else light ones. CLA-445: a pure white wheel in a
+    /// `metal` shell is the Mac's silver one, so it gets the Mac's marks.
+    public static func autoText(on code: UInt32, metal: Bool = false) -> UInt32 {
+        if metal && code == 0xffffff { return 0x8d939a }
         if let old = old(code) { return old.marks }
         return luminance(code) > 0.2 ? code.mixed(to: 0, by: 0.74) : code.mixed(to: 255, by: 0.78)
     }
@@ -107,11 +109,11 @@ extension CustomBody {
     public var look: WheelLook {
         let top = wheel.code, flush = shell != .invisible
         let bottom = flush ? top : CustomLook.old(top)?.bottom ?? top.mixed(to: 0, by: 0.14)
-        return WheelLook(top: top, bottom: bottom, marks: text?.code ?? CustomLook.autoText(on: top), flush: flush)
+        return WheelLook(top: top, bottom: bottom, marks: text?.code ?? CustomLook.autoText(on: top, metal: flush), flush: flush)
     }
 
     /// The person's text color, or the one that Auto shows. Wheel Text > Custom starts from it.
-    public var shownText: BodyColor { text ?? BodyColor(code: CustomLook.autoText(on: wheel.code)) }
+    public var shownText: BodyColor { text ?? BodyColor(code: CustomLook.autoText(on: wheel.code, metal: shell != .invisible)) }
 }
 
 extension UInt32 {
