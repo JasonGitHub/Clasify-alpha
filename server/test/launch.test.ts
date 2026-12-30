@@ -151,16 +151,7 @@ describe("launch page text and votes, as the beta page", () => {
     expect(text).not.toMatch(/>Try it( first)?<\/a>/);
     expect(text).toContain('<p class="note">macOS 15 or later<br>Works with Spotify Premium, Apple Music <span class="nw">or the music on your Mac</span></p>');
     expect(text).toContain("Music on your Mac</li></ul>");
-    expect(text).toContain('<p class="macnote"><b>myPod is for Mac and iPhone.</b>');
-  });
-
-  it("sells the iPhone app: every App Store button opens our app, and its price is the same everywhere", () => {
-    const store = "https://apps.apple.com/app/id6840238201";
-    const buttons = [...text.matchAll(/<a class="store" href="([^"]+)">/g)].map((m) => m[1]);
-    expect(buttons).toEqual([store, store, store, store]);  // the iPhone hero, its section, Get myPod, the bottom bar
-    expect(text).toContain(`"downloadUrl":"${store}"`);
-    expect(new Set(text.match(/\$4\.\d\d/g))).toEqual(new Set(["$4.99"]));
-    expect(text).toContain('"price":"4.99"');
+    expect(text).toContain('<p class="macnote"><b>myPod is a Mac app.</b>');
   });
 
   it("opens Stripe from both Buy buttons, the hero's and the price section's, with one handler (Jason 01:22 JST 12-08)", () => {

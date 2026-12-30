@@ -1,6 +1,6 @@
 # myPod
 
-> myPod is a Mac app that brings back the iPod-style music player: a small window on your Mac with a wheel, the screens and the click you remember. It plays your Spotify, your Apple Music and the music files on your Mac. No ads, no feed, only music. Made by Cappy (CappyAI Ltd). There is also myPod for iPhone, which plays your Apple Music library.
+> myPod is a Mac app that brings back the iPod-style music player: a small window on your Mac with a wheel, the screens and the click you remember. It plays your Spotify, your Apple Music and the music files on your Mac. No ads, no feed, only music. Made by Cappy (CappyAI Ltd).
 
 ## What it is
 
@@ -9,12 +9,13 @@
 - Scroll playlists, albums and Liked Songs with the wheel. Cover Flow for albums.
 - Works with Spotify Premium, Apple Music, or the music files on your Mac. Pick one in Settings and switch any time.
 - One payment of $9.99 to keep it. You can try it first, then buy when you love it.
-- myPod for iPhone is a separate app: Apple Music only, iOS 18 or later, $4.99 on the App Store.
 - myPod is not affiliated with Apple or Spotify.
 
 ## Links
 
-- [Home and download](https://getmypod.app/): what myPod does, the prices, the download for Mac and the App Store link for iPhone.
+- [Home and download](https://getmypod.app/): what myPod does, the price, and the download for Mac.
+- [myPod for iPhone](https://getmypod.app/iphone/): the iPhone app; Apple Music, iOS 18 or later, on the App Store.
+- [Guide: your own music on your iPhone](https://getmypod.app/iphone/own-music/): put your own songs and MP3s on an iPhone from a Mac or a Windows PC, and play them in myPod.
 - [Apple Music](https://getmypod.app/apple-music/): myPod with Apple Music.
 - [Music on your Mac](https://getmypod.app/mac-music/): myPod with the songs in the Music app.
 - [Questions](https://getmypod.app/faq/): answers about music services, requirements, price and help.

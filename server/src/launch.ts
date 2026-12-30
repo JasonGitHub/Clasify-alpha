@@ -46,13 +46,12 @@ export const launchCSP = [
 ].join("; ");
 
 /**
- * The wiring the Worker adds to the design: wire.js and its few styles (wire.css), iphone-site.js (the live iPhones), and votes.js (the
+ * The wiring the Worker adds to the design: wire.js and its few styles (wire.css), and votes.js (the
  * What's next votes, as on the beta page). wire.js loads the bot check only when the form is sent or
  * a vote is pressed.
  */
 export const launchWiring = '<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>'
-  + '<script type="module" src="/launch-page/votes.js"></script>'
-  + '<script type="module" src="/launch-page/iphone-site.js"></script>';
+  + '<script type="module" src="/launch-page/votes.js"></script>';
 
 /** `work` within `fillWait`, or null. */
 async function inTime<T>(work: Promise<T>): Promise<T | null> {

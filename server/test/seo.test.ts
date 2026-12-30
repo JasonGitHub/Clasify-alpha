@@ -75,7 +75,7 @@ describe("structured data on the launch page", () => {
   const app = data["@graph"].find((n) => n["@type"] === "SoftwareApplication") as { offers: { price: string; priceCurrency: string }; operatingSystem: string };
 
   it("is valid JSON with the app, the company and the site", () => {
-    expect(data["@graph"].map((n) => n["@type"]).sort()).toEqual(["Organization", "SoftwareApplication", "SoftwareApplication", "WebSite"]);
+    expect(data["@graph"].map((n) => n["@type"]).sort()).toEqual(["Organization", "SoftwareApplication", "WebSite"]);
     expect(app.operatingSystem).toContain("macOS 15");
   });
 
@@ -231,5 +231,58 @@ describe("guides (/guides/<name>/)", () => {
         expect(files.has(p) || files.has(p + "index.html") || files.has("/launch" + p) || p === "/", `${path} -> ${p}`).toBe(true);
       }
     }
+  });
+});
+
+describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
+  const raw = import.meta.glob("../public/iphone/**/*.{html,css,js}", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+  const pages = Object.entries(raw).filter(([f]) => f.endsWith("/index.html")).map(([f, html]) => [f.slice("../public".length, -"index.html".length), html] as const);
+  const store = "https://apps.apple.com/app/id6840238201";
+
+  it("both pages are in the sitemap, with their own title, description, canonical and share picture", () => {
+    expect(pages.map(([path]) => path).sort()).toEqual(["/iphone/", "/iphone/own-music/"]);
+    for (const [path, html] of pages) {
+      expect(sitemap).toContain(`<loc>https://getmypod.app${path}</loc>`);
+      expect(html, path).toMatch(/<title>[^<]{20,70}<\/title>/);
+      expect(html, path).toMatch(/<meta name="description" content="[^"]{80,200}">/);
+      expect(html, path).toContain(`<link rel="canonical" href="https://getmypod.app${path}">`);
+      const pic = html.match(/<meta property="og:image" content="https:\/\/getmypod\.app([^"]+)">/)?.[1] ?? "";
+      expect(files.has(pic), pic).toBe(true);
+    }
+  });
+
+  it("run under their CSP: no inline script or style, and every file they name exists", () => {
+    const block = headers.split(/\n(?=\S)/).find((b) => b.startsWith("/iphone/*\n"));
+    expect(block).toContain("Content-Security-Policy: default-src 'none'; script-src 'self'");
+    expect(block).toContain("media-src 'self'");
+    for (const [path, html] of pages) {
+      expect(html, path).not.toMatch(/<script>|<style|\sstyle="|\son[a-z]+="/);
+      for (const m of html.matchAll(/\s(?:href|src|poster|data-src)="(\/[^"#]*)/g)) {
+        const p = m[1];
+        expect(p === "/" || files.has(p) || files.has(p + "index.html") || files.has("/launch" + p), `${path} -> ${p}`).toBe(true);
+      }
+    }
+    for (const [f, css] of Object.entries(raw).filter(([f]) => f.endsWith(".css"))) {
+      for (const m of css.matchAll(/url\(([^)]+)\)/g)) expect(files.has("/iphone/" + m[1]), `${f} -> ${m[1]}`).toBe(true);
+    }
+    expect(raw["../public/iphone/scene.js"]).not.toContain('style="');  // the CSP blocks it, also from innerHTML
+  });
+
+  it("every store button opens our app, and no page names the iPhone price (Jason 22:32 JST 12-30: it changes)", () => {
+    for (const [path, html] of pages) {
+      const links = [...html.matchAll(/href="(https:\/\/apps\.apple\.com[^"]*)"/g)].map((m) => m[1]);
+      expect(links.length, path).toBeGreaterThan(0);
+      for (const link of links) expect(link).toBe(store);
+      expect(html, path).not.toMatch(/\$\d/);
+    }
+    const section = launchHtml.match(/<section class="ipc"[\s\S]*?<\/section>/)?.[0] ?? "";
+    expect(section).toContain(store);
+    expect(section).not.toMatch(/\$\d/);
+  });
+
+  it("the iPhone and Mac pages link to each other with one switch, and each marks itself", () => {
+    const iphone = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
+    expect(iphone).toContain('<a href="#" aria-current="page">iPhone</a><a href="/">Mac</a>');
+    expect(launchHtml).toContain('<a href="/iphone/">iPhone</a><a href="#" aria-current="page">Mac</a>');
   });
 });

@@ -182,8 +182,7 @@ describe("the page rules", () => {
 
   it("the launch page loads only our scripts; the bot check loads at the first send or vote", () => {
     expect(launchWiring).toBe('<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>'
-      + '<script type="module" src="/launch-page/votes.js"></script>'
-      + '<script type="module" src="/launch-page/iphone-site.js"></script>');
+      + '<script type="module" src="/launch-page/votes.js"></script>');
     expect(wireJs).toContain("loadTurnstile()");
     expect(wireJs).toContain("export function loadTurnstile()");
   });
