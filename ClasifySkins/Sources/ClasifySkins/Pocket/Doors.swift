@@ -35,9 +35,13 @@ struct ScreenMove: ViewModifier, Animatable {
     /// One side drawn: the push's offset, or the doors' stage for the views below.
     static func draw(_ content: some View, side: Double, forward: Bool, doors: Bool) -> some View {
         let part = doors ? 0 : Push.offset(side: side, forward: forward)
-        return content
-            .environment(\.doorsStage, doors ? DoorsStage(side: side, forward: forward) : DoorsStage())
+        return staged(content, side: side, forward: forward, doors: doors)
             .visualEffect { view, proxy in view.offset(x: part * proxy.size.width) }
+    }
+
+    /// The doors' stage for the views below.
+    static func staged(_ content: some View, side: Double, forward: Bool, doors: Bool) -> some View {
+        content.environment(\.doorsStage, doors ? DoorsStage(side: side, forward: forward) : DoorsStage())
     }
 }
 
@@ -53,7 +57,8 @@ struct ClockedScreenMove: ViewModifier {
 
     func body(content: Content) -> some View {
         let _ = report()  // CLA-393: log only
-        ScreenMove.draw(content, side: side, forward: forward, doors: doors)
+        ScreenMove.staged(content, side: side, forward: forward, doors: doors)
+            .modifier(PushOffset(part: doors ? 0 : Push.offset(side: side, forward: forward)))  // CLA-439
     }
 
     /// CLA-393 (log only): the side this body draws, to the phone's move trace, under the name

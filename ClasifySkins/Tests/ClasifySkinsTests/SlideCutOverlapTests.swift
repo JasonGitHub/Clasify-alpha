@@ -162,7 +162,6 @@ import Testing
         print("slide cut \(name): presses at \(presses.map { Int($0 * 1000) }) ms of a push of \(Int(Move.slowPush * 1000)) ms, one band green \(Int(atRest.green)); "
               + "ms:points with one list/with two " + reads.map { "\(Int($0.time * 1000)):\(Int($0.one))/\(Int($0.two))" }.joined(separator: " "))
         if let worst = reads.max(by: { $0.two < $1.two }) { save(worst.image, "\(name)-worst") }
-        for r in reads { save(r.image, name + String(format: "-%04d", Int(r.time * 1000))) }
         return reads
     }
 
@@ -185,5 +184,8 @@ import Testing
         #expect(reads.count > 5)
         let most = reads.map(\.two).max() ?? 0
         #expect(most < 4, "\(what) \(after) s: two lists lie over each other on \(Int(most)) points")
+        // The lists lie side by side, so one band goes over the whole list box: a hole is a gap between them.
+        let least = reads.map { $0.one + $0.two }.min() ?? 0
+        #expect(least > Self.band - 4, "\(what) \(after) s: a gap of \(Int(Self.band - least)) points between two lists")
     }
 }

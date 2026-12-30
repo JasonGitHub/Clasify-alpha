@@ -425,8 +425,8 @@ struct ClockedSide: ViewModifier, Animatable {
         switch kind {
         case .push:
             content.opacity(hidden ? 0 : 1).animation(nil, value: hidden)
-                .modifier(Push(side: place.side)).environment(\.navForward, place.forward)
-                .environment(\.pushProbeName, "\(entering ? came : seq) \(entering ? "in" : "out")")  // TEST ONLY (CLA-439)
+                .modifier(PushOffset(part: Push.offset(side: place.side, forward: place.forward)))
+                .environment(\.navForward, place.forward)
         case .screen:
             content.opacity(hidden ? 0 : 1).animation(nil, value: hidden)
                 .modifier(Self.screenMove(side: under ? -1 : place.side))

@@ -12,49 +12,23 @@ struct Push: ViewModifier {
     /// right (+1) and the old one goes to the left (-1). A way back is the mirror.
     static func offset(side: Double, forward: Bool) -> Double { forward ? side : -side }
 
-    @Environment(\.pushProbe) private var probe  // TEST ONLY (CLA-439)
-    @Environment(\.pushProbeName) private var probeName
-
-    @ViewBuilder func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         let part = Self.offset(side: side, forward: forward)
-        switch probe?.way {
-        case nil: content.visualEffect { view, proxy in view.offset(x: part * proxy.size.width) }
-        case .effect:
-            content.visualEffect { [probe, probeName] view, proxy in
-                probe?.drew(probeName, part, proxy.size.width)
-                return view.offset(x: part * proxy.size.width)
-            }
-        case .noAnimation:
-            content.visualEffect { [probe, probeName] view, proxy in
-                probe?.drew(probeName, part, proxy.size.width)
-                return view.offset(x: part * proxy.size.width)
-            }.transaction { $0.animation = nil }
-        case .geometry: content.modifier(PushOffset(part: part, name: probeName, probe: probe))
-        }
+        content.visualEffect { view, proxy in view.offset(x: part * proxy.size.width) }
     }
 }
 
-/// TEST ONLY (CLA-439): the same offset as a plain geometry effect, which has nothing to animate.
+/// `Push`'s offset for a move on the phone's clock (CLA-439). A press during a slide puts two of them
+/// on the middle screen: its way in and its way out. Two `visualEffect` offsets, one in the other, did
+/// not add up on the glass (Mac run of f77fd523: each offset right, their sum up to 13 points off), so
+/// two lists lay over each other or apart. Two of these add up.
 struct PushOffset: GeometryEffect {
+    /// The offset as a part of the width (`Push.offset`).
     let part: Double
-    let name: String
-    let probe: PushProbe?
-    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
-        probe?.drew(name, part, size.width)
-        return ProjectionTransform(CGAffineTransform(translationX: part * size.width, y: 0))
-    }
-}
 
-/// TEST ONLY (CLA-439): how a test wants the offset drawn, and what each offset really used.
-/// Safe as `@unchecked Sendable`: `way` never changes and `list` is only touched under `lock`.
-final class PushProbe: @unchecked Sendable {
-    enum Way: String, CaseIterable { case effect, noAnimation, geometry }
-    let way: Way
-    private let lock = NSLock()
-    private var list: [(name: String, part: Double, width: Double)] = []
-    init(_ way: Way) { self.way = way }
-    func drew(_ name: String, _ part: Double, _ width: Double) { lock.withLock { list.append((name, part, width)) } }
-    func take() -> [(name: String, part: Double, width: Double)] { lock.withLock { defer { list = [] }; return list } }
+    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: part * size.width, y: 0))
+    }
 }
 
 private struct NavForwardKey: EnvironmentKey {
@@ -62,8 +36,6 @@ private struct NavForwardKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    @Entry var pushProbe: PushProbe? = nil  // TEST ONLY (CLA-439)
-    @Entry var pushProbeName = ""
     /// True when the last screen change opened a screen, false on a way back.
     var navForward: Bool {
         get { self[NavForwardKey.self] }

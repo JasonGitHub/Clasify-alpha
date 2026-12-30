@@ -94,67 +94,6 @@ import Testing
         }
     }
 
-    /// CLA-439, TEST ONLY: two lists lie over each other by up to 15 points after a second press. For
-    /// each picture: what each side computed, what its offset really used, and where the two lists'
-    /// edges are on the glass. With `effect` as today, and two other ways to draw the same offset.
-    @Test(arguments: [SlideCutWindowTests.Case.listInList, .listThenMenu], PushProbe.Way.allCases)
-    func whereTheOverlapComesFrom(what: SlideCutWindowTests.Case, way: PushProbe.Way) async throws {
-        let slow = Move.slowPush / PushTiming.phone.time, probe = PushProbe(way), sides = Sides()
-        let white = try #require(PocketSnapshotTests.solidImage(red: 1, green: 1, blue: 1))
-        var state = PocketSnapshotTests().swipeLibrary().0
-        state.setupDone = true
-        state.stack = what.stacks[0].map { Frame(screen: $0) }
-        let model = Move.Model(state: SlideCutWindowTests.pick(state), reduceMotion: false), driver = MoveDriver()
-        let scene = SlideCutWindowTests.Scene(model: model, driver: driver, art: Artwork { _ in white })
-            .environment(\.pushProbe, probe)
-            .environment(\.moveTrace, MoveTraceSink(began: { _, _, _, _ in }, side: { sides.all.append($0) }))
-        let window = TestWindow.open(size: Move.size, scene)
-        defer { window.orderOut(nil); window.close() }
-        func beat() async throws {
-            driver.tick(at: CACurrentMediaTime())
-            try await BrightnessFadeTests.wait(1.0 / 120)
-        }
-        for _ in 0..<60 { try await beat() }
-        let rest = try #require(CoverEdgeTests.windowImage(window))
-        let atRest = try #require(SlideCutWindowTests.line(rest), "no band at rest")
-        let begun = CACurrentMediaTime()
-        var pressed = 0, most = 0.0, pictures = 0
-        while CACurrentMediaTime() - begun < 0.08 * slow + Move.slowPush + 0.3 {
-            if pressed < 2, CACurrentMediaTime() - begun >= Double(pressed) * 0.08 * slow {
-                pressed += 1
-                model.state = SlideCutWindowTests.pick(Move.go(model.state, to: what.stacks[pressed]))
-            }
-            sides.all = []; _ = probe.take()
-            try await beat()
-            let computed = sides.all, drawn = probe.take()
-            guard let image = CoverEdgeTests.windowImage(window) else { continue }
-            let late = probe.take()  // offsets that SwiftUI asked for only after the picture's wait
-            pictures += 1
-            let p = SlideCutWindowTests.Pixels(image), scale = Double(p.width) / Move.size.width
-            var runs: [String] = [], last = "", dark = 0.0
-            for x in 0..<p.width {
-                let kind = !p.red(x, atRest.row) ? "." : Double(p[x, atRest.row].g) < atRest.green * 0.75 ? "two" : "one"
-                if kind == "two" { dark += 1 / scale }
-                if kind != last { runs.append("\(kind)@\(Int(Double(x) / scale))"); last = kind }
-            }
-            if pressed == 2 { most = max(most, dark) }
-            func text(_ list: [(name: String, part: Double, width: Double)]) -> String {
-                list.map { String(format: "%@ %.3f w%.0f", $0.name, $0.part, $0.width) }.joined(separator: ", ")
-            }
-            let body = computed.filter(\.push).map { (s: MoveSideSample) -> String in
-                let progress: Double = s.progress ?? -1, time: Double = (s.clockNow ?? begun) - begun
-                let name = "\(s.seq) \(s.entering ? "in" : "out")"
-                return name + String(format: " side %.3f p %.3f m %.2f t %.3f", s.side, progress, s.moving, time)
-            }.joined(separator: ", ")
-            let clock = Int((driver.clock.now - begun) * 1000)
-            print("slide cut why: \(what.rawValue) \(way.rawValue) clock \(clock) ms press \(pressed) "
-                  + "| glass \(runs.joined(separator: " ")) | body \(body) | offset \(text(drawn)) | late \(text(late))")
-        }
-        print("slide cut why: \(what.rawValue) \(way.rawValue): \(pictures) pictures, most two lists \(Int(most)) points")
-        #expect(pictures > 5)
-        #expect(most < 4, "\(what) \(way): two lists on \(Int(most)) points")
-    }
-
     /// A film of a fast MENU for a person to look at: one picture for each 1/60 s of the real push.
     @Test(arguments: [0.1, 0.15, 0.2]) func aFilmOfAFastMenu(after: Double) async throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
