@@ -34,12 +34,12 @@ import Testing
                 let row = Self.row(0, own: own), step: CGFloat = own ? 222 / 9 : 27.75
                 let shot = try draw(row, measures: measures)
                 for (place, code) in row.codes.enumerated() {
-                    let x = 30 + 9 + step * CGFloat(place), y = top + 27
+                    let x: CGFloat = 39 + step * CGFloat(place), y: CGFloat = top + 27
                     for (dx, dy) in [(0, 0), (-6.5, 0), (6.5, 0), (0, -6.5), (0, 6.5)] as [(CGFloat, CGFloat)] {
                         #expect(Self.far(shot.at(x + dx, y + dy), Self.parts(code)) <= 2, "\(top) \(own) \(place) \(dx) \(dy)")
                     }
                 }
-                if !own { #expect(Self.far(shot.at(30 + 9 + 13.9, top + 27), shot.at(10, top + 27)) < 6, "nothing between two circles") }
+                if !own { #expect(Self.far(shot.at(52.9, top + 27), shot.at(10, top + 27)) < 6, "nothing between two circles") }
             }
         }
     }
@@ -52,12 +52,12 @@ import Testing
                 let step: CGFloat = 222 / 9, y: CGFloat = 60
                 let on = try draw(Self.row(chosen, own: true), look: look), off = try draw(Self.row(chosen, own: true, active: false), look: look)
                 for place in 0..<10 {
-                    let x = 39 + step * CGFloat(place), glass = on.at(10, y)
+                    let x: CGFloat = 39 + step * CGFloat(place), glass = on.at(10, y)
                     #expect((Self.far(on.at(x, y - 11), glass) > 100) == (place == chosen), "\(look) \(chosen) \(place): the ring")
                     #expect(Self.far(on.at(x, y - 9.4), glass) < 12, "\(look) \(chosen) \(place): the gap")
                     #expect((Self.far(off.at(x, y - 10.7), glass) > 40) == (place == chosen), "\(look) \(chosen) \(place): the grey ring")
                 }
-                let x = 39 + step * CGFloat(chosen)
+                let x: CGFloat = 39 + step * CGFloat(chosen)
                 #expect(Self.far(on.at(x, y - 11), off.at(x, y - 10.7)) > 40, "\(look): two colors of ring")
                 #expect(Self.far(on.at(x, y - 11.75), on.at(10, y)) > 60 && Self.far(off.at(x, y - 11.75), off.at(10, y)) < 12, "\(look): 2 wide and 1.4 wide")
             }
@@ -65,17 +65,21 @@ import Testing
     }
 
     @Test func theNineMoveOnceAndTheTenthStandsStill() {
-        #expect((0..<9).map { ReadyColors.middle($0, grown: 0) } == (0..<9).map { 9 + 27.75 * CGFloat($0) })
-        for place in 0..<10 { #expect(abs(ReadyColors.middle(place, grown: 1) - (9 + 222 / 9 * CGFloat(place))) < 1e-9) }
-        #expect(ReadyColors.middle(9, grown: 0) == 231 && PocketBodyColor(color: .start, bar: nil).growTime == 0.26)
+        for place in 0..<10 {
+            let ten: CGFloat = 9 + 222 * CGFloat(place) / 9, nine: CGFloat = place == 9 ? 231 : 9 + 27.75 * CGFloat(place)
+            let before = ReadyColors.middle(place, grown: 0) - nine, after = ReadyColors.middle(place, grown: 1) - ten
+            #expect(abs(before) < 1e-9 && abs(after) < 1e-9, "\(place)")
+        }
+        #expect(PocketBodyColor(color: .start, bar: nil).growTime == 0.26)
     }
 }
 
 /// The growth in a real window: the first step on a bar brings the tenth color.
 @Suite(.serialized, .windowTurn) @MainActor struct ReadyColorsMoveTests {
-    final class Model: ObservableObject {
-        @Published var row = ReadyColorsTests.row(8, active: false)
+    @MainActor final class Model: ObservableObject {
+        @Published var row: ReadyRow
         @Published var color = BodyColor(code: 0xa75a26)
+        init(_ row: ReadyRow) { self.row = row }
     }
 
     struct Scene: View {
@@ -105,7 +109,7 @@ import Testing
     }
 
     @Test func theFirstMixedColorGrowsIn() async throws {
-        let model = Model(), window = TestWindow.open(size: CGSize(width: 300, height: 281), Scene(model: model))
+        let model = Model(ReadyColorsTests.row(8, active: false)), window = TestWindow.open(size: CGSize(width: 300, height: 281), Scene(model: model))
         defer { window.orderOut(nil); window.close() }
         try await BrightnessFadeTests.wait(0.5)
         let before = try read(window)
@@ -118,8 +122,9 @@ import Testing
         }
         print("ready colors, ninth:tenth " + ([before] + reads).map { String(format: "%.1f:%.0f", $0.ninth, $0.tenth) }.joined(separator: " "))
         let last = try #require(reads.last)
-        #expect(abs(before.ninth - 261) < 0.5 && before.tenth == 0)
-        #expect(abs(last.ninth - (39 + 222 * 8 / 9)) < 0.5 && abs(last.tenth - 201) < 14)
+        let start = abs(before.ninth - 261), rest = abs(last.ninth - 236.33), grownTo = abs(last.tenth - 201)
+        #expect(start < 0.5 && before.tenth == 0)
+        #expect(rest < 0.5 && grownTo < 14)
         #expect(reads.filter { $0.ninth < 260 && $0.ninth > 237 }.count >= 3, "the nine glide")
         #expect(reads.filter { $0.tenth > 5 && $0.tenth < 180 }.count >= 2, "the tenth grows")
         #expect(zip(reads, reads.dropFirst()).allSatisfy { $1.ninth <= $0.ninth + 0.3 && $1.tenth >= $0.tenth - 4 }, "one way only")
