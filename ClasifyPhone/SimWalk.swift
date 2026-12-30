@@ -596,7 +596,10 @@ actor SimWalkCovers {
     /// so sampling cannot change the checked numbers. Its lines are "simwalk sample pass", not
     /// steps: a miss here does not fail the walk. It is the walk's last part (#1495): `spindump` works
     /// on for over a minute after its 10 s, and must not take the runner's CPU from checked steps.
+    /// Only when asked for, with the launch argument `-SimWalkSample`: the job waited 6 to 10
+    /// minutes for `spindump` to write its file.
     private func samplePass() async {
+        guard CommandLine.arguments.contains("-SimWalkSample") else { return PlayLog.shared.add("simwalk sample pass: NOT RUN, not asked for (-SimWalkSample)") }
         // phone.yml ends the app 300 s after its start.
         guard elapsed < 240 else { return PlayLog.shared.add("simwalk sample pass: NOT RUN, the walk took \(Int(elapsed)) s") }
         SimWalkLibrary.own = nil
