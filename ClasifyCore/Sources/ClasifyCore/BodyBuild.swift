@@ -86,24 +86,27 @@ extension AppState {
         top.screen == .bodyColor(.wheel) ? BodyColorBar(rawValue: top.sel - 1) : BodyColorBar(rawValue: top.sel) ?? .color
     }
 
-    /// CLA-448: the row of ready colors on the Wheel Color screen. A mixed color is a tenth one at the
-    /// end, "Custom"; it stays there with the last mixed color until the screen closes.
+    /// CLA-448: the row of ready colors on the Wheel Color screen. The tenth is "Custom" (CLA-449): the
+    /// shell's own wheel color until the person mixes one, then the last mixed color until the screen closes.
     public var readyRow: ReadyRow {
-        let place = custom.readyPlace, colors = CustomLook.readyWheels
-        let mixed = place == nil ? custom.wheel : top.mixedWheel
+        let place = top.onCustomWheel ? nil : custom.readyPlace, colors = CustomLook.readyWheels
         return ReadyRow(name: place.map { colors[$0].name } ?? BodyBuild.custom.title,
-                        codes: colors.map { $0.code(on: custom.shell) } + (mixed.map { [$0.code] } ?? []),
+                        codes: colors.map { $0.code(on: custom.shell) } + [(place == nil ? custom.wheel : customWheel).code],
                         chosen: place ?? colors.count, active: bodyColorBar == nil)
     }
+
+    /// The color that the row's Custom puts on the wheel.
+    private var customWheel: BodyColor { top.customWheel ?? BodyColor(code: CustomLook.shellWheel(custom.shell)) }
 
     /// A wheel step on the color screen: the next ready color, one a step, or the active bar. At the
     /// row's ends nothing moves, so nothing clicks (`wheelMoved`).
     mutating func turnBodyColor(_ part: BodyColorPart, by steps: Int) {
-        if part == .wheel && custom.readyPlace == nil { top.mixedWheel = custom.wheel }
+        if part == .wheel && readyRow.isCustom { (top.customWheel, top.onCustomWheel) = (custom.wheel, true) }
         if let bar = bodyColorBar { return custom.turn(part, bar, by: steps) }
         let row = readyRow, place = min(max(row.chosen + steps, 0), row.codes.count - 1)
         guard place != row.chosen else { return }
-        if place < CustomLook.readyWheels.count { custom.pickReady(place) } else if let mixed = top.mixedWheel { custom.wheel = mixed }
+        top.onCustomWheel = place == CustomLook.readyWheels.count
+        if top.onCustomWheel { custom.wheel = customWheel } else { custom.pickReady(place) }
     }
 }
 
@@ -111,8 +114,9 @@ extension AppState {
 public struct ReadyRow: Equatable, Sendable {
     /// The chosen color's name.
     public var name: String
-    /// Nine, or ten with the person's own.
+    /// The nine ready ones and Custom's.
     public var codes: [UInt32], chosen: Int
+    var isCustom: Bool { chosen == CustomLook.readyWheels.count }
     /// The wheel moves the row, not a bar.
     public var active: Bool
 
