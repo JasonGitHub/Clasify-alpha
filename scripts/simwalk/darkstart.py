@@ -1,6 +1,6 @@
 """iPhone Dark Mode: no light frame when the app starts (Jason's OK 21:15 JST 12-26).
 
-Reads the frames that film_frames.swift writes (stdin) of a start with the Simulator in Dark
+Reads the frames that film_tool.m writes (stdin) of a start with the Simulator in Dark
 Mode. A pixel is light when it is near white or light grey: the light launch color #e3e5e8, the
 White screen #ffffff to #f0f1f3 and its title bar. Text and marks are light too, but small. A
 frame with more than LIMIT light pixels is a light frame.
@@ -9,7 +9,7 @@ It prints numbers only: also, for the first light frame and the first frame afte
 the box that the light area fills (#1474). With a file name as its argument it writes these two
 frames' numbers there, and darkstart.sh saves them as pictures. GATE True, since Dark Mode is on: a light frame, or no usable film, fails
 the job. GATE False: it only reports.
-Run: film_frames film.mov | python3 darkstart.py [file for the frame numbers]
+Run: film_tool frames film.mov | python3 darkstart.py [file for the frame numbers]
 """
 import re
 import sys
@@ -20,7 +20,7 @@ LIGHT = 0xC0  # the darkest channel of a light pixel
 GREY = 0x20  # the most its channels differ; the walk's drawn covers differ more or are darker
 
 
-STEP = 16  # film pixels between two pixels that film_frames.swift keeps
+STEP = 16  # film pixels between two pixels that film_tool.m keeps
 CELL = 4  # `box` looks at squares of 4 x 4 kept pixels
 DENSE = 5  # so many light pixels of a square's 16 make it a light square: text has fewer
 
