@@ -193,17 +193,36 @@ let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 }
 // through a spin, so any such frame has the center at rest.
 let moveSlack = 1.0
 
-/// The frame at rest before switch `at` and its center at rest: the last frame before the switch,
-/// or, after a window `move`, the last full-size one at least `moveSlack` before the move, shifted
-/// by the move.
-func restCenter(_ shots: [Shot], at: Double, move: (t: Double, dx: Double, dy: Double)?) -> (Shot, CGPoint)? {
+/// Each 3D frame the app drew, with its turn in degrees.
+let draws: [(t: Double, angle: Double)] = appLines.compactMap { raw in
+    guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard let t = time(line), let angle = numbers(line, "angle")?.first else { return nil }
+    return (t, angle)
+}
+/// CLA-451: the app can draw nothing for a second (a STALL) while the device turns, so that the next
+/// switch comes right after the turn. Then the last frame before it shows a turned device (run
+/// 52714848237, switch 11: 297 of 388 pt wide, its center 4.5 pt off). So the device at rest is the last
+/// frame before the switch that was not taken in a turn: the app's last draw before it at less than 15
+/// degrees, where the center is at most 2 pt off. A quick second pick keeps its frame at the spin's end.
+func atRest(_ time: Double, _ draws: [(t: Double, angle: Double)]) -> Bool {
+    abs(draws.last { $0.t <= time }?.angle ?? 0) < 15
+}
+
+/// The last frame before switch `at` and the center at rest, from the last frame `atRest` before it.
+/// After a window `move`, both come from the last full-size frame at least `moveSlack` before the
+/// move, the center shifted by the move.
+func restCenter(_ shots: [Shot], at: Double, move: (t: Double, dx: Double, dy: Double)?,
+                draws: [(t: Double, angle: Double)]) -> (Shot, CGPoint)? {
     let rest: Shot?
     if let move {
         let before = shots.filter { $0.time < move.t - moveSlack && $0.time >= move.t - moveSlack - 3 && !$0.box.isNull }
         guard let widest = before.max(by: { $0.box.width < $1.box.width })?.box.size else { return nil }
         rest = before.last { abs($0.box.width - widest.width) <= 2 && abs($0.box.height - widest.height) <= 2 }
     } else {
-        rest = shots.last { $0.time < at && !$0.box.isNull }
+        let before = shots.filter { $0.time < at && !$0.box.isNull }
+        guard let last = before.last, let still = before.last(where: { atRest($0.time, draws) }) else { return nil }
+        return (last, CGPoint(x: still.box.midX, y: still.box.midY))
     }
     guard let rest else { return nil }
     return (rest, CGPoint(x: rest.box.midX + (move?.dx ?? 0), y: rest.box.midY + (move?.dy ?? 0)))
@@ -226,7 +245,7 @@ do {
                        shot(141.984, 327)]),
     ]
     for (name, shots) in runs {
-        let center = restCenter(shots, at: 143.018, move: move)?.1
+        let center = restCenter(shots, at: 143.018, move: move, draws: [])?.1
         let push = 336.5 - (center?.y ?? 0), faulty = 366.5 - (center?.y ?? 0)
         guard (5...20).contains(push), !(5...20).contains(faulty) else {
             print(String(format: "FAIL the analyzer's self test (%@): push %.1f (5 to 20 wanted), a 30 pt fault gives %.1f",
@@ -236,7 +255,25 @@ do {
     }
 }
 
-let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } }
+// Self test, CLA-451: the frames and draws of run 52714848237 before switch 11. The center at rest is
+// 503, so its two frames at 508 and 507 are good, and a device 12 pt out still fails CENTER (8 pt).
+do {
+    func shot(_ t: Double, _ midX: Double, _ w: Double) -> Shot {
+        var s = Shot(time: t, name: "self-test")
+        s.box = CGRect(x: midX - w / 2, y: 81, width: w, height: 518)
+        return s
+    }
+    let shots = [shot(132.401, 503, 388), shot(133.234, 502, 382), shot(133.334, 498.5, 297), shot(134.367, 498.5, 297)]
+    let draws = [(t: 132.991, angle: 0.0), (t: 133.228, angle: 12.3), (t: 133.328, angle: 44.5), (t: 134.337, angle: 63.0),
+                 (t: 134.383, angle: 0.0)]
+    let x = restCenter(shots, at: 134.411, move: nil, draws: draws)?.1.x ?? 0
+    guard abs(508 - x) <= 8, abs(507 - x) <= 8, abs(515 - x) > 8, abs(491 - x) > 8 else {
+        print(String(format: "FAIL the analyzer's self test (CLA-451): the center at rest is %.1f, 503 wanted", x))
+        exit(1)
+    }
+}
+
+let restFrames = Set(switches.flatMap { at in [shots.lastIndex { $0.time < at }, shots.lastIndex { $0.time < at && atRest($0.time, draws) }].compactMap { $0 } }
                      // Before a move: the frames in the 3 s before `moveSlack`, for the widest device.
                      + moves.flatMap { m in shots.indices.filter { shots[$0].time < m.t - moveSlack && shots[$0].time >= m.t - moveSlack - 3 } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
@@ -250,12 +287,6 @@ print("frames: \(shots.count), measured: \(shots.indices.filter { near(shots[$0]
 // side of the gap is turned). It does not fail the run, but each one is printed and counted,
 // and SHADOW_JUMP does not compare two frames that lie on either side of it: they are that far
 // apart in the turn. The pause between the two spins of a chain or double, at rest, is no stall.
-let draws: [(t: Double, angle: Double)] = appLines.compactMap { raw in
-    guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
-    let line = " " + raw.dropFirst("FRAMETEST".count)
-    guard let t = time(line), let angle = numbers(line, "angle")?.first else { return nil }
-    return (t, angle)
-}
 var stalls: [(t0: Double, t1: Double)] = []
 for (a, b) in zip(draws, draws.dropFirst()) where b.t - a.t > 0.25 && (abs(a.angle) > 0.05 || abs(b.angle) > 0.05) {
     guard let at = switches.last(where: { $0 <= b.t }), a.t <= at + 1.2 else { continue }
@@ -277,7 +308,7 @@ for (n, at) in switches.enumerated() {
     let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
     // A switch must show: no captured frame after it means the input or the capture did nothing.
     let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
-    guard let found = restCenter(shots, at: at, move: move) else {
+    guard let found = restCenter(shots, at: at, move: move, draws: draws) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
     }
@@ -512,7 +543,7 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
         continue
     }
     let involved = Set(spins.flatMap { [$0.from, $0.to] })
-    guard let restShot = shots.last(where: { $0.time < at }), let rest = colorShot(framesDir.appendingPathComponent(restShot.name)),
+    guard let restShot = shots.last(where: { $0.time < at && atRest($0.time, draws) }), let rest = colorShot(framesDir.appendingPathComponent(restShot.name)),
           !rest.box.isNull else {
         failures.append("switch \(n + 1) (\(kinds[n])): no frame at rest before it")
         continue
