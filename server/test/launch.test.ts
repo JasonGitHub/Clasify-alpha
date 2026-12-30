@@ -3,11 +3,10 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import headers from "../public/_headers?raw";
 import launchHtml from "../public/launch/index.html?raw";
-import votesJs from "../public/launch-page/votes.js?raw";
 import wireJs from "../public/launch-page/wire.js?raw";
 import { buySelector } from "../public/launch-page/logic.js";
 import wrangler from "../wrangler.jsonc?raw";
-import { notMac, voteItems } from "../public/beta-page/logic.js";
+import { notMac } from "../public/beta-page/logic.js";
 import { launchCSP, workerFirstPaths } from "../src/launch";
 
 // CLA-175: the launch page for "/", behind LAUNCH_PAGE (Jason 21:55 JST 11-23: live only when a real
@@ -143,7 +142,7 @@ describe("launch page files and CSP", () => {
 });
 
 // The launch page brought up to the website draft of 12-06 (Jason "ok" 21:53 JST 12-06).
-describe("launch page text and votes, as the beta page", () => {
+describe("launch page text, as the beta page", () => {
   const text = launchHtml.replace(/data:[^"')]+/g, "");
 
   it("says Try free on all three download buttons, and the new requirements line", () => {
@@ -179,21 +178,8 @@ describe("launch page text and votes, as the beta page", () => {
     expect(text).toContain("document.body.classList.add('nomac')");
   });
 
-  it("has the beta page's What's next: both built cards, and every vote card is a known item", () => {
-    expect(text.match(/<p class="sl done">now in myPod<\/p>/g)).toHaveLength(2);
-    expect(text).not.toContain("now in the beta");
-    const cards = [...text.matchAll(/<div class="sc" data-v="([^"]+)">.*?<h3>([^<]+)<\/h3>/g)].map((m) => [m[1], m[2]]);
-    expect(cards.map((c) => c[0])).toEqual(["radio", "like-from-wheel", "more-colors"]);
-    for (const [item, title] of cards) expect((voteItems as Record<string, string>)[title!], title).toBe(item);
-    expect(text).toContain('<div class="fu" hidden><p>Which color first?</p>');
-    expect(text).not.toMatch(/local only|nothing is sent or stored|button class="vb sb"/);  // the old drawing-only votes are gone
-  });
-
-  it("votes through our server only, with the beta page's logic and a fresh bot check per vote", () => {
-    expect(votesJs).toMatch(/from "\.\.\/beta-page\/logic\.js"/);
-    expect(votesJs).toContain('import { loadTurnstile } from "./wire.js";');
-    expect(votesJs).toContain('api + "/v1/votes"');
-    expect(votesJs).toContain('post("/v1/vote", { item, human: token })');
-    expect(votesJs).not.toMatch(/innerHTML|https?:\/\/|MOCK|window\.fetch\s*=/);
+  it("has no What's next votes and no bug section (Jason, 12-30 and 12-31); the beta page keeps them", () => {
+    expect(text).not.toMatch(/What's next\?|id="next"|I'd love this/);
+    expect(text).not.toMatch(/Found a bug|bugc/);
   });
 });

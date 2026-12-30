@@ -9,10 +9,10 @@ import Testing
     static let names = ["1989", "24 Hours", "The Lamps"] + "ABCDEFGHIJKL".flatMap { c in (0..<8).map { "\(c)name \($0)" } }
     static let lists: [Screen] = [.artists, .albums, .tracks(playlist: Playlist.songsID), .tracks(playlist: Playlist.allSongsID)]
 
-    /// The iPhone with the switch on and `screen` open, each of `names` an artist, an album and a song.
+    /// The iPhone with `screen` open, each of `names` an artist, an album and a song.
     func state(_ screen: Screen, _ names: [String] = names, on: Bool = true, platform: Platform = .phone) -> AppState {
         var s = AlbumsFromAllTests().state(allRead: false, platform: platform)
-        s.newFastSpinOn = on
+        s.letterListsOff = !on
         fill(&s, names)
         s.stack.append(Frame(screen: screen))
         return s
@@ -141,10 +141,10 @@ import Testing
         }
         var s = lettered(.artists)
         send(&s, .reset)
-        #expect(s.letterUntil == 0 && s.newFastSpinOn)
-        s.newFastSpinOn = false
+        #expect(s.letterUntil == 0)
+        s.letterListsOff = true
         send(&s, .reset)
-        #expect(!s.newFastSpinOn)
+        #expect(s.letterListsOff)
     }
 
     /// A quiet read lands under the letter: fewer rows, then none.
@@ -189,25 +189,7 @@ import Testing
             for i in 0..<40 { rows = min(rows + speed.rows(at: 200 + Double(i) * 0.05), Self.names.count - 1) }
             #expect(off.top.sel == rows && mac.top.sel == rows && off.letterUntil == 0 && mac.letterUntil == 0)
         }
-        #expect(!Features(.mac).letterLists && !Features(.macStore).letterLists && !Features(.phone).letterLists)  // off: CLA-414
-    }
-
-    /// The iPhone as it ships: a fast turn in Songs, past the letters' trigger and with the thumb's own
-    /// marks, shows no letter box and moves rows by `WheelSpeed` only, there and back.
-    @Test func aFastTurnInSongsMovesRowsOnly() {
-        for screen in Self.lists {
-            var s = state(screen, on: false)
-            #expect(s.features == Features(.phone), "nothing is switched on for this test")
-            var speed = WheelSpeed(), sel = 0, now = 200.0
-            for (count, d) in [(60, 1), (45, -1)] {
-                for i in 0..<count {
-                    now += 0.02
-                    send(&s, .wheel(d), .wheelThumb(.moved), now: now)
-                    sel = clamp(sel + speed.rows(at: now) * d, 0, Self.names.count - 1)
-                    #expect(s.top.sel == sel && s.listLetter == nil && s.letterUntil == 0 && !s.lettersFollowThumb, "\(screen) \(d) \(i)")
-                }
-            }
-        }
+        #expect(!Features(.mac).letterLists && !Features(.macStore).letterLists && Features(.phone).letterLists)
     }
 
     // MARK: speed

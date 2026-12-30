@@ -64,10 +64,9 @@ public final class ShellImages: Sendable {
     private static func draw(_ metal: ShellMetal, size: CGSize, scale: CGFloat, ahead: Bool) -> CGImage? {
         let start = ContinuousClock.now
         let width = Int((size.width * scale).rounded()), height = Int((size.height * scale).rounded())
-        let light = ShellLight(metal, width: width, height: height, scale: scale,
+        let light = ShellLight(BL.paint(black: metal == .graphite, size: size), width: width, height: height, scale: scale,
                                corners: .of(width: size.width, height: size.height, scale: scale))
-        // sRGB, 4 bytes a pixel: the small grey format has another curve, and Graphite's dark
-        // edge would come out wrong.
+        // sRGB, 4 bytes a pixel, as the Mac's colors.
         guard let provider = CGDataProvider(data: light.pixels() as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,

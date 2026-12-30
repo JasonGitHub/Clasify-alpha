@@ -398,8 +398,8 @@ public struct AppState: Equatable, Sendable {
     public internal(set) var systemDark = false
     /// CLA-406: turns `Features.artistAlbums` off. Only tests set it.
     public var artistAlbumsOff = false
-    /// #1473, #1491: turns `Features.letterLists` and `Features.letterThumb` on. Only tests set it. A reset keeps it.
-    public var newFastSpinOn = false
+    /// #1473: turns `Features.letterLists` off. Only tests set it.
+    public var letterListsOff = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
@@ -414,12 +414,12 @@ public struct AppState: Equatable, Sendable {
     /// always Black on the Mac.
     public var wheelColor = WheelColor.black
     /// The iPhone's build (`Features.bodyBuild`). Invisible (the default) is today's device. The
-    /// Body list sets it; not saved yet. The skin draws `shownBuild`.
+    /// Body list sets it. The skin draws `shownBuild`.
     public var bodyBuild = BodyBuild.invisible
     /// The person's own build, which Custom shows. Kept while another build shows.
     public var custom = CustomBody()
-    /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
-    public var bodyBuildTest = false
+    /// CLA-408: turns `Features.bodyBuild` off. Only tests set it.
+    public var bodyBuildOff = false
     /// #1425: turns `Features.listFirst` off. Only tests set it.
     public var listFirstOff = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;

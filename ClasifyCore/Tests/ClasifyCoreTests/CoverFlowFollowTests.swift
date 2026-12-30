@@ -141,12 +141,12 @@ import Testing
         #expect(s.top.sel == 35, "the letter starts on the middle cover, with no step of its own")
         #expect(near(s.wheelFollow?.place, 35) && near(s.wheelShownPos(at: 201), drawn))  // no jump
         #expect(near(s.wheelShownPos(at: 201.5), 35, 0.0005))  // under the letter strip, on the middle cover
-        // While it shows, each 24 degrees is a letter step, as built.
-        let jump = AppState.letterJump(from: 35, by: 1, in: s.coverFlowAlbums)
+        // While it shows, each 24 degrees is a letter step. Here all albums have one letter, so
+        // the step goes on through its albums (#1491).
         turn(&s, 383, at: 201.2)
         #expect(s.top.sel == 35)
         turn(&s, 384, at: 201.3)
-        #expect(s.top.sel == jump && near(s.wheelFollow?.place, Double(jump)))
+        #expect(s.top.sel == 36 && near(s.wheelFollow?.place, 36))
     }
 
     @Test func lessThanACircleInASecondOrATurnBackShowsNoLetter() {
@@ -173,15 +173,16 @@ import Testing
         #expect(near(s.wheelShownPos(at: 203), Double(landed)))  // from the landing cover, no jump
     }
 
-    @Test func theLiftDuringTheLetterLeavesTheBuiltLetter() {
+    @Test func theLiftDuringTheLetterLeavesTheLetter() {
         var s = phoneFlow()
         for i in 1...15 { turn(&s, 24 * Double(i), at: 200 + Double(i) / 15) }
         let drawn = s.wheelShownPos(at: 201.01) ?? 0
         send(&s, .wheelFollowEnd, now: 201.01)  // just after the letter came
         #expect(s.letterUntil > 0 && s.wheelFollow?.liftedAt == 201.01)
         #expect(near(s.wheelShownPos(at: 201.01), drawn))  // the glide under the letter strip goes on
+        #expect(s.letterUntil == 201.5, "`.wheelThumb(.lifted)` ends it sooner")
         send(&s, .tick, now: 201.8)
-        #expect(s.wheelFollow == nil && s.letterUntil > 0)
+        #expect(s.wheelFollow == nil)
     }
 
     /// CTO Q1: Select, Play and MENU act on the cover nearest to the turn's place, and end the follow.

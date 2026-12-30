@@ -82,7 +82,7 @@ extension PocketSnapshotTests {
 
     func colorScreen(_ part: BodyColorPart, bar: BodyColorBar) -> AppState {
         var s = bodyMenu(.custom, custom: Self.blueOnGraphite, [.bodies, .customBody, .bodyColor(part)])
-        s.top.sel = bar.rawValue
+        s.top.sel = bar.rawValue + (part == .wheel ? 1 : 0)  // CLA-448: the ready colors are above the wheel's bars
         return s
     }
 
