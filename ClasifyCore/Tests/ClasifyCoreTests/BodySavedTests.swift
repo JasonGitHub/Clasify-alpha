@@ -11,7 +11,7 @@ import Testing
     func launch(_ store: FakeSettings, _ platform: Platform = .phone, on: Bool = true) -> AppState {
         var s = mainMenu()
         s.platform = platform
-        s.bodyBuildTest = on
+        s.bodyBuildOff = !on
         s.settings = Settings(from: store)
         return s
     }

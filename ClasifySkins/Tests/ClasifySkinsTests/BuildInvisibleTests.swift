@@ -16,7 +16,7 @@ extension PocketSnapshotTests {
     /// `state` with the switch on and `build` chosen; nil: the switch off, today's device.
     func with(_ build: BodyBuild?, _ state: AppState) -> AppState {
         var s = state
-        s.bodyBuildTest = build != nil
+        s.bodyBuildOff = build == nil
         s.bodyBuild = build ?? .invisible
         return s
     }
