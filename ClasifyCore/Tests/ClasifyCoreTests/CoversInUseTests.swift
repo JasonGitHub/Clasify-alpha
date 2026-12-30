@@ -22,6 +22,7 @@ import Testing
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
         send(&s, .wheel(1), .select, now: 150)
         #expect(s.top.screen == .coverFlow && s.top.sel == 20)
+        s.menuArt = []  // the main menu's first cover: `MenuCoverHeldTests`
         return s
     }
 
@@ -200,6 +201,7 @@ import Testing
         s.platform = .phone
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
         send(&s, .wheel(1), .select, now: 150)
+        s.menuArt = []  // the main menu's first cover: `MenuCoverHeldTests`
         var hold = CoverLeaveHold()
         let strip = hold.held(inUse: s.coversInUse(large: true, now: 0), now: 0)
         #expect(strip.count == 15)
