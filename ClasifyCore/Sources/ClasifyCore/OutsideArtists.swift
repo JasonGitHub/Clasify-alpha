@@ -25,6 +25,8 @@ extension AppState {
     public var artistRows: [Playlist] { albumLists.artistRows { makeArtistRows() } }
 
     private func makeArtistRows() -> [Playlist] {
+        // CLA-447: a library artist with no name (a person's own file) gives no row.
+        let artists = artists.filter { !$0.name.allSatisfy(\.isWhitespace) }
         guard albumsHaveAll, artistsLoaded, !outsideWaits else { return artists }
         let known = Set(artists.map { Album.SortKey($0.name).name })
         var seen: Set<String> = [], outside: [Playlist] = []
