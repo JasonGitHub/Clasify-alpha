@@ -94,55 +94,65 @@ import Testing
         }
     }
 
-    /// CLA-439: is a screen drawn one step of the clock behind the others? After each tick, `waits`
-    /// turns of 1/120 s, then the last time each moving side read. A side that is behind only with
-    /// one turn is a frame the test reads too early; one that stays behind is a fault the phone has too.
-    @Test(arguments: [1, 2, 4], [0.08, 0.15]) func allScreensReadTheSameClock(waits: Int, after: Double) async throws {
-        let slow = 1.2 / PushTiming.phone.time, sides = Sides()
-        let cover = try #require(PocketSnapshotTests.solidImage(red: 0.35, green: 0.55, blue: 0.75))
-        let stacks: [[Screen]] = [[.main], [.main, .artists], [.main, .artists, .albums]]
+    /// CLA-439, TEST ONLY: two lists lie over each other by up to 15 points after a second press. For
+    /// each picture: what each side computed, what its offset really used, and where the two lists'
+    /// edges are on the glass. With `effect` as today, and two other ways to draw the same offset.
+    @Test(arguments: [SlideCutWindowTests.Case.listInList, .listThenMenu], PushProbe.Way.allCases)
+    func whereTheOverlapComesFrom(what: SlideCutWindowTests.Case, way: PushProbe.Way) async throws {
+        let slow = Move.slowPush / PushTiming.phone.time, probe = PushProbe(way), sides = Sides()
+        let white = try #require(PocketSnapshotTests.solidImage(red: 1, green: 1, blue: 1))
         var state = PocketSnapshotTests().swipeLibrary().0
         state.setupDone = true
-        state.stack = stacks[0].map { Frame(screen: $0) }
-        let model = Move.Model(state: state, reduceMotion: false), driver = MoveDriver()
-        let window = TestWindow.open(size: Move.size, Scene(model: model, driver: driver, art: Artwork { _ in cover },
-                                                            push: 1.2, sides: sides))
+        state.stack = what.stacks[0].map { Frame(screen: $0) }
+        let model = Move.Model(state: SlideCutWindowTests.pick(state), reduceMotion: false), driver = MoveDriver()
+        let scene = SlideCutWindowTests.Scene(model: model, driver: driver, art: Artwork { _ in white })
+            .environment(\.pushProbe, probe)
+            .environment(\.moveTrace, MoveTraceSink(began: { _, _, _, _ in }, side: { sides.all.append($0) }))
+        let window = TestWindow.open(size: Move.size, scene)
         defer { window.orderOut(nil); window.close() }
-        func beat() async throws -> Double {
+        func beat() async throws {
             driver.tick(at: CACurrentMediaTime())
-            for _ in 0..<waits { try await BrightnessFadeTests.wait(1.0 / 120) }
-            return driver.clock.now
+            try await BrightnessFadeTests.wait(1.0 / 120)
         }
-        for _ in 0..<60 { _ = try await beat() }
+        for _ in 0..<60 { try await beat() }
+        let rest = try #require(CoverEdgeTests.windowImage(window))
+        let atRest = try #require(SlideCutWindowTests.line(rest), "no band at rest")
         let begun = CACurrentMediaTime()
-        var pressed = 0, before = driver.clock.now, ticks = 0
-        var behind: [String: (ticks: Int, most: Double)] = [:]
-        while CACurrentMediaTime() - begun < after * slow + 1.3 {
-            if pressed < 2, CACurrentMediaTime() - begun >= Double(pressed) * after * slow {
+        var pressed = 0, most = 0.0, pictures = 0
+        while CACurrentMediaTime() - begun < 0.08 * slow + Move.slowPush + 0.3 {
+            if pressed < 2, CACurrentMediaTime() - begun >= Double(pressed) * 0.08 * slow {
                 pressed += 1
-                model.state = Move.go(model.state, to: stacks[pressed])
+                model.state = SlideCutWindowTests.pick(Move.go(model.state, to: what.stacks[pressed]))
             }
-            sides.all.removeAll { $0.moving <= 0 }
-            let now = try await beat()
-            _ = CoverEdgeTests.windowImage(window)  // the same work as in the overlap test
-            if pressed == 2 {
-                ticks += 1
-                var last: [String: Double] = [:]
-                for s in sides.all where s.push && s.moving > 0 && (s.progress ?? 1) < 1 {
-                    last["\(s.seq) \(s.entering ? "in" : "out")"] = s.clockNow
-                }
-                for (name, read) in last where read < now - 1e-6 {
-                    let old = behind[name] ?? (0, 0)
-                    behind[name] = (old.ticks + 1, max(old.most, now - read))
-                }
+            sides.all = []; _ = probe.take()
+            try await beat()
+            let computed = sides.all, drawn = probe.take()
+            guard let image = CoverEdgeTests.windowImage(window) else { continue }
+            let late = probe.take()  // offsets that SwiftUI asked for only after the picture's wait
+            pictures += 1
+            let p = SlideCutWindowTests.Pixels(image), scale = Double(p.width) / Move.size.width
+            var runs: [String] = [], last = "", dark = 0.0
+            for x in 0..<p.width {
+                let kind = !p.red(x, atRest.row) ? "." : Double(p[x, atRest.row].g) < atRest.green * 0.75 ? "two" : "one"
+                if kind == "two" { dark += 1 / scale }
+                if kind != last { runs.append("\(kind)@\(Int(Double(x) / scale))"); last = kind }
             }
-            before = now
+            if pressed == 2 { most = max(most, dark) }
+            func text(_ list: [(name: String, part: Double, width: Double)]) -> String {
+                list.map { String(format: "%@ %.3f w%.0f", $0.name, $0.part, $0.width) }.joined(separator: ", ")
+            }
+            let body = computed.filter(\.push).map { (s: MoveSideSample) -> String in
+                let progress: Double = s.progress ?? -1, time: Double = (s.clockNow ?? begun) - begun
+                let name = "\(s.seq) \(s.entering ? "in" : "out")"
+                return name + String(format: " side %.3f p %.3f m %.2f t %.3f", s.side, progress, s.moving, time)
+            }.joined(separator: ", ")
+            let clock = Int((driver.clock.now - begun) * 1000)
+            print("slide cut why: \(what.rawValue) \(way.rawValue) clock \(clock) ms press \(pressed) "
+                  + "| glass \(runs.joined(separator: " ")) | body \(body) | offset \(text(drawn)) | late \(text(late))")
         }
-        print("slide cut clock: \(waits) turns, press after \(after) s, \(ticks) ticks, last at \(before - begun); behind: "
-              + behind.sorted { $0.key < $1.key }.map { String(format: "%@ on %d ticks, at most %.0f ms", $0.key, $0.value.ticks, $0.value.most * 1000) }
-                .joined(separator: "; "))
-        #expect(ticks > 5)
-        #expect(behind.isEmpty, "\(waits) turns: a side is behind the clock")
+        print("slide cut why: \(what.rawValue) \(way.rawValue): \(pictures) pictures, most two lists \(Int(most)) points")
+        #expect(pictures > 5)
+        #expect(most < 4, "\(what) \(way): two lists on \(Int(most)) points")
     }
 
     /// A film of a fast MENU for a person to look at: one picture for each 1/60 s of the real push.
