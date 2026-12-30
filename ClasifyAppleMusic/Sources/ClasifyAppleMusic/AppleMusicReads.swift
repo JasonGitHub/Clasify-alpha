@@ -19,23 +19,24 @@ public enum AppleMusicReads {
     /// song that neither read found. Throws the first read's error when no read found it and a
     /// read failed, so "not found" and "could not read" stay apart (library sync fix A).
     static func song(_ id: String) async throws -> Song? {
+        var failure: (any Error)?
+        do { if let song = try await librarySong(id) { return song } } catch { failure = error }
+        do { if let song = try await catalogSong(id) { return song } } catch { failure = failure ?? error }
+        if let failure { throw failure }
+        return nil
+    }
+
+    /// `song(_:)`'s two reads: the user's library, and the catalog (the network).
+    static func librarySong(_ id: String) async throws -> Song? {
         guard let itemID = AppleMusicID.itemID(id, prefix: AppleMusicID.songPrefix) else { return nil }
         var library = MusicLibraryRequest<Song>()
         library.filter(matching: \.id, equalTo: itemID)
-        var failure: (any Error)?
-        do {
-            if let song = try await library.response().items.first { return song }
-        } catch {
-            failure = error
-        }
-        let catalog = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: itemID)
-        do {
-            if let song = try await catalog.response().items.first { return song }
-        } catch {
-            failure = failure ?? error
-        }
-        if let failure { throw failure }
-        return nil
+        return try await library.response().items.first
+    }
+
+    static func catalogSong(_ id: String) async throws -> Song? {
+        guard let itemID = AppleMusicID.itemID(id, prefix: AppleMusicID.songPrefix) else { return nil }
+        return try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: itemID).response().items.first
     }
 
     /// The catalog ID of a library song, or nil. MusicKit keeps it only in the play

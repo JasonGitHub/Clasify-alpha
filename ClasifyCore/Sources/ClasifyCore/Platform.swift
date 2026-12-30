@@ -76,9 +76,8 @@ public struct Features: Equatable, Sendable {
     /// `AppState.artistAlbumsOff`.
     public var artistAlbums: Bool
     /// #1473 (Jason "ok build it" 22:37 JST 12-28): a fast wheel turn (`FastSpin.phoneLists`) jumps
-    /// by letter in Artists, Albums and Songs. The phone only. Off since
-    /// 2026-12-30 (Jason's OK 00:07 JST) until the cause of the mixed row text (CLA-414) is fixed. Tests
-    /// turn it on with `AppState.newFastSpinOn`.
+    /// by letter in Artists, Albums and Songs. The phone only. Tests turn it off with
+    /// `AppState.letterListsOff`.
     public var letterLists: Bool
     /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
@@ -129,9 +128,7 @@ public struct Features: Equatable, Sendable {
     /// CLA-369 (Jason "Ok" 21:30 JST 12-17): the wheel turn that starts Cover Flow's big letter.
     /// The phone: one full circle in one go (`FastSpin.phone`); the Mac: as before (`FastSpin.mac`).
     public var fastSpin: FastSpin
-    /// #1491: how the big letter follows the thumb. Nil on the Mac, and on the iPhone since
-    /// 2026-12-30 (as `letterLists`): Cover Flow's letter then works as in the store, one letter per
-    /// step for `letterTime`. Tests turn it on with `AppState.newFastSpinOn`.
+    /// #1491: how the big letter follows the thumb. Nil on the Mac.
     public var letterThumb: LetterThumb?
     /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
     /// the wheel (`WheelFollow`). The phone only.
@@ -152,8 +149,8 @@ public struct Features: Equatable, Sendable {
     /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
     public var wheelColor: Bool
     /// CLA-408 (Jason "lets build it" 23:23 JST 12-26): the device draws its build (`BodyBuild`),
-    /// not the wheel's color. Off for everyone; tests turn it on with `AppState.bodyBuildTest`. No
-    /// Settings row and no saved value yet: Jason is still shaping the menu. The phone only.
+    /// not the wheel's color. Settings has the Body row, and the Wheel group no Color row. The
+    /// phone only; tests turn it off with `AppState.bodyBuildOff`.
     public var bodyBuild: Bool
     /// Designer 3's haptics test build spec (Jason 👍 00:48 JST 12-19): Settings › Wheel ›
     /// Haptics sets the taps (`HapticsLevel`), and Clicker the sound only. The phone only; the
@@ -186,6 +183,9 @@ public struct Features: Equatable, Sendable {
     /// the picture stored with it (`OwnCovers`). A server cover goes first. The phone only: the
     /// Mac's own path (`LibraryCovers`) stays as it is.
     public var ownCovers: Bool
+    /// CLA-438 (Jason's OK 14:54 JST 2026-12-30): at the app's open, the player gets the last run's
+    /// song ready before Play (`OpenPrepare`). The phone only.
+    public var openPrepare: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -209,8 +209,8 @@ public struct Features: Equatable, Sendable {
         audioBadge = !mac
         darkMode = !mac
         artistAlbums = !mac
-        letterLists = false
-        bodyBuild = false
+        letterLists = !mac
+        bodyBuild = !mac
         keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
@@ -226,7 +226,7 @@ public struct Features: Equatable, Sendable {
         coverFlowTiny = !mac
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
-        letterThumb = nil
+        letterThumb = mac ? nil : LetterThumb()
         coverFlowFollow = !mac
         offlineMode = !mac
         messageMarks = !mac
@@ -240,6 +240,7 @@ public struct Features: Equatable, Sendable {
         founderEdition = !mac
         listFirst = !mac
         ownCovers = !mac
+        openPrepare = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -271,8 +272,8 @@ extension AppState {
     public var features: Features {
         var features = Features(platform)
         if artistAlbumsOff { features.artistAlbums = false }
-        if platform == .phone && bodyBuildTest { features.bodyBuild = true }
-        if platform == .phone && newFastSpinOn { (features.letterLists, features.letterThumb) = (true, LetterThumb()) }
+        if bodyBuildOff { features.bodyBuild = false }
+        if letterListsOff { features.letterLists = false }
         if listFirstOff { features.listFirst = false }
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features

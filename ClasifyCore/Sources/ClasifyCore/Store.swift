@@ -12,6 +12,9 @@ public protocol Player: AnyObject {
     /// CLA-331: the same load, starting at `at` seconds (nil: the start), so no sound comes from
     /// before that place. The default loads, then seeks.
     func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int)
+    /// CLA-438: the app opened and shows this song paused. The engine may get it ready, so a later
+    /// load of it starts faster. It plays and reports nothing. The default does nothing.
+    func prepareAtOpen(trackID: String, context: String?, at: Double?)
     func pause()
     func resume()
     func stop()
@@ -38,6 +41,7 @@ extension Player {
         load(trackID: trackID, context: context, autoplay: autoplay, generation: generation)
         if let at, at > 0 { seek(to: at, generation: generation) }
     }
+    public func prepareAtOpen(trackID: String, context: String?, at: Double?) {}
     public func setActive(_ on: Bool) {}
     public func quit() {}
 }
@@ -734,6 +738,7 @@ public final class Store {
             player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
         case .loadAt(let id, let context, let at, let gen):  // CLA-331
             player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
+        case .prepareAtOpen(let id, let context, let at): player.prepareAtOpen(trackID: id, context: context, at: at)
         case .pause: player.pause()
         case .resume: player.resume()
         case .stop: player.stop()

@@ -14,7 +14,7 @@ import Testing
 
     @Test func onlyThePhoneHasTheRowLastInTheWheelGroup() {
         #expect(Features(.phone).haptics && !Features(.mac).haptics && !Features(.macStore).haptics)
-        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])
+        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.clicker, .haptics])
         #expect(!phone().rows(for: Frame(screen: .settings)).contains(.haptics))
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.haptics))
     }

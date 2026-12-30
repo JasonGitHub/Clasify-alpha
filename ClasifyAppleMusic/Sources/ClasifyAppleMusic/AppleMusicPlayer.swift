@@ -29,6 +29,14 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
     /// load's queue keeps to, read from the store when the list is read; nil online. The phone
     /// sets it; on the Mac it stays nil.
     public var downloadedNow: () -> DownloadedSet? = { nil }
+    /// CLA-438: why the app's open must not prepare a song now. The phone sets it.
+    public var openPrepareBlock: () -> OpenPrepare.Block? = { .switchOff }
+    private let openHold = OpenPrepare()
+    /// The place in the song that the open set.
+    private var openAt = 0.0
+    /// CLA-438 (log only): when the run's first load came, and whether its line is written.
+    private var firstPress: ContinuousClock.Instant?
+    private var pressLogged = false
     /// The generation of the newest load, seek, next or prev. Every report carries it.
     var generation = 0
     /// Bumped by each load and stop. A load that is not the newest stops at its next step.
@@ -153,76 +161,150 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
         #endif
         let id = loadID
         log.add("player load \(id) track \(trackID) list \(context.map(ClasifyCore.Playlist.logName) ?? "-") autoplay \(autoplay)" + (at.map { " at \(Int($0)) s" } ?? ""))
+        // CLA-438: the queue that the app's open prepared, if it is for this song and still there.
+        let opened = openHold.claim(.init(track: trackID, list: context)) { [weak self] in
+            guard let self else { return false }
+            return self.engine.isPreparedToPlay && self.engine.currentEntry != nil && self.downloadedNow() == self.offlineSet
+        }
+        if firstPress == nil { firstPress = .now }
         // CLA-243: the player as the new load finds it (error 6 came after a dead queue).
         if hasQueue { log.add("player load \(id) before the new queue: \(playerNow())") }
         Task {
-            let started = ContinuousClock.now
-            // CLA-202: the list first. A playlist song that is not in the library can carry an ID
-            // that neither read by ID knows (seen on the iPhone), but its row in the list is the
-            // song itself, with the store ID the library gave it. The read by ID is the fallback.
-            var tracks: [Song]?
-            if let context { tracks = await engine.songs(for: context) }
-            log.add("player load \(id) list read " + (context == nil ? "none" : tracks.map { "\($0.count) songs" } ?? "failed")
-                + " in \(PlayLog.ms(since: started)) ms")
+            // CLA-438: the song that the app's open prepared, or the load as always.
+            let ready = await opened?() ?? false
             guard id == loadID else { return }
-            // CLA-365 PR B: offline with a known downloaded set, the queue (and so its top-ups)
-            // holds the downloaded songs and the picked one only.
-            let set = downloadedNow()
-            if let set, let read = tracks {
-                let keep = set.queueRows(read.map { (id: engine.storeID($0), catalog: engine.catalogID($0)) }, picked: trackID)
-                tracks = keep.map { read[$0] }
-                log.add("player load \(id) offline queue: \(keep.count) of \(read.count) songs")
+            if ready {
+                queueSetBy = id
+            } else {
+                switch await fillQueue(id, trackID: trackID, context: context, live: { id == self.loadID }) {
+                case .set: break
+                case .old: return
+                case .failed(let note): return fail("That song can’t play here", id: id, load: true, note: note)
+                }
             }
-            (whole, offlineSet, offlineWait) = (nil, set, nil)  // CLA-396: set again below with the queue
-            let list = tracks?.map { (id: engine.storeID($0), keys: engine.keys($0)) } ?? []
-            if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
-                setQueue(tracks, ids: list.map { $0.id }, from: row, load: id)
-                whole = (queueSongs, queueIDs, queueOrder)  // CLA-396: the list the offline filter starts from
+            await start(id, trackID: trackID, at: at, opened: ready)
+        }
+    }
+
+    /// What `fillQueue` did: the queue is set, a newer load or a stop came, or no song was found.
+    private enum Fill { case set, old, failed(EngineNote?) }
+
+    /// Reads the song's list (else the song) and sets the queue for load `id`. After each wait it
+    /// asks `live`, and touches nothing once that is false. CLA-438: the app's open uses it too.
+    private func fillQueue(_ id: Int, trackID: String, context: String?, live: @MainActor () -> Bool) async -> Fill {
+        let started = ContinuousClock.now
+        // CLA-202: the list first. A playlist song that is not in the library can carry an ID
+        // that neither read by ID knows (seen on the iPhone), but its row in the list is the
+        // song itself, with the store ID the library gave it. The read by ID is the fallback.
+        var tracks: [Song]?
+        if let context { tracks = await engine.songs(for: context) }
+        log.add("player load \(id) list read " + (context == nil ? "none" : tracks.map { "\($0.count) songs" } ?? "failed")
+            + " in \(PlayLog.ms(since: started)) ms")
+        guard live() else { return .old }
+        // CLA-365 PR B: offline with a known downloaded set, the queue (and so its top-ups)
+        // holds the downloaded songs and the picked one only.
+        let set = downloadedNow()
+        if let set, let read = tracks {
+            let keep = set.queueRows(read.map { (id: engine.storeID($0), catalog: engine.catalogID($0)) }, picked: trackID)
+            tracks = keep.map { read[$0] }
+            log.add("player load \(id) offline queue: \(keep.count) of \(read.count) songs")
+        }
+        (whole, offlineSet, offlineWait) = (nil, set, nil)  // CLA-396: set again below with the queue
+        let list = tracks?.map { (id: engine.storeID($0), keys: engine.keys($0)) } ?? []
+        if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
+            setQueue(tracks, ids: list.map { $0.id }, from: row, load: id)
+            whole = (queueSongs, queueIDs, queueOrder)  // CLA-396: the list the offline filter starts from
+            queueWhole = Array(queueSongs.indices)
+            queued = QueueMatch(list)
+            log.add("player load \(id) queue \(tracks.count) songs from row \(row)")
+        } else {
+            let found: Song?
+            do {
+                do {
+                    found = try await engine.song(trackID)
+                } catch {
+                    // Library sync fix B: one more try after a read that failed, not after "not
+                    // found". Only the last error goes to the timeline.
+                    try? await Task.sleep(for: .seconds(PlayerTimes.retryWait))
+                    guard live() else { return .old }
+                    found = try await engine.song(trackID)
+                }
+            } catch {
+                log.add("player load \(id) read by ID failed: \(Self.describe(error))")
+                // Library sync fix A: a read that failed is not "not found". Its code and domain
+                // go to the timeline, never its message.
+                let error = error as NSError
+                return .failed(.musicKitRead(code: error.code, domain: error.domain))
+            }
+            guard let song = found else { return .failed(nil) }
+            guard live() else { return .old }
+            if let tracks, let start = QueueMatch.start(of: trackID, keys: engine.keys(song), in: list) {
+                setQueue(tracks, ids: list.map { $0.id }, from: start.index, load: id)
+                whole = (queueSongs, queueIDs, queueOrder)  // CLA-396
                 queueWhole = Array(queueSongs.indices)
                 queued = QueueMatch(list)
-                log.add("player load \(id) queue \(tracks.count) songs from row \(row)")
+                log.add("player load \(id) read by ID, queue \(tracks.count) songs from row \(start.index)")
             } else {
-                let found: Song?
-                do {
-                    do {
-                        found = try await engine.song(trackID)
-                    } catch {
-                        // Library sync fix B: one more try after a read that failed, not after "not
-                        // found". Only the last error goes to the timeline.
-                        try? await Task.sleep(for: .seconds(PlayerTimes.retryWait))
-                        guard id == loadID else { return }
-                        found = try await engine.song(trackID)
-                    }
-                } catch {
-                    log.add("player load \(id) read by ID failed: \(Self.describe(error))")
-                    // Library sync fix A: a read that failed is not "not found". Its code and domain
-                    // go to the timeline, never its message.
-                    let error = error as NSError
-                    return fail("That song can’t play here", id: id, load: true,
-                                note: .musicKitRead(code: error.code, domain: error.domain))
-                }
-                guard let song = found else { return fail("That song can’t play here", id: id, load: true) }
-                guard id == loadID else { return }
-                if let tracks, let start = QueueMatch.start(of: trackID, keys: engine.keys(song), in: list) {
-                    setQueue(tracks, ids: list.map { $0.id }, from: start.index, load: id)
-                    whole = (queueSongs, queueIDs, queueOrder)  // CLA-396
-                    queueWhole = Array(queueSongs.indices)
-                    queued = QueueMatch(list)
-                    log.add("player load \(id) read by ID, queue \(tracks.count) songs from row \(start.index)")
-                } else {
-                    setQueue([song], ids: [trackID], from: 0, load: id)  // not in the list: plays alone
-                    queued = QueueMatch([(id: trackID, keys: engine.keys(song))])
-                    log.add("player load \(id) read by ID, queue the one song \(engine.songTitle(song))")
-                }
+                setQueue([song], ids: [trackID], from: 0, load: id)  // not in the list: plays alone
+                queued = QueueMatch([(id: trackID, keys: engine.keys(song))])
+                log.add("player load \(id) read by ID, queue the one song \(engine.songTitle(song))")
             }
-            await start(id, trackID: trackID, at: at)
+        }
+        return .set
+    }
+
+    /// CLA-438: gets the last run's song ready before Play, as load 0. `OpenPrepare` has the rules.
+    public func prepareAtOpen(trackID: String, context: String?, at: Double?) {
+        // Asked again after the list read, which can take half a second.
+        let block: @MainActor () -> OpenPrepare.Block? = { [weak self] in
+            guard let self, !self.hasQueue else { return .loaded }
+            return self.downloadedNow() != nil ? .offline : self.openPrepareBlock()
+        }
+        openHold.begin(.init(track: trackID, list: context), blocked: loading ? .loaded : block()) { [weak self] live in
+            guard let self, case .set = await self.fillQueue(0, trackID: trackID, context: context, live: {
+                guard live() else { return false }
+                guard let block = block() else { return true }
+                self.log.add("open prepare: stopped, \(block.rawValue)")
+                return false
+            }) else { return false }
+            do { try await self.engine.prepareToPlay() } catch {
+                self.log.add("open prepare: \(Self.describe(error))")
+                return false
+            }
+            guard live() else { return false }
+            if self.openHold.isHeld, self.engine.status == .playing {  // no Play was pressed
+                self.log.add("open prepare: the player started by itself, paused")
+                self.engine.pause()
+            }
+            if let at { self.engine.playbackTime = at }
+            self.openAt = at ?? 0
+            self.log.add("open prepare: status \(self.engine.status), entries \(self.engine.entries.count)")
+            self.watchOpen()
+            return true
+        }
+    }
+
+    /// CLA-438: while the prepared song waits for Play, one look a second for a start that the app
+    /// did not ask for (`OpenPrepare.outside`).
+    private func watchOpen() {
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let ms = self.openHold.readyMs else { return }
+                guard self.engine.status == .playing else { continue }
+                let what = OpenPrepare.outside(msSinceReady: ms)
+                self.log.add("open prepare: playing with no Play in the app, \(ms) ms after ready: \(what)")
+                if what == .adopt { self.send(.transport(.playPause)) }
+                if self.openHold.isHeld { self.engine.pause() }  // the app did not take it
+                if what == .adopt { return }
+            }
         }
     }
 
     /// Prepares and plays the queue that `setQueue` set, for load `id`, then runs what came
     /// during it: a stop, a pause, Next and Prev, a seek. CLA-233: a requeue starts its new
-    /// queue here too, at `time`.
-    func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
+    /// queue here too, at `time`. CLA-438: `opened`, the app's open prepared the queue already.
+    func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil, opened: Bool = false) async {
         hasQueue = true  // `setQueue` set Repeat before the queue
         let preparing = ContinuousClock.now
         let song = queueSongs.indices.contains(queueFirst) ? queueSongs[queueFirst] : nil  // CLA-321 (log only)
@@ -232,16 +314,18 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
                                            network: NetworkPathLog.shared.line, app: AppActiveLog.shared.line,
                                            checkInFlight: engine.checksInFlight > 0))
         do {
-            try await engine.prepareToPlay()
+            if opened { engine.setModes(repeatMode) } else { try await engine.prepareToPlay() }
             log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms, \(playerNow())")
             if engine.currentEntry == nil {  // CLA-326 (log only)
                 log.add("player load \(id) no current entry after the prepare: status \(engine.status), "
                     + "entries \(engine.entries.count)")
             }
             guard id == loadID else { return }
-            if let time {
+            // CLA-438: the open set the place already, unless a scrub moved it since.
+            let place = opened ? (abs((time ?? 0) - openAt) < 1 ? nil : time ?? 0) : time
+            if let place {
                 let setting = ContinuousClock.now
-                engine.playbackTime = time
+                engine.playbackTime = place
                 log.add("player load \(id) place set \(PlayLog.ms(since: setting)) ms")  // CLA-353 (log only)
             }
             if wantsPlay {
@@ -256,6 +340,12 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
             if let song { Task { await self.engine.afterStart(id, song, failed: false) } }  // CLA-321 (log only), after the start
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
+            if opened, id == loadID {  // CLA-438: the prepared queue went bad while it waited: a new one, as always
+                log.add("open prepare: play failed, a new queue")
+                setQueue(queueSongs, ids: queueIDs, from: queueFirst, load: id)
+                syncWhole()
+                return await start(id, trackID: trackID, at: time)
+            }
             log.add(queueFacts())  // CLA-242
             log.add(Self.startFailed(id, ms: PlayLog.ms(since: preparing), error))  // CLA-321
             if let song { Task { await self.engine.afterStart(id, song, failed: true) } }  // CLA-321 (log only), after the failure
@@ -339,6 +429,7 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
         moveWatch = nil  // CLA-344 (log only)
         heldSince = nil  // CLA-318 log: no polls run while stopped (Codex on #865)
         dropSeek("a stop")
+        if openHold.drop(), !hasQueue { engine.stop() }  // CLA-438: a prepared song goes too
         guard hasQueue else { return }
         engine.stop()
         poller?.invalidate()
@@ -553,6 +644,10 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
         }
         let status = engine.status
         let playing = status == .playing
+        if playing, let press = firstPress, !pressLogged {  // CLA-438 (log only): the run's first song
+            pressLogged = true
+            log.add("press to playing \(PlayLog.ms(since: press)) ms (a look each 500 ms), open prepare \(openHold.used)")
+        }
         logInterrupted(status)  // CLA-325 (log only)
         watchMove(status)  // CLA-344 (log only)
         logEntries(status)  // CLA-352 (log only)
