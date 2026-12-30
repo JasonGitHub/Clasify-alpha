@@ -44,7 +44,7 @@ const step = (d) => { moved = performance.now(); scene(Math.max(0, Math.min(N - 
 // A trackpad keeps sending ever smaller events after the fingers lift. They belong to the same push and move nothing.
 let before = -1e4, prev = 0, sign = 0, spent = false, sum = 0, low = 0, peak = 0;
 addEventListener("wheel", (e) => {
-  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
+  if (still || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
   const t = performance.now(), d = Math.sign(e.deltaY), px = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? innerHeight : 1), gap = t - before, since = t - moved;
   const fresh = d !== sign || gap > 420 || (gap > 160 && px >= prev)
     || (since > 380 && px > low * 1.8 + 6)                     // a second push while the first one fades
@@ -54,7 +54,6 @@ addEventListener("wheel", (e) => {
   if (px >= peak) low = peak = px; else low = Math.min(low, px);
   if (!inside()) { spent = true; return; }
   if (!spent && free(d)) return;
-  if (still) return;
   if (e.cancelable) e.preventDefault();
   if (spent) return;
   sum += px; if (sum < 4) return;
@@ -83,7 +82,7 @@ let idle = 0;
 addEventListener("scroll", () => {
   dark(); const t = performance.now();
   if (t - ours > 100 && t - before > 250) scene(Math.max(0, Math.min(N - 1, Math.round(scrollY / unit))));
-  clearTimeout(idle); idle = setTimeout(put, 200);
+  clearTimeout(idle); if (!still) idle = setTimeout(put, 200);  // reduced motion: the page scrolls by itself, with no snap
 }, { passive: true });
 texts.forEach((t, i) => t.addEventListener("click", () => { if (i === now + 1) step(1); }));
 const W = [["black", "Black", "#2a2a2c"], ["silver", "Silver", "#cfd1d6"], ["red", "Red", "#a3121d"], ["burgundy", "Burgundy", "#5d1a28"], ["midnight", "Midnight", "#27313f"], ["deep-blue", "Deep Blue", "#323c5e"], ["cosmic-orange", "Cosmic Orange", "#c0661f"]];
