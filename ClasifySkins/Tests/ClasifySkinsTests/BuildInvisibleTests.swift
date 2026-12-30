@@ -178,5 +178,5 @@ extension PocketSnapshotTests {
         }
     }
 
-    static func buildName(_ build: BodyBuild) -> String { build.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") }
+    static func buildName(_ build: BodyBuild) -> String { build.title.lowercased().replacingOccurrences(of: " ", with: "-") }
 }

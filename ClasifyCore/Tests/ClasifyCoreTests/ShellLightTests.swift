@@ -2,98 +2,88 @@ import Foundation
 import Testing
 @testable import ClasifyCore
 
-/// CLA-408: the metal shells' light against the numbers of Designer 2's body-build-spec.md.
+/// CLA-445: the metal shells' drawing, with simple numbers. The Mac's own numbers and drawing are
+/// compared in the skins' `ShellLightSnapshotTests`.
 @Suite struct ShellLightTests {
-    /// The Pro Max.
-    static func proMax(_ metal: ShellMetal) -> ShellLight {
-        ShellLight(metal, width: 1320, height: 2868, scale: 3, corners: ScreenCorners(62))
+    static func grey(_ at: Double, _ tone: Double, _ opacity: Double = 1) -> ShellPaint.Stop {
+        .init(at: at, red: tone, green: tone, blue: tone, opacity: opacity)
+    }
+    /// A flat body with nothing over it, and a 2 by 2 pixel grain tile of 1 point with no opacity.
+    static func flat(_ tone: Double) -> ShellPaint {
+        ShellPaint(tone: [grey(0, tone), grey(1, tone)], side: [grey(0, 0, 0)], line: [grey(0, 0, 0)],
+                   edge: 0, tile: [UInt8](repeating: 0, count: 16), tilePoints: 1, grain: 0)
+    }
+    static func light(_ paint: ShellPaint, corners: ScreenCorners = ScreenCorners(0), scale: Double = 2) -> ShellLight {
+        ShellLight(paint, width: 200, height: 400, scale: scale, corners: corners)
+    }
+    static func near(_ a: Float, _ b: Double) -> Bool { abs(Double(a) - b) < 0.01 }
+
+    /// Each layer's gradient has straight lines between its stops, and the black ones darken.
+    @Test func theLayersFollowTheirStops() {
+        var paint = Self.flat(0)
+        paint.tone = [.init(at: 0, red: 1, green: 0.5, blue: 0, opacity: 1), .init(at: 0.5, red: 0, green: 0.5, blue: 1, opacity: 1)]
+        paint.side = [Self.grey(0.5, 0, 0), Self.grey(1, 0, 0.4)]
+        paint.line = [Self.grey(0, 0, 0.5), Self.grey(0.25, 0, 0)]
+        let light = Self.light(paint)
+        // Row 199.5 of 400: at 0.49875 of the height. Column 0: no side shade. Row 0: half as light.
+        let red: Double = 255 * (1 - 0.49875 / 0.5)
+        #expect(Self.near(light.color(0, 199).x, red) && Self.near(light.color(0, 199).y, 127.5))
+        #expect(Self.near(light.color(0, 399).z, 255) && Self.near(light.color(0, 399).x, 0), "flat after the last stop")
+        let across: Double = (150.5 / 200 - 0.5) / 0.5, shaded: Double = 255 * (1 - 0.4 * across)
+        #expect(Self.near(light.color(150, 300).z, shaded))
+        let down: Double = 0.00125 / 0.25, lined: Double = 127.5 * (0.5 + 0.5 * down)
+        #expect(Self.near(light.color(0, 0).y, lined))
     }
 
-    /// Far from every edge, Silver is the table by v, smoothed. Between the stops the table is
-    /// straight, so there the smoothing changes nothing.
-    @Test func silversMiddleFollowsTheTable() {
-        let light = Self.proMax(.silver)
-        for (v, tone) in [(0.15, 210.0), (0.40, 226), (0.62, 228.3), (0.74, 207), (0.86, 178)] {
-            #expect(abs(light.tone(660, Int(v * 2868)) - tone) < 1.6, "v \(v)")
-        }
-        // The light leans: the right side is .16 of the height ahead of the left.
-        #expect(abs(light.tone(330, Int(0.44 * 2868)) - light.tone(990, Int(0.36 * 2868))) < 0.5)
+    /// The edge line is 1 point wide on every side, square on an SE, and follows a round corner.
+    @Test func theEdgeLineIsOnePointAndFollowsTheCorner() {
+        var paint = Self.flat(0.4)
+        paint.edge = 0.2
+        let (dark, full) = (0.8 * 102, 102.0)
+        let square = Self.light(paint)
+        for (x, y) in [(1, 200), (198, 200), (100, 1), (100, 398), (1, 1), (198, 398)] { #expect(Self.near(square.color(x, y).x, dark), "\(x),\(y)") }
+        for (x, y) in [(2, 200), (197, 200), (100, 2), (100, 397), (2, 2), (197, 397)] { #expect(Self.near(square.color(x, y).x, full), "\(x),\(y)") }
+        // 40 pixels of radius on the right only. On its diagonal the line ends 2 + 38 x .2929 = 13.1 pixels in.
+        let duo = Self.light(paint, corners: ScreenCorners(left: 0, right: 20))
+        for (x, y) in [(2, 2), (2, 397), (185, 14), (185, 385), (197, 200)] { #expect(Self.near(duo.color(x, y).x, full), "\(x),\(y)") }
+        for (x, y) in [(1, 1), (188, 11), (188, 388), (198, 200)] { #expect(Self.near(duo.color(x, y).x, dark), "\(x),\(y)") }
     }
 
-    @Test func silversEdgeIsDarkAndNeverUnder60() {
-        let light = Self.proMax(.silver)
-        let y = Int(0.40 * 2868)
-        for points in [2.0, 8.67, 20, 40, 76.7] {
-            let x = Int(points * 3), d = (Double(x) + 0.5) / 3, t = min(d / 76.7, 1), s = t * t * (3 - 2 * t)
-            let v = (Double(y) + 0.5) / 2868 + 0.16 * ((Double(x) + 0.5) / 1320 - 0.5)
-            let expected = 214 + 24 * (v - 0.25) / 0.30 - 42 * pow(1 - s, 1.6) - 88 * exp(-d / 8.67)
-            #expect(abs(light.tone(x, y) - expected) < 1, "\(points) points in")
+    /// The grain is CSS `overlay`, starts inside the edge line, keeps its size and repeats.
+    @Test func theGrainIsAnOverlayThatRepeats() {
+        // One white, half opaque pixel in a clear tile of 2 by 2 pixels.
+        func grained(_ tone: Double) -> ShellPaint {
+            var paint = Self.flat(tone)
+            paint.tile.replaceSubrange(0..<4, with: [128, 128, 128, 128])
+            paint.grain = 0.5
+            return paint
         }
-        #expect(light.tone(660, 2867) == 60)
-        #expect(light.tone(0, 2867) == 60)
+        let o: Double = 0.5 * 128 / 255
+        for (tone, over) in [(0.2, 0.4), (0.8, 1.0)] {  // white over: 2a, and 1 - 2(1 - a)(1 - 1)
+            let light = Self.light(grained(tone))
+            let plain: Double = 255 * tone, mixed: Double = plain + 255 * o * (over - tone)
+            #expect(Self.near(light.color(2, 2).x, mixed))
+            #expect(light.color(2, 2) == light.color(100, 200) && light.color(2, 2) == light.color(4, 2))
+            #expect(Self.near(light.color(3, 2).x, plain) && Self.near(light.color(2, 3).x, plain))
+            #expect(Self.near(light.color(0, 0).x, plain), "none on the edge line")
+        }
+        // At 3 pixels a point the tile is 3 pixels wide.
+        let three = Self.light(grained(0.2), scale: 3)
+        #expect(three.color(3, 3) == three.color(6, 3) && three.color(3, 3) == three.color(3, 9))
+        #expect(three.color(3, 3).x > three.color(5, 5).x)
     }
 
-    @Test func graphiteFollowsItsTables() {
-        let light = Self.proMax(.graphite)
-        func dark(_ tone: Double) -> Double {
-            tone < 118 ? 12 + (tone - 88) * 12 / 30 : tone < 175 ? 24 + (tone - 118) * 16 / 57
-                : tone < 210 ? 40 + (tone - 175) * 18 / 35 : 58 + (tone - 210) * 22 / 28
-        }
-        // The middle: half left, half right.
-        for (part, both) in [(0.25, 214.0), (0.50, 233), (0.65, 218), (0.80, 189.5), (0.90, 140)] {
-            #expect(abs(light.tone(660, Int(part * 2868)) - dark(both)) < 0.5, "\(part)")
-        }
-        // The left edge at half height (tone 235), mixed toward 88.
-        for (points, amount) in [(3.0, 0.80), (9, 0.47), (18, 0.22), (30, 0.04), (36, 0)] {
-            #expect(abs(light.tone(Int(points * 3), 1434) - dark(235 + (88 - 235) * amount)) < 1.2, "\(points) points in")
-        }
-        #expect(light.tone(660, 0) >= 12 && light.tone(660, 0) < 15)
-    }
-
-    /// The dark edge follows the round corner; an SE's is square; the Duo's left is nearly square.
-    @Test func theEdgeFollowsTheCorner() {
-        for metal in ShellMetal.allCases {
-            let round = Self.proMax(metal)
-            // On the corner's arc, 45 degrees: 62 x (1 - .7071) = 18.2 points from both edges.
-            #expect(abs(round.tone(55, 55) - round.tone(0, 300)) < 4, "\(metal)")
-            let se = ShellLight(metal, width: 750, height: 1334, scale: 2, corners: .of(width: 375, height: 667, scale: 2))
-            #expect(se.tone(36, 36) > round.tone(55, 55) + 10, "\(metal)")
-            let duo = ShellLight(metal, width: 1398, height: 2034, scale: 3, corners: .of(width: 466, height: 678, scale: 3))
-            #expect(duo.tone(52, 52) > duo.tone(1397 - 52, 52) + 10, "\(metal)")
-        }
-    }
-
-    /// Designer 2's rule for square corners (square-corner.py): no diagonal line on an SE or on the
-    /// Duo's left. Across the diagonal the tone bends no more than next to it. The old rule, the
-    /// nearest edge, has a crease there.
-    @Test func aSquareCornerHasNoDiagonalLine() {
-        for metal in ShellMetal.allCases {
-            for (light, step) in [(ShellLight(metal, width: 750, height: 1334, scale: 2, corners: ScreenCorners(0)), 4),
-                                  (ShellLight(metal, width: 1398, height: 2034, scale: 3, corners: ScreenCorners(left: 0, right: 59)), 6)] {
-                for at in [10, 20, 30].map({ $0 * step / 2 }) {
-                    func bend(_ x: Int) -> Double { abs(light.tone(x - step, at) - 2 * light.tone(x, at) + light.tone(x + step, at)) }
-                    #expect(bend(at) < max(bend(at - step), bend(at + step)) + 0.5, "\(metal) \(at)")
-                }
-            }
-        }
-    }
-
-    /// Away from the corners the square rule is the old one: the distance to the nearest edge.
-    @Test func aSquarePhonesEdgesStay() {
-        for metal in ShellMetal.allCases {
-            let square = ShellLight(metal, width: 750, height: 1334, scale: 2, corners: ScreenCorners(0))
-            let nearest = ShellLight(metal, width: 750, height: 1334, scale: 2, corners: ScreenCorners(0.01))
-            for x in [0, 4, 16, 40, 80, 375, 749] { #expect(abs(square.tone(x, 667) - nearest.tone(x, 667)) < 1, "\(metal) x \(x)") }
-            for y in [0, 4, 16, 40, 1330] { #expect(abs(square.tone(375, y) - nearest.tone(375, y)) < 1, "\(metal) y \(y)") }
-        }
-    }
-
-    /// The Duo's two halves have two rules: no step where they meet, on any row.
-    @Test func theDuosHalvesMeetWithNoStep() {
-        for metal in ShellMetal.allCases {
-            let duo = ShellLight(metal, width: 1398, height: 2034, scale: 3, corners: ScreenCorners(left: 0, right: 59))
-            let steps = stride(from: 0, to: 2034, by: 3).map { abs(duo.tone(699, $0) - duo.tone(698, $0)) }
-            #expect(steps.max()! < 1, "\(metal): \(steps.max()!)")
+    /// The picture is the colors, rounded, in the order blue, green, red, and opaque.
+    @Test func thePictureIsTheColors() {
+        var paint = Self.flat(0)
+        paint.tone = [.init(at: 0, red: 1, green: 0.6, blue: 0.2, opacity: 1), .init(at: 1, red: 0.3, green: 0.2, blue: 0.1, opacity: 1)]
+        paint.edge = 0.2
+        let light = Self.light(paint, corners: ScreenCorners(30)), data = light.pixels()
+        #expect(data.count == 200 * 400 * 4)
+        for (x, y) in [(0, 0), (20, 20), (100, 77), (199, 399)] {
+            let i = (y * 200 + x) * 4, c = light.color(x, y)
+            let want: [UInt8] = [UInt8(c.z.rounded()), UInt8(c.y.rounded()), UInt8(c.x.rounded()), 255]
+            #expect(Array(data[i..<(i + 4)]) == want)
         }
     }
 
@@ -105,30 +95,8 @@ import Testing
         #expect(corner(390, 844) == ScreenCorners(47.33) && corner(428, 926) == ScreenCorners(53.33))
         #expect(corner(393, 852) == ScreenCorners(55) && corner(430, 932) == ScreenCorners(55))
         for (w, h) in [(402.0, 874.0), (420, 912), (440, 956)] { #expect(corner(w, h) == ScreenCorners(62)) }
-        #expect(corner(466, 678) == ScreenCorners(left: 0, right: 59))
+        #expect(corner(466, 678) == ScreenCorners(left: 8, right: 59))
         #expect(corner(500, 1100) == .unknown)
-    }
-
-    /// The picture is the tones with at most one level of grain, grey and opaque, and no level
-    /// runs long enough to show as a band (without the grain: over 100 rows).
-    @Test func thePictureIsTheTonesWithAFineGrain() {
-        for metal in ShellMetal.allCases {
-            let light = ShellLight(metal, width: 402, height: 874, scale: 1, corners: ScreenCorners(62))
-            let data = light.pixels()
-            #expect(data.count == 402 * 874 * 4)
-            func level(_ x: Int, _ y: Int) -> UInt8 { data[(y * 402 + x) * 4] }
-            var sum = 0.0, longest = 0, run = 0
-            for y in 0..<874 {
-                let i = (y * 402 + 201) * 4, off = Double(data[i]) - light.tone(201, y)
-                #expect(data[i] == data[i + 1] && data[i] == data[i + 2] && data[i + 3] == 255)
-                #expect(abs(off) <= 1)
-                sum += off
-                run = y > 0 && level(201, y) == level(201, y - 1) ? run + 1 : 1
-                longest = max(longest, run)
-            }
-            #expect(abs(sum / 874) < 0.1, "the grain does not lift the tone")
-            #expect(longest < 30, "\(metal): \(longest)")
-        }
     }
 
     @Test func onlyTheShownShellStays() {

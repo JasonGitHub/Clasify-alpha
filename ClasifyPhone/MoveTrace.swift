@@ -9,10 +9,12 @@ import UIKit
 /// then slides back. For each push and pop this traces, on its own display link from the move's
 /// start to `after` seconds past its end: the drawn x of the list box's right edge
 /// (`PaneEdgeMarkerView`) and of each screen (`MoveMarkerView`), and what each clocked side
-/// computed (`MoveSideSample`). Play log lines "move trace <name> ...". Places are
-/// window points (the screen is drawn scaled). CLA-393: each tick also gives the last side each
-/// clocked side computed ("last ...") and the last side each `ScreenMove` drew ("drawn ...",
-/// SwiftUI animates it), to compare with the drawn places. A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch for each name and clock way.
+/// computed (`MoveSideSample`). One play log line per move, "move trace <name>: ..."
+/// (`MoveTraceText.summary`); at most `cap` moves per launch for each name and clock way. Places are
+/// window points (the screen is drawn scaled). Only the Simulator walk writes every tick and side
+/// too (`full`). CLA-393: there each tick also gives the last side each clocked side computed
+/// ("last ...") and the last side each `ScreenMove` drew ("drawn ...", SwiftUI animates it), to
+/// compare with the drawn places.
 /// LIMIT: its own link may keep the display at its high rate for `after` seconds past a move.
 @MainActor
 final class MoveTrace: NSObject {
@@ -23,13 +25,16 @@ final class MoveTrace: NSObject {
     /// the clock off still get their traces after the pushes and pops with it on).
     #if SIM_WALK
     static let cap = 1000  // the Simulator walk traces every move (its 3 fast Backs come after other pops)
+    static let full = true  // its bounce check reads the ticks
     #else
     static let cap = 3
+    static let full = false
     #endif
 
     private var link: CADisplayLink?
     private var name = "", seq = 0, length = 0.0, clocked = false, start = 0.0
-    private var ticks: [String] = []
+    private var ticks: [MoveTraceText.Tick] = []
+    private var sideCount = 0
     private var sides: [String] = []
     private var traced: [String: Int] = [:]
     /// CLA-393 (log only): the last side each clocked side computed in this trace, by its name
@@ -77,6 +82,8 @@ final class MoveTrace: NSObject {
     func side(_ s: MoveSideSample) {
         if summing && !s.push { moving = Self.widen(moving, s.moving) }  // CLA-394
         guard link != nil else { return }
+        sideCount += 1
+        guard Self.full else { return }
         let t = Self.ms(CACurrentMediaTime() - start)
         let way = s.entering ? "in" : "out"
         let progress = s.progress.map { Self.f2($0) } ?? "none"
@@ -88,15 +95,16 @@ final class MoveTrace: NSObject {
 
     func drawn(_ name: String, side: Double) {
         if summing { drawnSides = Self.widen(drawnSides, side) }  // CLA-394
-        guard link != nil else { return }
+        guard link != nil, Self.full else { return }
         lastDrawn[name] = side
     }
 
     @objc private func step(_ link: CADisplayLink) {
         let edges = PaneEdgeMarkerView.all.allObjects.compactMap { $0.drawnPlace()?.x }.sorted()
         let screens = MoveMarkerView.all.allObjects.compactMap { $0.drawnPlace()?.x }.sorted()
-        ticks.append("\(Self.ms(link.timestamp - start)) e \(Self.places(edges)) s \(Self.places(screens))"
-                     + " last \(Self.lastText(lastSides)) drawn \(Self.lastText(lastDrawn))")
+        var places = "e \(Self.places(edges)) s \(Self.places(screens))"
+        if Self.full { places += " last \(Self.lastText(lastSides)) drawn \(Self.lastText(lastDrawn))" }
+        ticks.append(.init(at: Self.ms(link.timestamp - start), places: places))
         if link.timestamp - start > length + Self.after { flush() }
     }
 
@@ -122,17 +130,14 @@ final class MoveTrace: NSObject {
     private func flush() {
         link?.invalidate()
         link = nil
-        guard !ticks.isEmpty || !sides.isEmpty else { return }
-        PlayLog.shared.add("move trace \(name): seq \(seq), clocked \(clocked ? "yes" : "no"), length \(Self.ms(length)) ms, "
-            + "ticks \(ticks.count), sides \(sides.count)")
-        for (part, text) in [("ticks", ticks), ("sides", sides)] {
-            let chunks = Self.chunks(text)
-            for (i, chunk) in chunks.enumerated() {
-                PlayLog.shared.add("move trace \(name) seq \(seq) \(part) \(i + 1) of \(chunks.count): \(chunk)")
-            }
+        guard !ticks.isEmpty || sideCount > 0 else { return }
+        PlayLog.shared.add(MoveTraceText.summary(name, seq: seq, clocked: clocked, length: length, ticks: ticks, sides: sideCount))
+        if Self.full {
+            for line in MoveTraceText.details(name, seq: seq, ticks: ticks, sides: sides) { PlayLog.shared.add(line) }
         }
         ticks = []
         sides = []
+        sideCount = 0
         lastSides = [:]
         lastDrawn = [:]
     }
@@ -141,20 +146,6 @@ final class MoveTrace: NSObject {
     /// any side ran in this trace.
     nonisolated static func lastText(_ sides: [String: Double]) -> String {
         sides.isEmpty ? "none" : sides.sorted { $0.key < $1.key }.map { "\($0.key) \(f2($0.value))" }.joined(separator: ", ")
-    }
-
-    /// The entries in lines of at most `width` characters, so no log line is cut.
-    nonisolated static func chunks(_ entries: [String], width: Int = 800) -> [String] {
-        var out: [String] = [], line = ""
-        for entry in entries {
-            if !line.isEmpty, line.count + entry.count + 2 > width {
-                out.append(line)
-                line = ""
-            }
-            line += line.isEmpty ? entry : "; " + entry
-        }
-        if !line.isEmpty { out.append(line) }
-        return out
     }
 
     nonisolated static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
