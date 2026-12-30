@@ -68,10 +68,11 @@ extension AppState {
 
     /// The iPhone's main menu closes: it opens next time with the covers that show now. When they
     /// are another row's (the selection just moved), with new ones of the selected row.
-    mutating func pickMenuArt(seed: () -> Int) {
-        guard platform == .phone, rememberedArt.isEmpty, let pool = menuPool(mainRow) else { menuArt = []; return }
-        let renews = { (row: Row?) in row.map(Self.renews) ?? true }
-        if artRow == mainRow || (renews(artRow) && renews(mainRow)), !mainArt.isEmpty { menuArt = mainArt; return }
+    /// `row`: the menu's selected row as it closed; `mainRow` is nil by now.
+    mutating func pickMenuArt(row: Row?, seed: () -> Int) {
+        guard platform == .phone, rememberedArt.isEmpty, let pool = menuPool(row) else { menuArt = []; return }
+        let renews = { (r: Row?) in r.map(Self.renews) ?? true }
+        if artRow == row || (renews(artRow) && renews(row)), !mainArt.isEmpty { menuArt = mainArt; return }
         artSeed = seed(); artSkip = []; artAvoid = nil; artPicked = nil
         menuArt = Self.artSet(pool, skip: [], avoid: nil, seed: artSeed, count: mainArtCount)
     }
