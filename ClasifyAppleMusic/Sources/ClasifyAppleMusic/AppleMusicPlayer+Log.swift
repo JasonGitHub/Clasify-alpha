@@ -35,7 +35,7 @@ extension EnginePlayer {
     /// CLA-243: the player's status, its entry count and its current entry, for the play log.
     /// CLA-245: and the current entry's index.
     func playerNow() -> String {
-        return "status \(engine.status), entries \(engine.entries.count), current \(engine.currentEntry.map(engine.entryID) ?? "none"), "
+        return "status \(engine.status), entries \(engine.entries.count), current \(log.entry(engine.currentEntry.map(engine.entryID))), "
             + "index \(currentIndex().map(String.init) ?? "-")"
     }
 
@@ -49,7 +49,7 @@ extension EnginePlayer {
         if entry.map(engine.entryID) != lastLogged.split(separator: " ").first.map(String.init) { entryStarted = .now }  // CLA-238
         lastLogged = seen
         if status == .playing { AppleMusicReads.lastPlayingAt = .now }  // repeat work (log only)
-        log.add("poll entry \(entry.map(engine.entryID) ?? "none") \(entry.map(engine.entryTitle) ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
+        log.add("poll entry \(log.entry(entry.map(engine.entryID))) \(PlayLog.title(entry.map(engine.entryTitle))) as \(entry.flatMap(storeID).map(log.song) ?? "not ours"), "
             + "status \(status), \(Int(engine.playbackTime)) s")
     }
 
@@ -188,10 +188,8 @@ extension EnginePlayer {
         return engine.duration(song)
     }
 
-    /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
-    /// token or email.
+    /// CLA-230: an error for the play log (`PlayLog.error`), with a MusicKit request's HTTP status.
     static func describe(_ error: any Error) -> String {
-        let e = error as NSError
-        return "\(e.domain) \(e.code) \(e.localizedDescription)"
+        PlayLog.error(error, status: (error as? MusicDataRequest.Error)?.status)
     }
 }

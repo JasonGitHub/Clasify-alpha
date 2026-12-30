@@ -160,7 +160,7 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
         lastBadge = nil  // CLA-272: the new load's song gets its report again
         #endif
         let id = loadID
-        log.add("player load \(id) track \(trackID) list \(context.map(ClasifyCore.Playlist.logName) ?? "-") autoplay \(autoplay)" + (at.map { " at \(Int($0)) s" } ?? ""))
+        log.add("player load \(id) track \(log.song(trackID)) list \(context.map(ClasifyCore.Playlist.logName) ?? "-") autoplay \(autoplay)" + (at.map { " at \(Int($0)) s" } ?? ""))
         // CLA-438: the queue that the app's open prepared, if it is for this song and still there.
         let opened = openHold.claim(.init(track: trackID, list: context)) { [weak self] in
             guard let self else { return false }
@@ -247,7 +247,7 @@ public final class EnginePlayer<Engine: MusicEngine>: Player {
             } else {
                 setQueue([song], ids: [trackID], from: 0, load: id)  // not in the list: plays alone
                 queued = QueueMatch([(id: trackID, keys: engine.keys(song))])
-                log.add("player load \(id) read by ID, queue the one song \(engine.songTitle(song))")
+                log.add("player load \(id) read by ID, queue the one song \(PlayLog.title(engine.songTitle(song)))")
             }
         }
         return .set
