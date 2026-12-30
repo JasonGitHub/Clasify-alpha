@@ -8,7 +8,7 @@ import Testing
 @Suite struct BodyAboutTests {
     func state(on: Bool) -> AppState {
         var s = AppState(platform: .phone)
-        s.bodyBuildTest = on
+        s.bodyBuildOff = !on
         s.wheelColor = .red
         return s
     }

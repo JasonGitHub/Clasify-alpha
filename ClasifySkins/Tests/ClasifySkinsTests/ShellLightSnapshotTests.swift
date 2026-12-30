@@ -14,7 +14,6 @@ extension PocketSnapshotTests {
         for phone in Self.phones {
             for (build, metal) in [(BodyBuild.graphite, ShellMetal.graphite), (.silver, .silver)] {
                 var s = phoneLibrary()
-                s.bodyBuildTest = true
                 s.bodyBuild = build
                 let bitmap = try renderDark(s, phone, "shell-\(metal.rawValue)", artwork: .none).bitmap
                 let (w, h) = (bitmap.pixelsWide, bitmap.pixelsHigh), scale = Double(w) / phone.size.width
@@ -55,7 +54,6 @@ extension PocketSnapshotTests {
     /// A custom build's shell counts as shown, so its picture stays after the menu.
     @Test func aCustomBuildKeepsItsShell() {
         var s = phoneLibrary()
-        s.bodyBuildTest = true
         s.bodyBuild = .custom
         for (shell, metal) in [(BodyShell.invisible, ShellMetal?.none), (.graphite, .graphite), (.silver, .silver)] {
             s.custom.shell = shell

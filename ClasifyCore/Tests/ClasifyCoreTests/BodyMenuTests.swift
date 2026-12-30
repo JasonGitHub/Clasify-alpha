@@ -9,7 +9,7 @@ import Testing
     func phone(on: Bool = true) -> AppState {
         var s = mainMenu()
         s.platform = .phone
-        s.bodyBuildTest = on
+        s.bodyBuildOff = !on
         return s
     }
 
@@ -39,9 +39,7 @@ import Testing
     }
 
     @Test func withTheSwitchOffAndOnTheMacNothingChanges() {
-        var mac = mainMenu()
-        mac.bodyBuildTest = true
-        for var s in [phone(on: false), mac] {
+        for var s in [phone(on: false), mainMenu()] {
             #expect(!s.rows(for: Frame(screen: .settings)).contains(.bodies))
             s.stack.append(Frame(screen: .settings))
             #expect(!s.choosesBody && s.shownBuild == .invisible)
@@ -180,7 +178,6 @@ import Testing
         for screen in [Screen.bodies, .customBody, .bodyColor(.wheel), .bodyColor(.text)] {
             var s = playing()
             s.platform = .phone
-            s.bodyBuildTest = true
             (s.isPlaying, s.lastInputAt) = (true, 0)
             s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: screen)]
             #expect(s.idleNowDue(at: AppState.idleNowAfter + 1) && screen.eventName == "settings", "\(screen)")

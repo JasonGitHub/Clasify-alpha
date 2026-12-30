@@ -5,10 +5,13 @@ import Testing
 /// iPhone's Settings row Wheel › Color (CLA-373: the Wheel group's first row) picks the click
 /// wheel's color. Center goes to the next of 7 colors, then back to Black. Saved; no key = Black, so
 /// existing installs see today's wheel. The Mac and the store app have no such row and save nothing.
+/// CLA-408: the Body row took its place, so these run with the bodies off; an older build still has
+/// the row, and the saved color is read once for the move (`BodySavedTests`).
 @Suite struct WheelColorTests {
     func phone() -> AppState {
         var s = mainMenu()
         s.platform = .phone
+        s.bodyBuildOff = true
         return s
     }
 

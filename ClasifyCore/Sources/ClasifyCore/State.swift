@@ -411,12 +411,12 @@ public struct AppState: Equatable, Sendable {
     /// always Black on the Mac.
     public var wheelColor = WheelColor.black
     /// The iPhone's build (`Features.bodyBuild`). Invisible (the default) is today's device. The
-    /// Body list sets it; not saved yet. The skin draws `shownBuild`.
+    /// Body list sets it. The skin draws `shownBuild`.
     public var bodyBuild = BodyBuild.invisible
     /// The person's own build, which Custom shows. Kept while another build shows.
     public var custom = CustomBody()
-    /// Turns `Features.bodyBuild` on before the app does. Only tests set it.
-    public var bodyBuildTest = false
+    /// CLA-408: turns `Features.bodyBuild` off. Only tests set it.
+    public var bodyBuildOff = false
     /// #1425: turns `Features.listFirst` off. Only tests set it.
     public var listFirstOff = false
     /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;

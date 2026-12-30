@@ -36,7 +36,6 @@ extension PocketSnapshotTests {
 
     @Test func theBodyRowsSayTheBuildAndShowTheColors() {
         var s = phoneLibrary()
-        s.bodyBuildTest = true
         (s.bodyBuild, s.custom.shell) = (.silverBlack, .graphite)
         func text(_ row: Row) -> Labels.RowText { Labels.row(row, on: .settings, in: s) }
         #expect(text(.bodies) == .init(label: "Body", value: "Silver Black", opens: true))
@@ -53,8 +52,9 @@ extension PocketSnapshotTests {
     @Test func invisibleIsTodaysPhonePixelForPixel() throws {
         for phone in Self.phones {
             var s = phoneLibrary()
+            s.bodyBuildOff = true
             let today = try renderDark(s, phone, "build-check-today", artwork: .none).bitmap
-            s.bodyBuildTest = true
+            s.bodyBuildOff = false
             let on = try renderDark(s, phone, "build-check-invisible", artwork: .none).bitmap
             #expect(on.representation(using: .png, properties: [:]) == today.representation(using: .png, properties: [:]), "\(phone.name)")
         }
