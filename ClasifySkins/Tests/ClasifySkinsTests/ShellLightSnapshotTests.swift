@@ -5,9 +5,66 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-408: the metal shells on the phone body, against `ShellLight`'s own pixels, and which
-/// pictures stay in memory.
+/// CLA-408, CLA-445: the metal shells against the Mac's own drawing, on the phone body, and
+/// which pictures stay in memory.
 extension PocketSnapshotTests {
+    /// The bytes of a picture as 8-bit sRGB: red, green, blue, unused.
+    private func srgbBytes(_ image: CGImage) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes
+    }
+
+    /// CLA-445: every shell is the Mac's SwiftUI body (`PocketSkin.device`) at the phone's size.
+    /// The corners are left out: a phone's are its screen's. The grain's own pixels are 2 for a
+    /// point, so at 3 the two ways to enlarge it differ a little, but not on average.
+    @Test func theShellsAreTheMacsOwnDrawing() throws {
+        let screens = [(CGSize(width: 375, height: 667), 2), (CGSize(width: 440, height: 956), 3), (CGSize(width: 466, height: 678), 3)]
+        for (size, scale) in screens {
+            for metal in ShellMetal.allCases {
+                let name = "\(metal) \(Int(size.width))"
+                let renderer = ImageRenderer(content: PocketSkin.device(metal == .graphite ? .black : .silver, size: size, radius: 40))
+                renderer.scale = CGFloat(scale)
+                let mac = try #require(renderer.cgImage), phone = try #require(ShellImages().picture(metal, size: size, scale: CGFloat(scale)))
+                try #require(mac.width == phone.width && mac.height == phone.height, "\(name)")
+                let (a, b) = (try srgbBytes(mac), try srgbBytes(phone)), (w, h) = (phone.width, phone.height), corner = 64 * scale
+                var most = 0, at = (0, 0), off = 0, count = 0, blocks = [Int](repeating: 0, count: (w / 48 + 1) * (h / 48 + 1))
+                for y in 0..<h {
+                    for x in 0..<w where !((x < corner || x >= w - corner) && (y < corner || y >= h - corner)) {
+                        let i = (y * w + x) * 4
+                        for c in 0..<3 {
+                            let d = Int(b[i + c]) - Int(a[i + c])
+                            if abs(d) > most { (most, at) = (abs(d), (x, y)) }
+                            off += abs(d)
+                            count += 1
+                            blocks[y / 48 * (w / 48 + 1) + x / 48] += d
+                        }
+                    }
+                }
+                let mean = Double(off) / Double(count), block = Double(blocks.map(abs).max() ?? 0) / Double(48 * 48 * 3)
+                print("shell against the Mac: \(name): most \(most) at \(at), mean \(mean), a 48 pixel square \(block)")
+                #expect(most <= (scale == 2 ? 2 : 6), "\(name): \(most) at \(at)")
+                #expect(mean < 1 && block < 1, "\(name): mean \(mean), a 48 pixel square \(block)")
+            }
+        }
+    }
+
+    /// CLA-445: Invisible's shell stays: pure black at every pixel, and no picture is made.
+    @Test func theInvisibleShellIsPureBlack() throws {
+        let images = ShellImages(), size = CGSize(width: 440, height: 956)
+        let renderer = ImageRenderer(content: PhoneShell(shell: .black).environment(\.shellImages, images).frame(width: size.width, height: size.height))
+        let bytes = try srgbBytes(try #require(renderer.cgImage))
+        #expect(bytes.count == 440 * 956 * 4)
+        #expect(stride(from: 0, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 0 && bytes[$0 + 1] == 0 && bytes[$0 + 2] == 0 })
+        #expect(!images.has(.graphite) && !images.has(.silver))
+    }
+
     /// The shell fills the phone, 1 pixel for 1 pixel, with its tones unchanged: compared on the
     /// left edge, the bottom corner and under the wheel, where no other part draws.
     @Test func theMetalShellsFillThePhone() throws {
@@ -17,14 +74,11 @@ extension PocketSnapshotTests {
                 s.bodyBuild = build
                 let bitmap = try renderDark(s, phone, "shell-\(metal.rawValue)", artwork: .none).bitmap
                 let (w, h) = (bitmap.pixelsWide, bitmap.pixelsHigh), scale = Double(w) / phone.size.width
-                let light = ShellLight(metal, width: w, height: h, scale: scale,
-                                       corners: .of(width: phone.size.width, height: phone.size.height, scale: scale))
-                let expected = light.pixels(), image = try #require(bitmap.cgImage)
+                let shell = try #require(ShellImages().picture(metal, size: phone.size, scale: scale)), image = try #require(bitmap.cgImage)
                 for (x, y) in [(0, h / 2), (3, h / 2), (8, h / 2), (3, h - 4), (w / 2, h - 1), (w / 2, h - 8), (w - 5, h / 3)] {
                     // The sRGB bytes, as the PNG has them: `colorAt` shifts the dark greys (60 read as 77).
-                    let color = try srgbPixel(image, x, y), tone = Int(expected[(y * w + x) * 4])
-                    #expect(abs(color.r - tone) <= 1, "\(phone.name) \(metal) \(x),\(y)")
-                    #expect(color.r == color.g && color.g == color.b, "grey")
+                    let color = try srgbPixel(image, x, y), own = try srgbPixel(shell, x, y)
+                    #expect(abs(color.r - own.r) <= 1 && abs(color.g - own.g) <= 1 && abs(color.b - own.b) <= 1, "\(phone.name) \(metal) \(x),\(y)")
                 }
             }
         }
