@@ -3,8 +3,6 @@ import Testing
 
 /// #1491 (Jason "build it in the next Dev version to let me try?" 20:50 JST 12-29): the iPhone's
 /// big letter follows the thumb, the same in Artists, Albums, Songs and Cover Flow. The Mac does not change.
-/// Off on the iPhone too since 2026-12-30: these tests turn it on (`AppState.newFastSpinOn`, by
-/// `LetterListsTests.state`). What ships: `StoreFastSpinTests`.
 @MainActor @Suite struct LetterThumbTests {
     static let names = LetterListsTests.names + (0..<9).map { "Zebra \($0)" }
     static let screens: [Screen] = [.artists, .albums, .tracks(playlist: Playlist.songsID), .coverFlow]

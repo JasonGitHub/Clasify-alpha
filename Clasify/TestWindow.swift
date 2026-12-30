@@ -201,9 +201,9 @@ private struct TestPanel: View {
         case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365
         case .brightness: "Brightness"  // CLA-360: the phone only
         case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
-        case .bodies: "Body: \(state.bodyBuild.rawValue)"  // CLA-408: the phone only
-        case .build(let build): build.rawValue
-        case .customShell: "Shell: \(state.custom.shell.rawValue)"
+        case .bodies: "Body: \(state.bodyBuild.title)"  // CLA-408: the phone only
+        case .build(let build): build.title
+        case .customShell: "Shell: \(state.custom.shell.title)"
         case .customWheel: "Wheel Color"
         case .customTextMode: "Wheel Text: \(state.custom.text == nil ? "Auto" : "Custom")"
         case .customText: "Text Color"

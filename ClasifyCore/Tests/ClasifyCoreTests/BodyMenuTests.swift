@@ -9,7 +9,7 @@ import Testing
     func phone(on: Bool = true) -> AppState {
         var s = mainMenu()
         s.platform = .phone
-        s.bodyBuildTest = on
+        s.bodyBuildOff = !on
         return s
     }
 
@@ -39,9 +39,7 @@ import Testing
     }
 
     @Test func withTheSwitchOffAndOnTheMacNothingChanges() {
-        var mac = mainMenu()
-        mac.bodyBuildTest = true
-        for var s in [phone(on: false), mac] {
+        for var s in [phone(on: false), mainMenu()] {
             #expect(!s.rows(for: Frame(screen: .settings)).contains(.bodies))
             s.stack.append(Frame(screen: .settings))
             #expect(!s.choosesBody && s.shownBuild == .invisible)
@@ -50,7 +48,9 @@ import Testing
     }
 
     @Test func theListOpensOnTheCurrentBuild() {
-        #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "Graphite", "Silver", "Silver Black", "Custom"])
+        #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "Graphite", "Silver", "Silver Black", "Custom"])  // the saved values
+        #expect(BodyBuild.allCases.map(\.title) == ["Invisible", "Invisible Red", "Black", "Silver", "Silver Black", "Custom"])
+        #expect(BodyShell.allCases.map(\.title) == ["Invisible", "Black", "Silver"])
         for (i, build) in BodyBuild.allCases.enumerated() {
             var s = onRow(build)
             send(&s, .select)
@@ -110,6 +110,26 @@ import Testing
         #expect(seen == [.graphite, .silver, .invisible] && s.top.screen == .customBody)
     }
 
+    /// CLA-448: Black is the shell's own black. Every other color, also one mixed near it, stays.
+    @Test func aBlackWheelFollowsTheShell() {
+        for own in [nil, BodyColor(code: 0x00ff00)] {
+            var s = onCustom()
+            s.custom = CustomBody(wheel: BodyColor(code: 0x242424), text: own)
+            var seen: [UInt32] = []
+            for _ in 0..<3 {
+                send(&s, .select)
+                seen.append(s.custom.wheel.code)
+                #expect(s.custom.readyPlace == 2 && s.custom.text == own)
+            }
+            #expect(seen == [0x202123, 0x202123, 0x242424])
+        }
+        for color in [BodyColor.start, BodyColor(code: 0xffffff), BodyColor(code: 0xa11d1a), BodyColor(hue: 210, strength: 8, brightness: 14)] {
+            var s = onCustom()
+            s.custom.wheel = color
+            for _ in 0..<3 { send(&s, .select); #expect(s.custom.wheel == color) }
+        }
+    }
+
     @Test func wheelTextStartsFromAutosColorAndAutoTakesItAway() {
         var s = onCustom(.customTextMode)
         let auto = s.custom.shownText, look = s.custom.look, sel = s.top.sel
@@ -130,6 +150,7 @@ import Testing
             s.top.sel = part == .wheel ? 1 : 3
             send(&s, .select)
             #expect(s.top.screen == .bodyColor(part))
+            if part == .wheel { #expect(s.bodyColorBar == nil); send(&s, .select) }  // CLA-448: the row is first
             for bar in BodyColorBar.allCases {
                 #expect(s.bodyColorBar == bar)
                 let old = s
@@ -139,7 +160,7 @@ import Testing
                 #expect(part == .wheel ? s.custom.text == old.custom.text : s.custom.wheel == old.custom.wheel)
                 send(&s, .select)
             }
-            #expect(s.bodyColorBar == .color && s.top.screen == .bodyColor(part))  // after Brightness, Color again
+            #expect(s.bodyColorBar == (part == .wheel ? nil : .color) && s.top.screen == .bodyColor(part))  // after Brightness, the first again
         }
     }
 
@@ -180,7 +201,6 @@ import Testing
         for screen in [Screen.bodies, .customBody, .bodyColor(.wheel), .bodyColor(.text)] {
             var s = playing()
             s.platform = .phone
-            s.bodyBuildTest = true
             (s.isPlaying, s.lastInputAt) = (true, 0)
             s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: screen)]
             #expect(s.idleNowDue(at: AppState.idleNowAfter + 1) && screen.eventName == "settings", "\(screen)")

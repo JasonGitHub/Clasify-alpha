@@ -98,19 +98,16 @@ extension AppleMusicReads {
             }
         }
         var asked = 0
-        let saved: (String) -> Cover? = { id in
-            savedCover?(AppleMusicID.songPrefix + id).map { Cover(small: $0.small, large: $0.large ?? $0.small) }
-        }
         let found: CatalogCoverReader.Covers
         if let early {
             let read = await catalogReader.coversEarly(
-                for: wanted, saved: saved, now: Dependencies.live.now(), wanted: early.wanted, own: mine,
+                for: wanted, saved: { savedArt($0) }, now: Dependencies.live.now(), wanted: early.wanted, own: mine,
                 ask: { await early.turn(); return await askCatalog($0) }, land: early.found)
             found = read.covers
             early.rest = read.rest
             asked = found.unknown.count
         } else {
-            found = await catalogReader.covers(for: wanted, saved: saved, now: Dependencies.live.now(), own: mine) {
+            found = await catalogReader.covers(for: wanted, saved: { savedArt($0) }, now: Dependencies.live.now(), own: mine) {
                 asked += $0.count
                 return await askCatalog($0)
             }
@@ -130,6 +127,16 @@ extension AppleMusicReads {
     /// A song's cover saved from the last launches, by store ID (`AppleMusicLibrary.rememberedCover`,
     /// the iPhone; the Mac saves none).
     static var savedCover: (@MainActor (String) -> (small: String, large: String?)?)?
+    private static func savedArt(_ id: String) -> Cover? {
+        savedCover?(AppleMusicID.songPrefix + id).map { Cover(small: $0.small, large: $0.large ?? $0.small) }
+    }
+
+    /// CLA-438: `tracks` gives `song` its server cover at once, with no ask of the catalog.
+    static func coverKnown(_ song: Song) -> Bool {
+        cover(song.artwork) != nil || catalogID(song).map {
+            catalogReader.knows(.init(id: song.id.rawValue, album: song.albumTitle, key: .id($0)), saved: { savedArt($0) })
+        } == true
+    }
 
     /// The quiet check of the known covers (`CatalogCoverReader.recheck`), after the lists show.
     /// True when a cover changed, so the lists must read again. Not without a network.
