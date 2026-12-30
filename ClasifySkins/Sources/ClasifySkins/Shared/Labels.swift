@@ -144,9 +144,9 @@ enum Labels {
             return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
         case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
         case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
-        case .bodies: return RowText(label: "Body", value: state.bodyBuild.rawValue, opens: true)  // CLA-408, the phone only
-        case .build(let build): return RowText(label: build.rawValue, opens: build == .custom)
-        case .customShell: return RowText(label: "Shell", value: state.custom.shell.rawValue)
+        case .bodies: return RowText(label: "Body", value: state.bodyBuild.title, opens: true)  // CLA-408, the phone only
+        case .build(let build): return RowText(label: build.title, opens: build == .custom)
+        case .customShell: return RowText(label: "Shell", value: state.custom.shell.title)
         case .customWheel: return RowText(label: "Wheel Color", opens: true, swatch: state.custom.wheel.code)
         case .customTextMode: return RowText(label: "Wheel Text", value: state.custom.text == nil ? "Auto" : "Custom")
         case .customText: return RowText(label: "Text Color", opens: true, swatch: state.custom.shownText.code)

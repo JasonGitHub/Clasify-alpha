@@ -2,13 +2,14 @@ import ClasifyCore
 
 /// CLA-408: the parts of one iPhone device, as a real one is made: shell, center button, wheel,
 /// marks and screen border. The drawing code reads one part each and never asks for the build's
-/// name, so a new build is one more set of parts. The values are Designer 2's body-build-spec.md.
+/// name, so a new build is one more set of parts. The values are Designer 2's body-build-spec.md,
+/// and CLA-445's mac-bodies/spec.md for the metal ones: the Mac's black and silver bodies.
 struct BuildParts: Equatable, Sendable {
     /// `black` is the built body; the metal ones have the spec's light.
     enum Shell: Sendable { case black, graphite, silver }
-    /// The same material as the shell. `built` is today's button.
+    /// The same material as the shell; `graphite` is the Mac's black. `built` is today's button.
     enum Center: Sendable { case built, graphite, silver }
-    /// The ring's colors, top to bottom. `flush`: it lies level in the shell, with no edge line.
+    /// The ring's colors, top to bottom. `flush`: the Mac's wheel in the color `top`.
     struct Wheel: Equatable, Sendable {
         var top: UInt32, bottom: UInt32, flush = false
     }
@@ -27,14 +28,14 @@ struct BuildParts: Equatable, Sendable {
 
     /// `custom` is the person's own build: the shell's parts, with its own wheel and marks.
     static func of(_ build: BodyBuild, custom: CustomBody = CustomBody()) -> BuildParts {
-        let blackWheel = Wheel(top: 0x131313, bottom: 0x131313, flush: true)
+        let blackWheel = Wheel(top: 0x202123, bottom: 0x202123, flush: true)
         let whiteWheel = Wheel(top: 0xffffff, bottom: 0xffffff, flush: true)
         return switch build {
         case .invisible: .invisible
         case .invisibleRed: BuildParts(wheel: Wheel(top: 0xa11d1a, bottom: 0x820d0e), marks: 0xf3e4e2)
-        case .graphite: BuildParts(shell: .graphite, center: .graphite, wheel: blackWheel, marks: 0xb7b7b7, border: .black)
-        case .silver: BuildParts(shell: .silver, center: .silver, wheel: whiteWheel, marks: 0x626262, border: .black)
-        case .silverBlack: BuildParts(shell: .silver, center: .silver, wheel: blackWheel, marks: 0xb7b7b7, border: .black)
+        case .graphite: BuildParts(shell: .graphite, center: .graphite, wheel: blackWheel, marks: BL.label(black: true), border: .black)
+        case .silver: BuildParts(shell: .silver, center: .silver, wheel: whiteWheel, marks: BL.label(black: false), border: .black)
+        case .silverBlack: BuildParts(shell: .silver, center: .silver, wheel: blackWheel, marks: BL.label(black: true), border: .black)
         case .custom: of(custom)
         }
     }

@@ -1,0 +1,2 @@
+/* A page fades into the next one; the iPhone | Mac switch stays in place. */
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
