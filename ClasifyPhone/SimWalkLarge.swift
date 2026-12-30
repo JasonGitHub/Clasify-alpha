@@ -40,6 +40,8 @@ import Foundation
         let a = n / perAlbum
         return a >= albums ? a : a < albums / 2 ? a * 2 : (a - albums / 2) * 2 + 1
     }
+    /// Check only: the songs' titles start with A to Z, so that a fast turn of Songs passes all letters.
+    static func letter(_ n: Int) -> String { String(UnicodeScalar(UInt8(65 + min(25, n * 26 / (albums * perAlbum))))) }
     static func cover(_ n: Int) -> CatalogCover {
         CatalogCover(small: SimWalk.cover(1_000 + album(n), 300), large: SimWalk.cover(1_000 + album(n), 640))
     }
@@ -49,7 +51,7 @@ import Foundation
         numbers.map { n in
             let a = album(n), own = a < albums, name = String(format: own ? "Large Album %04d" : "Single %04d", a)
             let artist = "Large Artist \(a % 70)"
-            return Track(id: prefix + "\(n)", title: String(format: "Large Song %05d", n), artist: artist, duration: 200,
+            return Track(id: prefix + "\(n)", title: String(format: "%@ Large Song %05d", Self.letter(n), n), artist: artist, duration: 200,
                          album: Album(id: "applemusic:album:" + (own ? "swl\(a)" : name + "\u{1F}" + artist), name: name, artist: artist),
                          number: n % perAlbum + 1, coverUnknown: true)
         }

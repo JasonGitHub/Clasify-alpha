@@ -60,10 +60,14 @@ extension SimWalkRun {
             var finger: WalkFinger?, swipe = -1, last = 0
             func go(to k: Int) {
                 guard k > last else { return }
-                angle += degrees * Double(k - last)
-                last = k
-                moves.append(ProcessInfo.processInfo.systemUptime)
-                finger?.move(to: point())
+                // Missed frames come as several moves: one move of 180 degrees or more reads as a turn back.
+                while last < k {
+                    let frames = min(k - last, max(1, Int(120 / degrees)))
+                    angle += degrees * Double(frames)
+                    last += frames
+                    moves.append(ProcessInfo.processInfo.systemUptime)
+                    finger?.move(to: point())
+                }
             }
             func end() {
                 guard let up = finger else { return }

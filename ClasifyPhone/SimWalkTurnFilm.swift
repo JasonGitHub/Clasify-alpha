@@ -14,7 +14,7 @@ extension SimWalkRun {
         let films = await filmed("start")
         step("film started", films)
         typealias Turn = (name: String, degrees: Double, frames: Int, swipes: Int)
-        let turns: [Turn] = [("quick", 18, 60, 1), ("fast", 40, 30, 1), ("swipes", 22, 8, 8)]
+        let turns: [Turn] = [("quick", 18, 150, 1), ("fast", 30, 60, 1), ("swipes", 22, 8, 8)]
         let flow: Turn = ("flow", 18, 40, 1), list: Turn = ("quick", 18, 60, 1)
         for (look, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             Self.keyWindow?.overrideUserInterfaceStyle = style
