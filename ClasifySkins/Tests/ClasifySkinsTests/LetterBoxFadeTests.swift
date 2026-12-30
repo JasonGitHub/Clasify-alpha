@@ -6,18 +6,42 @@ import Testing
 
 @testable import ClasifySkins
 
-/// The big letter of a fast wheel turn (#1473, #1491) in a real window while it fades out. Other tests
-/// read it at rest only. In each read this spin's letter shows alone: never an older one with it, and
+/// The big letter of a fast wheel turn (#1473, #1491) in a real window while it fades in and out. Other
+/// tests read it at rest only. In each read this spin's letter shows alone: never an older one with it, and
 /// never a box with no letter.
 @MainActor @Suite(.serialized, .windowTurn) struct LetterBoxFadeTests {
     final class Model: ObservableObject { @Published var letter: String? }
 
+    /// `store`: Cover Flow as in the store, in over 0.15 s. `soft`: the new fast spin, in over 0.3 s.
+    /// `asBefore`: the soft box written again as it was, with a text that takes the animation, so that the reads prove
+    /// that they see the fault.
+    enum Kind: Sendable { case store, soft, asBefore }
+
+    struct Before: View {
+        let letter: String?
+        @State private var last = ""
+        var body: some View {
+            Text(letter ?? last)
+                .pocketFont(40, bold: true).foregroundStyle(.white)
+                .frame(width: 62, height: 62)
+                .background(RoundedRectangle(cornerRadius: 10).fill(PocketPalette.set(.white).letterBox))
+                .opacity(letter == nil ? 0 : 1)
+                .animation(LetterBox.fade(shows: letter != nil, soft: true), value: letter == nil)
+                .onChange(of: letter) { _, new in if let new { last = new } }
+        }
+    }
+
     struct Scene: View {
         @ObservedObject var model: Model
+        var kind = Kind.soft
         var body: some View {
             ZStack {
                 Color.white
-                LetterBox(letter: model.letter, onList: true, soft: true)
+                if kind == .asBefore {
+                    Before(letter: model.letter)
+                } else {
+                    LetterBox(letter: model.letter, onList: true, soft: kind == .soft)  // `onList`: no offset
+                }
             }
             .frame(width: 62, height: 62)
             .environment(\.pocketMeasures, .phone)
@@ -73,8 +97,8 @@ import Testing
         let letters: Letters
         var full: Double { letters.full }
 
-        init() async throws {
-            window = TestWindow.open(size: LetterBoxFadeTests.size, Scene(model: model))
+        init(_ kind: Kind = .soft) async throws {
+            window = TestWindow.open(size: LetterBoxFadeTests.size, Scene(model: model, kind: kind))
             var stills: [[UInt8]] = []
             for letter in ["O", "I"] {
                 model.letter = letter
@@ -110,6 +134,8 @@ import Testing
 
     static func onlyI(_ r: Read) -> Bool { r.i > 0.85 && r.o < 0.12 }
 
+    static func onlyO(_ r: Read) -> Bool { r.o > 0.85 && r.i < 0.12 }
+
     static func line(_ reads: [Read]) -> String {
         reads.map { String(format: "%.0f/%.2f/%.2f", $0.box, $0.o, $0.i) }.joined(separator: " ")
     }
@@ -129,7 +155,62 @@ import Testing
         #expect(read.o > 0.3 && !Self.onlyI(read), "\(read)")
     }
 
-    /// The spin ends: its letter fades out with the box, alone. (The fade in is not checked here.)
+    /// A spin ended on "O", and the next one shows "I": the reads of its fade in, until `enough`.
+    static func fadeIn(_ kind: Kind, enough: (_ mids: Int, _ mixed: Int) -> Bool) async throws -> (mids: Int, mixed: Int) {
+        let rig = try await Rig(kind)
+        defer { rig.close() }
+        var mids = 0, mixed = 0
+        for _ in 0..<8 where !enough(mids, mixed) {
+            try await rig.rest("O")
+            try await rig.rest(nil)
+            rig.model.letter = "I"
+            let reads = try await rig.reads(0.6)
+            print("letter box in, \(kind): box/O/I " + line(reads))
+            mids += reads.filter(rig.midway).count
+            mixed += reads.filter { rig.shows($0) && !onlyI($0) }.count
+            let end = try #require(reads.last)
+            #expect(end.box > 0.95 * rig.full && onlyI(end), "\(kind): the fade ends at \(end)")
+        }
+        return (mids, mixed)
+    }
+
+    /// The next spin's letter fades in alone, not as the last spin's letter that turns into it.
+    @Test(arguments: [Kind.store, .soft]) func theNextSpinsLetterFadesInAlone(kind: Kind) async throws {
+        let (mids, mixed) = try await Self.fadeIn(kind) { mids, _ in mids >= 6 }
+        #expect(mids >= 4, "\(kind): only \(mids) reads part way: the box did not fade")
+        #expect(mixed == 0, "\(kind): the last spin's letter shows in \(mixed) reads of the new letter's fade")
+    }
+
+    /// The control: without the fix the same reads see the last spin's letter.
+    @Test func theReadsSeeTheLastSpinsLetter() async throws {
+        let mixed = try await Self.fadeIn(.asBefore) { _, mixed in mixed > 0 }.mixed
+        #expect(mixed > 0, "the check does not see the fault")
+    }
+
+    /// A fast turn changes the letter inside the fade: each read shows the old letter or the new one,
+    /// and it does not go back.
+    @Test(arguments: [Kind.store, .soft]) func aLetterThatChangesInTheFadeIsNeverMixed(kind: Kind) async throws {
+        let rig = try await Rig(kind)
+        defer { rig.close() }
+        var mids = 0, mixed = 0
+        for _ in 0..<8 where mids < 6 {
+            try await rig.rest("O")  // so that no letter of an earlier spin is in the way
+            try await rig.rest(nil)
+            rig.model.letter = "O"
+            _ = try await rig.reads(kind == .soft ? 0.06 : 0.03)
+            rig.model.letter = "I"
+            let reads = try await rig.reads(0.6)
+            print("letter box changes in the fade, \(kind): box/O/I " + Self.line(reads))
+            mids += reads.filter(rig.midway).count
+            let seen = reads.filter(rig.shows), new = seen.map(Self.onlyI)
+            mixed += seen.filter { !Self.onlyI($0) && !Self.onlyO($0) }.count
+            #expect(new.last == true && new == new.sorted { !$0 && $1 }, "\(kind): the letter went back: \(Self.line(reads))")
+        }
+        #expect(mids >= 4, "\(kind): only \(mids) reads part way: the box did not fade")
+        #expect(mixed == 0, "\(kind): two letters, or none, in \(mixed) reads")
+    }
+
+    /// The spin ends: its letter fades out with the box, alone.
     @Test func theLetterFadesOutAlone() async throws {
         let rig = try await Rig()
         defer { rig.close() }
