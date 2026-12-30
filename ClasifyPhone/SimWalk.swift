@@ -1,6 +1,7 @@
 // Hand mode (SimHand.swift): also in every Debug build for the Simulator, never on a device.
 // TestFlight archives Release and the store build has STORE, not DEBUG: compiled out there.
 #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
+import ActivityKit
 import ClasifyCore
 import ClasifyShell
 import CoreGraphics
@@ -247,6 +248,15 @@ actor SimWalkCovers {
         watchUtility()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
+        // Check only, never to merge: a song plays, so the lock screen card is up. The host locks the Simulator.
+        step("songs", await open({ $0 == .songs }, { if case .tracks = $0 { true } else { false } }))
+        send(.select)
+        step("song plays", await until(5) { self.s.current != nil && self.s.isPlaying })
+        PlayLog.shared.add("simwalk lock card: live activities \(ActivityAuthorizationInfo().areActivitiesEnabled ? "on" : "off")")
+        await wait(5)
+        PlayLog.shared.add("simwalk lock card: hold")
+        await wait(75)
+        if elapsed > 0 { return }
         await sideways()
 
         // Lists: push and Back.

@@ -62,6 +62,6 @@ struct LockKeyStyle: ButtonStyle {
     let key: LockCard.Key
 
     func makeBody(configuration: Configuration) -> some View {
-        LockCard.keyLook(configuration.label, pressed: configuration.isPressed, at: key)
+        LockCard.keyLook(configuration.label, pressed: key != .next, at: key)  // check only: two keys held, Next not
     }
 }
