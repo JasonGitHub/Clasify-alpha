@@ -180,9 +180,8 @@ describe("the page rules", () => {
     expect(files.has("/launch-page/wire.css")).toBe(true);  // its look is checked in the browser (CSS files read as empty in this test pool)
   });
 
-  it("the launch page loads only our scripts; the bot check loads at the first send or vote", () => {
-    expect(launchWiring).toBe('<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>'
-      + '<script type="module" src="/launch-page/votes.js"></script>');
+  it("the launch page loads only our scripts; the bot check loads at the first send", () => {
+    expect(launchWiring).toBe('<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>');
     expect(wireJs).toContain("loadTurnstile()");
     expect(wireJs).toContain("export function loadTurnstile()");
   });
