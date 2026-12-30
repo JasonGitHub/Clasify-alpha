@@ -183,6 +183,9 @@ public struct Features: Equatable, Sendable {
     /// the picture stored with it (`OwnCovers`). A server cover goes first. The phone only: the
     /// Mac's own path (`LibraryCovers`) stays as it is.
     public var ownCovers: Bool
+    /// CLA-438 (Jason's OK 14:54 JST 2026-12-30): at the app's open, the player gets the last run's
+    /// song ready before Play (`OpenPrepare`). The phone only.
+    public var openPrepare: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -237,6 +240,7 @@ public struct Features: Equatable, Sendable {
         founderEdition = !mac
         listFirst = !mac
         ownCovers = !mac
+        openPrepare = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
