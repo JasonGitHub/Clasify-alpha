@@ -7,7 +7,7 @@ let now = -1, unit = 1;
 // The sideways iPhone is as wide as the page allows.
 const fit = () => {
   const h = stage.querySelector(".phone").offsetHeight, W = innerWidth, H = stage.offsetHeight, tall = W <= 760 || W <= H;
-  stage.style.setProperty("--kw", Math.min((tall ? W * .93 : W * .68) / h, (H * .56) / (h * .49)).toFixed(4));
+  stage.style.setProperty("--kw", Math.min((tall ? W * .93 : W * .56) / h, (H * (tall ? .56 : .48)) / (h * .49)).toFixed(4));
   unit = H * parseFloat(getComputedStyle(film).getPropertyValue("--u")) / 100;
 };
 const load = (v) => { if (v?.dataset.src) { v.src = v.dataset.src; delete v.dataset.src; } };
