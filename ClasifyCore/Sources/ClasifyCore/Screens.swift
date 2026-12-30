@@ -112,9 +112,10 @@ public struct Frame: Equatable, Sendable {
     public var token = 0
     /// CLA-190: the engine's error number of this screen's failed read (`.readFailed`).
     public var failStatus: Int32?
-    /// CLA-448: the last mixed color of the Wheel Color screen, while a ready one is on the wheel.
-    /// It goes with the screen and is never saved.
-    var mixedWheel: BodyColor?
+    /// The Wheel Color screen's tenth color, "Custom" (CLA-449): the last one that was on the wheel
+    /// (CLA-448), and whether the row stands on it. The wheel's color cannot say that: Custom starts
+    /// with a ready color's code. Both go with the screen and are never saved.
+    var customWheel: BodyColor?, onCustomWheel = false
 
     public init(screen: Screen, loading: Bool = false, token: Int = 0) {
         self.screen = screen; self.loading = loading; self.token = token
