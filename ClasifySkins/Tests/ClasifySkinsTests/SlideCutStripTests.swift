@@ -94,6 +94,57 @@ import Testing
         }
     }
 
+    /// CLA-439: is a screen drawn one step of the clock behind the others? After each tick, `waits`
+    /// turns of 1/120 s, then the last time each moving side read. A side that is behind only with
+    /// one turn is a frame the test reads too early; one that stays behind is a fault the phone has too.
+    @Test(arguments: [1, 2, 4], [0.08, 0.15]) func allScreensReadTheSameClock(waits: Int, after: Double) async throws {
+        let slow = 1.2 / PushTiming.phone.time, sides = Sides()
+        let cover = try #require(PocketSnapshotTests.solidImage(red: 0.35, green: 0.55, blue: 0.75))
+        let stacks: [[Screen]] = [[.main], [.main, .artists], [.main, .artists, .albums]]
+        var state = PocketSnapshotTests().swipeLibrary().0
+        state.setupDone = true
+        state.stack = stacks[0].map { Frame(screen: $0) }
+        let model = Move.Model(state: state, reduceMotion: false), driver = MoveDriver()
+        let window = TestWindow.open(size: Move.size, Scene(model: model, driver: driver, art: Artwork { _ in cover },
+                                                            push: 1.2, sides: sides))
+        defer { window.orderOut(nil); window.close() }
+        func beat() async throws -> Double {
+            driver.tick(at: CACurrentMediaTime())
+            for _ in 0..<waits { try await BrightnessFadeTests.wait(1.0 / 120) }
+            return driver.clock.now
+        }
+        for _ in 0..<60 { _ = try await beat() }
+        let begun = CACurrentMediaTime()
+        var pressed = 0, before = driver.clock.now, ticks = 0
+        var behind: [String: (ticks: Int, most: Double)] = [:]
+        while CACurrentMediaTime() - begun < after * slow + 1.3 {
+            if pressed < 2, CACurrentMediaTime() - begun >= Double(pressed) * after * slow {
+                pressed += 1
+                model.state = Move.go(model.state, to: stacks[pressed])
+            }
+            sides.all.removeAll { $0.moving <= 0 }
+            let now = try await beat()
+            _ = CoverEdgeTests.windowImage(window)  // the same work as in the overlap test
+            if pressed == 2 {
+                ticks += 1
+                var last: [String: Double] = [:]
+                for s in sides.all where s.push && s.moving > 0 && (s.progress ?? 1) < 1 {
+                    last["\(s.seq) \(s.entering ? "in" : "out")"] = s.clockNow
+                }
+                for (name, read) in last where read < now - 1e-6 {
+                    let old = behind[name] ?? (0, 0)
+                    behind[name] = (old.ticks + 1, max(old.most, now - read))
+                }
+            }
+            before = now
+        }
+        print("slide cut clock: \(waits) turns, press after \(after) s, \(ticks) ticks, last at \(before - begun); behind: "
+              + behind.sorted { $0.key < $1.key }.map { String(format: "%@ on %d ticks, at most %.0f ms", $0.key, $0.value.ticks, $0.value.most * 1000) }
+                .joined(separator: "; "))
+        #expect(ticks > 5)
+        #expect(behind.isEmpty, "\(waits) turns: a side is behind the clock")
+    }
+
     /// A film of a fast MENU for a person to look at: one picture for each 1/60 s of the real push.
     @Test(arguments: [0.1, 0.15, 0.2]) func aFilmOfAFastMenu(after: Double) async throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
