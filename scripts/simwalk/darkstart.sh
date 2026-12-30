@@ -11,6 +11,17 @@ device=$1 app_id=$2 app=$3
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/darkstart.XXXXXX")
 
+# Starts the recorder and waits for it: record <file> <name of the check>.
+record() {
+  xcrun simctl io "$device" recordVideo --codec=h264 --force "$1" > "$work/record.log" 2>&1 & recorder=$!
+  # A busy runner can take longer than 10 s to start the recorder (CLA-453).
+  SECONDS=0
+  for _ in $(seq 300); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
+  grep -q "Recording started" "$work/record.log" \
+    || { echo "$2: no recording after $SECONDS s; the recorder said:"; cat "$work/record.log"; return 1; }
+  echo "$2: the recording started after $SECONDS s"
+}
+
 film() {
   # macOS 15 names: AVAssetReader has newer ones in macOS 27. No Swift: see film_reader.h.
   SECONDS=0
@@ -26,13 +37,7 @@ film() {
   # Settings (dark) is in front first, so no light wallpaper is in the film.
   xcrun simctl launch "$device" com.apple.Preferences
   sleep 5
-  xcrun simctl io "$device" recordVideo --codec=h264 --force "$work/film.mov" > "$work/record.log" 2>&1 & recorder=$!
-  # A busy runner can take longer than 10 s to start the recorder (CLA-453).
-  SECONDS=0
-  for _ in $(seq 300); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
-  grep -q "Recording started" "$work/record.log" \
-    || { echo "dark start: no recording after $SECONDS s; the recorder said:"; cat "$work/record.log"; return 1; }
-  echo "dark start: the recording started after $SECONDS s"
+  record "$work/film.mov" "dark start"
   sleep 1
   xcrun simctl launch --console-pty "$device" "$app_id" -SimWalk -setup.done true > "$work/log.txt" 2>&1 & launched=$!
   # The film ends 1 s after the main menu has its lists.
@@ -69,9 +74,7 @@ moves() {
   moves_wait seed 90
   xcrun simctl terminate "$device" "$app_id" || true
   wait "$launched" || true
-  xcrun simctl io "$device" recordVideo --codec=h264 --force "$work/moves.mov" > "$work/record.log" 2>&1 & recorder=$!
-  for _ in $(seq 50); do grep -q "Recording started" "$work/record.log" && break; sleep 0.2; done
-  grep -q "Recording started" "$work/record.log" || { cat "$work/record.log"; return 1; }
+  record "$work/moves.mov" "moving screen"
   moves_launch run
   ended=0; moves_wait run 180 || ended=1
   kill -INT "$recorder"
