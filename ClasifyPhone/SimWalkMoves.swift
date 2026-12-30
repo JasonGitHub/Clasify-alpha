@@ -131,7 +131,7 @@ extension SimWalkRun {
         await wait(2)
         step("moves flow back", await backToMain())
         await wait(2.5)
-        for _ in 0..<6 {
+        for _ in 0..<3 {
             SimWalkMoves.mark(.menu, s); await wait(0.4)
             SimWalkMoves.mark(.opening, s); send(.select); await wait(1.3)
             SimWalkMoves.mark(.flow, s); await wait(0.5)

@@ -1,7 +1,7 @@
 // Reads a film (`simctl io recordVideo`) of `-SimWalkMoves run` and checks it (moves_check.swift).
-// Usage: film_moves <film.mov> gate|report <list changes of the fast turns in Dark> <and in Light> <file for the numbers of frames to save>. AVFoundation only. It prints numbers, never pictures;
-// save_frames.swift saves the first faulty frames of each part.
-import AVFoundation
+// Usage: film_moves <film.mov> gate|report <list changes of the fast turns in Dark> <and in Light> <file for the numbers of frames to save>. film_reader.m reads the film. It prints numbers, never pictures;
+// `film_tool save` saves the first faulty frames of each part.
+// `film_moves --test` runs moves_test.swift.
 import Foundation
 
 /// Places in the film of the newest Pro Max, 1320 x 2868 pixels, 3 a point.
@@ -13,7 +13,7 @@ enum Place {
     static let screen = (x: 80..<1238, y: 360..<1384, cell: 32)
 }
 
-func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: Int) -> Shot {
+func shot(_ base: UnsafePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: Int) -> Shot {
     func grey(_ x: Int, _ y: Int) -> Int { let p = base + y * bytes + x * 4; return (Int(p[2]) * 77 + Int(p[1]) * 151 + Int(p[0]) * 28) >> 8 }
     // The strip. A broken pattern is part 0, which no check reads.
     let on = (0..<Place.strip.cells).map { grey(Place.strip.x + $0 * Place.strip.cell, Place.strip.y) > 128 ? 1 : 0 }
@@ -58,31 +58,20 @@ func shot(_ base: UnsafeMutablePointer<UInt8>, _ bytes: Int, _ t: Double, _ n: I
 @main struct FilmMoves {
     static func stop(_ why: String) -> Never { print("moving screen: RED, not checked (\(why))"); exit(1) }
 
-    static func main() async throws {
+    static func main() throws {
         let arguments = CommandLine.arguments
+        if arguments.dropFirst() == ["--test"] { MovesTest.main() }
         guard arguments.count == 6, let dark = Int(arguments[3]), let light = Int(arguments[4]) else { stop("usage: film_moves <film.mov> gate|report <dark> <light> <file>") }
-        let asset = AVURLAsset(url: URL(fileURLWithPath: arguments[1]))
-        guard let track = try await asset.loadTracks(withMediaType: .video).first else { stop("no video track") }
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        ])
-        reader.add(output)
-        guard reader.startReading() else { stop("cannot read: \(String(describing: reader.error))") }
-        var shots: [Shot] = [], size = (0, 0), unmarked = 0, count = 0
+        var shots: [Shot] = [], unmarked = 0
         let began = Date()
-        while let sample = output.copyNextSampleBuffer() {
-            guard let image = CMSampleBufferGetImageBuffer(sample) else { continue }
-            CVPixelBufferLockBaseAddress(image, .readOnly)
-            defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
-            guard let base = CVPixelBufferGetBaseAddress(image)?.assumingMemoryBound(to: UInt8.self) else { continue }
-            size = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image))
-            guard size == Place.size else { stop("the film is \(size.0) x \(size.1), not 1320 x 2868") }
-            let one = shot(base, CVPixelBufferGetBytesPerRow(image), CMSampleBufferGetPresentationTimeStamp(sample).seconds, count)
-            count += 1
+        let count = film_read(arguments[1]) { frame in
+            guard let f = frame?.pointee, let pixels = f.pixels else { return 1 }
+            guard (Int(f.width), Int(f.height)) == Place.size else { stop("the film is \(f.width) x \(f.height), not 1320 x 2868") }
+            let one = shot(pixels, Int(f.row), f.seconds, Int(f.number))
             if one.part == 0 { unmarked += 1 } else { shots.append(one) }
+            return 1
         }
-        guard reader.status == .completed else { stop("the read ended early: \(String(describing: reader.error))") }
+        guard count > 0 else { stop("the film could not be read") }
         print("moving screen: \(shots.count) marked frames and \(unmarked) others, read in \(Int(Date().timeIntervalSince(began))) s")
         let (lines, frames, code) = checkAll(shots, moved: (dark, light), gate: arguments[2] == "gate")
         print(lines.joined(separator: "\n"))

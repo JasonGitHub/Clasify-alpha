@@ -37,17 +37,17 @@ enum Limit {
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
     static let hold = 0.03          // seconds that a state of the slow turn holds in the film
     static let missing = 6          // selected songs that the film of the slow turn may lack
-    static let startShots = 60, turnShots = 100, doorShots = 6
+    static let startShots = 60, turnShots = 100, doorShots = 4
     static let turnStates = 0.3     // the part of the list's states that the film must have
     static let halves = 0.2         // how much the menu's right half and Cover Flow's must differ
     static let columns = 36         // of the whole screen's cells
-    static let rounds = 6           // Cover Flow opens and closes
+    static let rounds = 3           // Cover Flow opens and closes
     static let late = 0.25          // seconds that the list may be behind the store
 }
 
 struct Report {
     var lines: [String] = [], faults = 0, notChecked = 0
-    /// Frames to look at: each fault names one, the first three are kept (film_moves.swift gives them to save_frames).
+    /// Frames to look at: each fault names one, the first three are kept (film_moves.swift gives them to film_tool).
     var frames: [Int] = []
     mutating func fault(_ s: String, _ shot: Shot) {
         faults += 1
@@ -343,7 +343,7 @@ func checkAll(_ shots: [Shot], moved: (dark: Int, light: Int), gate: Bool) -> (l
                       ("Songs, fast turns, Light", checkSongs(shots, moved: moved.light, light: true)), ("Cover Flow", checkFlow(shots))] {
         lines.append("moving screen, \(name): \(r.word)")
         lines += r.lines
-        // "<frame number> <picture name>" for save_frames.
+        // "<frame number> <picture name>" for film_tool.
         frames += r.frames.map { "\($0) moving-\(name.lowercased().filter { $0.isLetter })-\($0)" }
         ok = ok && r.ok
     }

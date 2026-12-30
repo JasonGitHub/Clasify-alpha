@@ -47,9 +47,13 @@ film() {
 }
 
 moves() {
-  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/moves_test" "$here/moves_check.swift" "$here/moves_test.swift"
-  "$work/moves_test"
-  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -o "$work/film_moves" "$here/moves_check.swift" "$here/film_moves.swift"
+  SECONDS=0
+  xcrun clang -fobjc-arc -O1 -Wall -Werror -target "$(uname -m)-apple-macosx15.0" -c -o "$work/film_reader.o" "$here/film_reader.m"
+  xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" -import-objc-header "$here/film_reader.h" -o "$work/film_moves" \
+    "$here/moves_check.swift" "$here/moves_test.swift" "$here/film_moves.swift" "$work/film_reader.o" \
+    -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO
+  echo "moving screen: the check was built in $SECONDS s"
+  "$work/film_moves" --test
   # A motion check with Reduce Motion on proves nothing. The app's own answer is in its log below.
   motion=$(xcrun simctl spawn "$device" defaults read com.apple.Accessibility ReduceMotionEnabled 2>/dev/null || echo "not set")
   echo "Simulator Reduce Motion setting: $motion"
@@ -111,6 +115,6 @@ if [ -s "$work/save.txt" ]; then
 fi
 if grep -q moving "$work/moves-save.txt" 2>/dev/null; then
   mkdir -p phone-walk
-  "$work/save_frames" "$work/moves.mov" phone-walk < "$work/moves-save.txt" || echo "moving screen: the frames were not saved"
+  "$work/film_tool" save "$work/moves.mov" phone-walk < "$work/moves-save.txt" || echo "moving screen: the frames were not saved"
 fi
 [ $status -eq 0 ] && [ $moving -eq 0 ]

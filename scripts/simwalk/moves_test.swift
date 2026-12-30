@@ -2,7 +2,10 @@
 // Runs on any machine: swiftc moves_check.swift moves_test.swift && ./main
 import Foundation
 
-@main enum MovesTest {
+#if !os(macOS)  // on a Mac film_moves runs it: `film_moves --test`
+@main
+#endif
+enum MovesTest {
     static var failed = 0
     static func expect(_ name: String, _ r: Report, ok: Bool, says: String = "") {
         let good = r.ok == ok && (says.isEmpty || r.lines.contains { $0.contains(says) })
