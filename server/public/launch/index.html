@@ -446,13 +446,13 @@ body .nav .psw a{display:block}body.hm .hero .nav .psw a{padding:0;border-radius
 .ipc .ips{display:none}.ipc .ips img{background:none;padding:0;border-radius:0}.ipc .ipt>p{text-wrap:balance}
 @media (max-width:760px){.ipc .ips{display:block}.ipg>img,.ipg span,.ipg b{display:none}.ipg{margin-top:36px}.ipg p a{display:inline-block}.ipg a::first-letter{text-transform:uppercase}.ipc .ipt>p{font-size:19px}.ipc{display:block;height:760px;border-radius:32px;width:calc(100% - 32px)}.ipt{padding:56px 24px 0;text-align:center;align-items:center}.ipc h2{text-align:center}.ipg{margin-top:24px;flex-direction:column;gap:12px}.ipd{width:270px;height:551px;border-radius:40px;margin-top:40px}}
 .foot2 .ftm{display:none}
-/* phone: a calmer top. Now both sizes: the Mac page has the design of the iPhone page (one wall, window light, one type) in its own color, blue. */
-body.lc{--ink:#f5f9ff;--soft:#bdd0ee;--navy:#0c1c3d;--side:max(6.2vw,calc(50vw - 780px));background:#0e285e;color:var(--ink);overflow-x:clip}
+/* phone: a calmer top. Now both sizes: the Mac page has the design of the iPhone page (one wall, window light, one type) in the page's own dark navy. */
+body.lc{--ink:#f5f9ff;--soft:#b4c2d3;--navy:#0f1824;--side:max(6.2vw,calc(50vw - 780px));background:#101a27;color:var(--ink);overflow-x:clip}
 .lc,.lc .psw a{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display",Inter,"Helvetica Neue",sans-serif}
 /* the walls: each one comes up out of the page's deep blue and goes back into it, so there is no line between two parts */
 .lc .hero,.lc .real.d,.lc .feat,.lc .colors,.lc .ipc,.lc .get{position:relative;z-index:auto;isolation:isolate;background:none;margin:0;max-width:none;color:var(--ink)}
 .lc .real.d::before,.lc .feat::before,.lc .colors::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px,#000 calc(100% - 360px),rgba(0,0,0,.84) calc(100% - 280px),rgba(0,0,0,.5) calc(100% - 180px),rgba(0,0,0,.16) calc(100% - 80px),transparent);mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px,#000 calc(100% - 360px),rgba(0,0,0,.84) calc(100% - 280px),rgba(0,0,0,.5) calc(100% - 180px),rgba(0,0,0,.16) calc(100% - 80px),transparent);background:60% 40%/cover}
-body.lc.hm .hero{background:linear-gradient(rgba(14,40,94,0) calc(100% - 360px),rgba(14,40,94,.5) calc(100% - 190px),#0e285e) 0 0/100% 100%,#12346f url(/iphone/img/m-sky.webp) 60% 40%/cover}.lc .hero.dmode::after{display:none}
+body.lc.hm .hero{background:linear-gradient(rgba(16,26,39,0) calc(100% - 360px),rgba(16,26,39,.5) calc(100% - 190px),#101a27) 0 0/100% 100%,#0f1a27 url(/iphone/img/m-sky.webp) 60% 40%/cover}.lc .hero.dmode::after{display:none}
 .lc .real.d::before{background-image:url(/iphone/img/m-azure.webp)}.lc .feat::before{background-image:url(/iphone/img/m-night.webp)}.lc .colors::before{background-image:url(/iphone/img/m-late.webp)}
 /* type */
 .lc .hero h1,.lc .real h2,.lc .feat h2,.lc .colors h2,.lc .ipc h2,.lc .get h2{font-size:min(4.7vw,76px,10svh);line-height:1.04;letter-spacing:-.034em;font-weight:600;text-wrap:balance;margin:0;color:inherit}
@@ -461,7 +461,7 @@ body.lc.hm .hero{background:linear-gradient(rgba(14,40,94,0) calc(100% - 360px),
 /* top bar */
 .lc .nav{height:60px;padding:0 var(--side)}.lc .nav,.lc .nav .brand,.lc .nav a{color:var(--ink)}.lc .nav .psw{background:rgba(255,255,255,.14)!important}
 .lc.lc .hero .nav>a{font-size:16px;line-height:20px;font-weight:600;background:#fff!important;color:var(--navy)!important;border-radius:22px;padding:10px 20px!important}
-body.hm .hero .nav .psw a{color:#d3e1f7}body.hm .hero .nav .psw a[aria-current]{background:#fff;color:var(--navy)}
+body.hm .hero .nav .psw a{color:#c3cfdd}body.hm .hero .nav .psw a[aria-current]{background:#fff;color:var(--navy)}
 /* first screen */
 .lc .hero{overflow:visible;padding:0;height:calc(100svh + 150px);min-height:710px}
 .lc .hero .svc,.lc.lc .hero .macnote,.lc.lc .hero .box,body.lc>.rarrow,.lc .sndnote,.lc .cpk span,.lc .cpk .rg{display:none!important}
@@ -472,44 +472,44 @@ body.hm .hero .nav .psw a{color:#d3e1f7}body.hm .hero .nav .psw a[aria-current]{
 .lc .hero .row .cta.tryh{background:none!important;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)!important}
 .lc .hero .row .bver{flex-basis:100%;margin:6px 0 0;padding:0;font-size:15px;color:var(--soft)}
 .lc .hero .devc{margin:0}.lc .hero .dw{position:relative;isolation:isolate}.lc .hero .dw img{height:min(76svh,52vw);width:auto;filter:none}
-.lc .dw::before,.lc .morph::before{content:"";z-index:-1;position:absolute;inset:6% 5%;border-radius:12%/7%;box-shadow:18px 34px 54px 4px rgba(2,8,28,.7),5px 10px 16px rgba(2,8,28,.45)}
+.lc .dw::before,.lc .morph::before{content:"";z-index:-1;position:absolute;inset:6% 5%;border-radius:12%/7%;box-shadow:18px 34px 54px 4px rgba(0,0,0,.7),5px 10px 16px rgba(0,0,0,.45)}
 .lc .morph{isolation:isolate}.lc .morph canvas{position:absolute;left:10.2%;top:7.18%;width:79.65%;height:34.6%}
-.lc .cpk{gap:4px;width:auto;margin-top:10px}.lc .cpk button{width:44px;height:44px}.lc .cpk button i{width:26px;height:26px;box-shadow:0 3px 8px rgba(14,44,92,.4)}.lc .cpk button.on::after{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid var(--ink)}
+.lc .cpk{gap:4px;width:auto;margin-top:10px}.lc .cpk button{width:44px;height:44px}.lc .cpk button i{width:26px;height:26px;box-shadow:0 3px 8px rgba(0,0,0,.4)}.lc .cpk button.on::after{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid var(--ink)}
 /* "Email me the link" (phones, Windows): one button; the email box opens in its place */
 .lc .hero .wl.open,.lc.nomac .hero .wl{position:relative;gap:0}.lc .hero .wl.open{display:block!important;width:min(100%,380px)}
 .lc .hero .wl{flex:none}.lc .hero .wl button{width:auto}.lc .hero .wl input{display:none}
-.lc .hero .wl.open input{display:block;width:100%!important;height:56px;padding:0 100px 0 22px;border:0;border-radius:28px;background:#fff;color:var(--navy);box-shadow:0 8px 24px -8px rgba(14,44,92,.45)}
+.lc .hero .wl.open input{display:block;width:100%!important;height:56px;padding:0 100px 0 22px;border:0;border-radius:28px;background:#fff;color:var(--navy);box-shadow:0 8px 24px -8px rgba(0,0,0,.45)}
 .lc .hero .wl.open input::placeholder{color:#72839a}
 .lc .hero .wl.open button{background:var(--navy)!important;color:#fff!important;position:absolute;right:5px;top:5px;height:46px;padding:0 20px;font-size:16px}
 .lc .hero .wl .ok{flex-basis:100%;color:var(--ink);margin:12px 0 0;font-size:16px}.lc .hero .wl.done input,.lc .hero .row .wl.done button.cta{display:none!important}.lc .hero .wl.done .ok{margin:16px 0;font-size:17px}
 /* the real app: the device flies from the first screen into this desktop */
 .lc .real.d{height:108vh;padding:0 0 170px;box-sizing:content-box;color:#fff}
 .lc .real.d .stick{overflow:visible}.lc .real.d .stick::after{display:none}
-.lc .real.d h2{color:#fff}.lc .real.d .txt{top:9svh}.lc .real.d .sub{color:#dbe9fb}
-.lc .real.d .rdesk{width:min(1080px,84vw,calc((100svh - 330px)*1.6));top:calc(50% + 7svh);border-radius:18px;box-shadow:0 0 0 9px #0a0a0c,18px 40px 60px 6px rgba(4,22,62,.55)}
+.lc .real.d h2{color:#fff}.lc .real.d .txt{top:9svh}.lc .real.d .sub{color:#b4c2d3}
+.lc .real.d .rdesk{width:min(1080px,84vw,calc((100svh - 330px)*1.6));top:calc(50% + 7svh);border-radius:18px;box-shadow:0 0 0 9px #0a0a0c,18px 40px 60px 6px rgba(0,0,0,.55)}
 /* the three screens */
-.lc .feat{padding:60px var(--side) 190px;color:#f4f8ff}.lc .feat .sub,.lc .feat .f p{color:#b9cae6}
-.lc .fgrid{gap:40px;margin:64px auto 0;max-width:1180px}.lc .f .shot{background:#0a0a0c;box-shadow:12px 26px 44px rgba(2,8,26,.65)}
+.lc .feat{padding:60px var(--side) 190px;color:#f4f8ff}.lc .feat .sub,.lc .feat .f p{color:#aebccd}
+.lc .fgrid{gap:40px;margin:64px auto 0;max-width:1180px}.lc .f .shot{background:#0a0a0c;box-shadow:12px 26px 44px rgba(0,0,0,.65)}
 .lc .f h3{font-size:26px;font-weight:600;letter-spacing:-.022em;margin:30px 0 8px}.lc .f p{text-wrap:balance;font-size:17px;line-height:1.45;max-width:310px;margin-left:auto;margin-right:auto}
 /* the two colors */
-.lc .colors{padding:60px 20px 190px;color:#f4f8ff}.lc .colors .sub{color:#cbdcf4}
-.lc .pair{margin-top:56px;gap:clamp(14px,6vw,96px)}.lc .pair img{width:min(42vw,300px);clip-path:inset(3% -50px -70px);filter:drop-shadow(14px 28px 28px rgba(4,16,46,.6))}.lc .pair figcaption{color:#cbdcf4;font-size:17px;font-weight:500;margin-top:24px}
+.lc .colors{padding:60px 20px 190px;color:#f4f8ff}.lc .colors .sub{color:#b4c2d3}
+.lc .pair{margin-top:56px;gap:clamp(14px,6vw,96px)}.lc .pair img{width:min(42vw,300px);clip-path:inset(3% -50px -70px);filter:drop-shadow(14px 28px 28px rgba(0,0,0,.6))}.lc .pair figcaption{color:#b4c2d3;font-size:17px;font-weight:500;margin-top:24px}
 /* the end of the page: one wall behind "Get myPod.", the iPhone card, Cappy and the footer (Jason 23:40 JST: no hard lines, no flat dark part) */
 .lc .end{position:relative;isolation:isolate}
 .lc .end::before{content:"";position:absolute;z-index:-1;inset:-150px 0 0;background:url(/iphone/img/m-end.webp) 50% 0/100% 100%;-webkit-mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px);mask:linear-gradient(transparent,rgba(0,0,0,.16) 80px,rgba(0,0,0,.5) 180px,rgba(0,0,0,.84) 280px,#000 360px)}
 /* also on the iPhone: a second card under the Mac card, same size and corners, in the iPhone page's color, with the whole phone in it */
-.lc .ipc{box-sizing:border-box;width:calc(100% - 40px);max-width:980px;height:auto;margin:0 auto;border-radius:32px;overflow:hidden;padding:0;grid-template:auto/1fr 1fr;align-items:center;color:#1d1d1f;background:#d5c5af url(/iphone/img/w-day.webp) 62% 30%/cover;box-shadow:0 30px 60px -20px rgba(2,8,28,.7)}
+.lc .ipc{box-sizing:border-box;width:calc(100% - 40px);max-width:980px;height:auto;margin:0 auto;border-radius:32px;overflow:hidden;padding:0;grid-template:auto/1fr 1fr;align-items:center;color:#1d1d1f;background:#d5c5af url(/iphone/img/w-day.webp) 62% 30%/cover;box-shadow:0 30px 60px -20px rgba(0,0,0,.7)}
 .lc .ipc h2{text-align:left;font-size:44px}.lc .ipc .ipt{padding:0 0 0 44px}.lc .ipc .ipt>p{margin:12px 0 0;font-size:19px;color:#574f47}.lc .ipg a:last-child{color:#1d1d1f}
 .lc .ipd{margin:44px auto;width:210px;height:auto;aspect-ratio:358/731}
 /* get it */
-.lc .get{padding:60px 20px 28px}.lc .panel{--ink:#10192a;color:var(--ink);max-width:980px;margin:48px auto 0;border:0;border-radius:32px;background:#f7fbff;box-shadow:0 30px 60px -20px rgba(2,8,28,.7)}
+.lc .get{padding:60px 20px 28px}.lc .panel{--ink:#0f1824;color:var(--ink);max-width:980px;margin:48px auto 0;border:0;border-radius:32px;background:#f7fbff;box-shadow:0 30px 60px -20px rgba(0,0,0,.7)}
 .lc .panel .l,.lc .panel .r{padding:44px}.lc .panel .r{background:none;border-left:1px solid rgba(16,42,84,.1)}
 .lc #buy .cta{height:56px;background:var(--ink);color:#fff;border:0;border-radius:28px;box-shadow:none;font-weight:600}.lc #buy .cta.try{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(16,25,42,.3)}
 .lc .get .ver{color:#5c7190}.lc .get .price{font-weight:600;letter-spacing:-.034em}.lc .get .pnote,.lc .get .note{color:#53688a}
 .lc .panel h4{margin:0 0 20px;font-size:20px;font-weight:600;letter-spacing:-.015em}.lc .steps li{color:#2b3c55;font-size:16px;text-wrap:balance}.lc .panel .steps li+li{margin-top:18px}.lc .panel .note{margin-bottom:0}.lc .panel .steps li:last-child{margin-bottom:0}.lc .steps li::before{background:none;box-shadow:inset 0 0 0 1.5px rgba(16,25,42,.3);color:var(--ink);font-weight:600}
 .lc .bugc{max-width:980px;background:none;border:0;box-shadow:none;margin:72px auto 48px;padding:0;color:var(--ink)}.lc .bugc p{color:var(--soft);font-size:16px;line-height:1.5;text-wrap:balance}.lc .bugc h3{font-size:24px;font-weight:600;letter-spacing:-.022em}.lc .bugc p a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}.lc .bugc .bb{background:#fff;color:var(--navy);border-radius:22px;box-shadow:none}
 .lc .mk{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.022em;color:var(--ink);text-wrap:balance}
-.lc .foot2{background:none;padding:14px 24px 48px}.lc .foot2 .legal{color:#a9c0e4;font-size:12px;line-height:1.75;max-width:860px}.lc .foot2 .legal a{white-space:nowrap}.lc .foot2 a{color:#cfdef5}
+.lc .foot2{background:none;padding:14px 24px 48px}.lc .foot2 .legal{color:#8d9db0;font-size:12px;line-height:1.75;max-width:860px}.lc .foot2 .legal a{white-space:nowrap}.lc .foot2 a{color:#b9c7d8}
 @media (min-width:901px) and (max-width:1100px){.lc .fgrid{gap:20px}.lc .f .shot{zoom:.84}}
 @media (max-width:900px){
 .lc .real .sub,.lc .feat .sub,.lc .colors .sub,.lc .ipc .ipt>p,.lc .get .sub,.lc .hero .lead{font-size:min(4.7vw,22px);line-height:1.38;margin:10px auto 0;max-width:min(340px,86vw)}
@@ -532,7 +532,7 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
 .lc .ipc{display:block;max-width:480px;border-radius:28px;background-position:36% 40%}.lc .ipc h2{text-align:center;font-size:min(8.4vw,38px)}.lc .ipc .ips{display:block}.lc .ipg{flex-direction:column;gap:12px}.lc .ipg>img,.lc .ipg span,.lc .ipg b{display:none}.lc .ipt{align-items:center}.lc .ipg a::first-letter{text-transform:uppercase}.lc .ipg p a{display:inline-block}.lc .ipc .ipt{padding:40px 16px 0;text-align:center}.lc .ipg{margin-top:20px}.lc .ipd{margin-top:36px;width:min(52vw,220px);margin-bottom:40px}.lc .ipc .ipt>p{margin:10px auto 0;max-width:none}
 .lc .get{padding:50px 20px 20px}.lc .panel{margin-top:32px;border-radius:28px;max-width:480px}.lc .panel .l,.lc .panel .r{padding:30px 24px}.lc .panel .r{border-left:0;border-top:1px solid rgba(16,42,84,.1)}
 .lc .end::before{background-size:cover}.lc .bugc .bb{padding:12px 22px;margin-top:6px}.lc .bugc{flex-direction:column;text-align:center;align-items:center;gap:12px;width:calc(100% - 40px);margin:56px auto 32px;padding:0}.lc .mk{font-size:22px}
-.lc .foot2 .legal{display:none}.lc .foot2 .ftm{display:block;margin:0;font-size:13px;color:#b3c8ea}.lc .foot2 a{color:inherit;text-decoration:underline;text-underline-offset:3px}.lc .foot2{padding:24px 20px 44px}
+.lc .foot2 .legal{display:none}.lc .foot2 .ftm{display:block;margin:0;font-size:13px;color:#9dadc0}.lc .foot2 a{color:inherit;text-decoration:underline;text-underline-offset:3px}.lc .foot2{padding:24px 20px 44px}
 }
 @media (max-width:350px){.lc.lc .hero .nav>a{display:none}.lc .feat .shot{zoom:.88}}
 /* end calmer top */
