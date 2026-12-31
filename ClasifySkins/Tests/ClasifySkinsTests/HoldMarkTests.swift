@@ -9,11 +9,12 @@ import Testing
 /// while the iPhone's hold switch is on. Pictures for Designer 3's MATCH:
 /// `phone-<phone>-cla455-<case>-<glass>-s<scale>.png`.
 extension PocketSnapshotTests {
-    func holdPhone(_ glass: ScreenGlass, hold: Bool = true, playing: Bool = true) -> AppState {
+    func holdPhone(_ glass: ScreenGlass, hold: Bool = true, playing: Bool = true, offline: Bool = false) -> AppState {
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main)]
         s.phoneLook = glass
         s.hold = hold
+        s.offlineSetting = offline
         if !playing { s.current = nil; s.isPlaying = false }
         return s
     }
@@ -48,15 +49,15 @@ extension PocketSnapshotTests {
         }
     }
 
-    /// Hold on changes only the padlock's own pixels: the title, the play mark and the battery
-    /// keep their places. Off, and on the Mac, nothing shows.
+    /// Hold on changes only the padlock's own pixels: the title, the airplane, the play mark and the
+    /// battery keep their places. Off, and on the Mac, nothing shows.
     @Test func thePadlockShowsOnlyOnHoldAndMovesNothing() throws {
         let phone = try #require(Self.phones.first { $0.name == "pro-max" })
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
         for glass in [ScreenGlass.white, .dark] {
-            for playing in [true, false] {
-                let off = try renderDark(holdPhone(glass, hold: false, playing: playing), phone, "cla455-probe", artwork: .none).bitmap
-                let on = try renderDark(holdPhone(glass, playing: playing), phone, "cla455-probe", artwork: .none).bitmap
+            for (playing, offline) in [(true, false), (false, false), (true, true), (false, true)] {
+                let off = try renderDark(holdPhone(glass, hold: false, playing: playing, offline: offline), phone, "cla455-probe", artwork: .none).bitmap
+                let on = try renderDark(holdPhone(glass, playing: playing, offline: offline), phone, "cla455-probe", artwork: .none).bitmap
                 var xs: [Int] = [], ys: [Int] = []
                 for y in Int(look.screen.minY * 2)..<Int((look.screen.minY + 19 * look.scale) * 2) {
                     for x in Int(look.screen.minX * 2)..<Int(look.screen.maxX * 2) {
@@ -68,7 +69,7 @@ extension PocketSnapshotTests {
                 }
                 let wide = Double((xs.max() ?? 0) - (xs.min() ?? 0) + 1) / 2 / look.scale
                 let high = Double((ys.max() ?? 0) - (ys.min() ?? 0) + 1) / 2 / look.scale
-                print("CLA-455 hold on, \(glass), playing \(playing): \(xs.count) px differ, \(wide) x \(high) units")
+                print("CLA-455 hold on, \(glass), playing \(playing), offline \(offline): \(xs.count) px differ, \(wide) x \(high) units")
                 #expect(abs(wide - 7.5) < 0.8 && abs(high - 10.06) < 0.8, "only the padlock differs: \(wide) x \(high)")
             }
         }
@@ -79,14 +80,15 @@ extension PocketSnapshotTests {
         #expect(try render(mac, "cla455-mac-on").bitmap.representation(using: .png, properties: [:]) == before)
     }
 
-    /// Designer 3's MATCH: the main menu with and without the play mark, on each size.
+    /// Designer 3's MATCH: the main menu with and without the play mark, and offline, on each size.
     @Test func thePadlocksPicturesForTheDesignCheck() throws {
         for phone in Self.phones {
             for glass in [ScreenGlass.white, .dark] {
-                for playing in [true, false] {
+                let cases = [("play", holdPhone(glass)), ("no-play", holdPhone(glass, playing: false)),
+                             ("offline", holdPhone(glass, offline: true))]
+                for (name, state) in cases {
                     for scale in [3, 2, 1] {
-                        _ = try renderDark(holdPhone(glass, playing: playing), phone,
-                                           "cla455-\(playing ? "play" : "no-play")-\(glass)-s\(scale)", artwork: .none, scale: scale)
+                        _ = try renderDark(state, phone, "cla455-\(name)-\(glass)-s\(scale)", artwork: .none, scale: scale)
                     }
                 }
             }
@@ -121,8 +123,8 @@ extension PocketSnapshotTests {
         return 1 - grey[grey.width / 2, grey.height / 2 + Int(20 * Double(grey.height) / 120)] / 255
     }
 
-    /// In a real window: one more touch takes the padlock away and brings it back once. A fall of
-    /// the count gives nothing.
+    /// In a real window: a touch takes the padlock away and brings it back once. A touch while the
+    /// blink runs starts no new one; the next touch after it blinks again. A fall gives nothing.
     @Test func aTouchBlinksThePadlockOnce() async throws {
         let model = Model()
         let window = TestWindow.open(size: CGSize(width: 100, height: 120), Rig(model: model))
@@ -130,14 +132,28 @@ extension PocketSnapshotTests {
         try await BrightnessFadeTests.wait(0.5)
         let rest = Self.ink(try #require(CoverEdgeTests.windowImage(window)))
         #expect(rest > 0.5, "the padlock at rest: \(rest)")
-        let seen = try await BrightnessFadeTests.samples(window, until: 2.8) { model.touches += 1 }
-        let parts = seen.map { Self.ink($0.image) / rest }
-        print("CLA-455 blink: " + zip(seen, parts).map { String(format: "%.2f s %.2f", $0.elapsed, $1) }.joined(separator: ", "))
-        #expect(parts.contains { $0 < 0.1 }, "it goes out")
-        #expect((parts.last ?? 0) > 0.95, "it is back")
-        let out = parts.map { $0 < 0.5 }
-        #expect(zip(out, out.dropFirst()).filter { !$0 && $1 }.count == 1, "one blink")
-        let calm = try await BrightnessFadeTests.samples(window, until: 1.2) { model.touches = 0 }
-        #expect(calm.allSatisfy { Self.ink($0.image) / rest > 0.95 }, "no blink on a fall")
+        func parts(until: Double, _ change: () -> Void) async throws -> [Double] {
+            let seen = try await BrightnessFadeTests.samples(window, until: until, change: change)
+            let parts = seen.map { Self.ink($0.image) / rest }
+            print("CLA-455 blink: " + zip(seen, parts).map { String(format: "%.2f s %.2f", $0.elapsed, $1) }.joined(separator: ", "))
+            return parts
+        }
+        func blinks(_ parts: [Double]) -> Int {
+            let out = parts.map { $0 < 0.5 }
+            return zip([false] + out, out).filter { !$0 && $1 }.count
+        }
+        let first = try await parts(until: 4.5) {
+            model.touches += 1
+            Task { @MainActor in
+                try await BrightnessFadeTests.wait(1)
+                model.touches += 1  // half way through the 2 s blink
+            }
+        }
+        #expect(model.touches == 5)
+        #expect(first.contains { $0 < 0.1 } && (first.last ?? 0) > 0.95 && blinks(first) == 1, "out and back, once")
+        let next = try await parts(until: 2.8) { model.touches += 1 }
+        #expect(blinks(next) == 1 && (next.last ?? 0) > 0.95, "the next touch blinks again")
+        let calm = try await parts(until: 1.2) { model.touches = 0 }
+        #expect(calm.allSatisfy { $0 > 0.95 }, "no blink on a fall")
     }
 }

@@ -683,6 +683,12 @@ struct PocketScreen: View {
                 Text("OFF").pocketFont(9, bold: true).foregroundStyle(Pocket.offline)
             }
             if Labels.betaTag(on: top.screen, in: state) { BetaTag() }
+            // CLA-455: the hold padlock, left of the airplane and the play mark, so neither moves.
+            // The phone only. With no mark at its right it sits next to the battery.
+            if state.features.holdSwitch, state.hold {
+                let nextToMark = state.isOffline || Labels.playMark(in: state) != nil
+                HoldMark(touches: state.lockedTouches).padding(.trailing, nextToMark ? HoldMark.gapFix : HoldMark.batteryGapFix)
+            }
             // CLA-365: offline (the setting or no network), the airplane mark left of the play
             // mark; it fades (0.2 s). The phone only (`isOffline` is false on the Mac).
             Group {
@@ -690,10 +696,6 @@ struct PocketScreen: View {
             }
             .transition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.isOffline)
-            // CLA-455: the hold padlock, left of the play mark. The phone only.
-            if state.features.holdSwitch, state.hold {
-                HoldMark(touches: state.lockedTouches).padding(.trailing, HoldMark.gapFix)
-            }
             Group {
                 switch Labels.playMark(in: state) {
                 case .playing: TitleMark(icon: .play, label: "Playing")

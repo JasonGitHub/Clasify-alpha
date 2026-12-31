@@ -1,21 +1,26 @@
 import SwiftUI
 
 /// CLA-455 (Jason "Build it" 15:03 JST 12-31, spec hold-switch/spec.md): the title bar's padlock
-/// while the iPhone's hold switch is on, left of the play mark. Drawn in the mock's 8.2 x 11 box,
+/// while the iPhone's hold switch is on, left of the airplane and the play mark. Drawn in the mock's 8.2 x 11 box,
 /// at 7.5 x 10.06 points of the title bar. A touch on a locked control makes it blink once.
 struct HoldMark: View {
     /// `AppState.lockedTouches`: each rise is one touch on a locked control, and gives one blink.
+    /// A touch while a blink runs starts no new one (Designer 3, 12-31).
     let touches: Int
     /// A test slows it down.
     var blinkLength = HoldMark.blinkTime
     /// The blinks so far; between two whole numbers a blink is under way.
     @State private var blinks = 0.0
+    @State private var blinkEnd = ContinuousClock.now
     @Environment(\.pocketPalette) private var palette
 
     static let box = CGSize(width: 8.2, height: 11)
     static let size = CGSize(width: 7.5, height: 10.06)
     /// After the mark, on top of the title bar's 6 points: 7.9 to the play mark.
     static let gapFix: CGFloat = 1.9
+    /// With the battery next, which has its own 1 point and no empty edge as the play mark's 0.6:
+    /// the same seen gap, 8.5.
+    static let batteryGapFix: CGFloat = 1.5
     /// How far the mark sits over the middle of the bar.
     static let lift: CGFloat = 0.45
     static let blinkTime = 0.42
@@ -31,8 +36,9 @@ struct HoldMark: View {
         .offset(y: -Self.lift)
         .modifier(HoldBlink(blinks: blinks))
         .onChange(of: touches) { before, now in
-            guard now > before else { return }
-            // A touch during a blink adds its own: the two run on, with no jump.
+            let clock = ContinuousClock.now
+            guard now > before, clock >= blinkEnd else { return }
+            blinkEnd = clock + .seconds(blinkLength)
             withAnimation(.easeInOut(duration: blinkLength)) { blinks += 1 }
         }
         .accessibilityElement()
