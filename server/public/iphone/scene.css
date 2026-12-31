@@ -21,7 +21,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #4a90e2;outline-offset:3p
 .shade::before,.shade::after{content:"";position:absolute;inset:calc(var(--h)*-.13);background:url(img/shade.webp) 0/100% 100%;transition:opacity var(--t) ease}.shade::after{background-image:url(img/shade-dark.webp);opacity:0}
 [data-s="5"] .shade::before,[data-s="6"] .shade::before{opacity:0}[data-s="5"] .shade::after,[data-s="6"] .shade::after{opacity:1}
 .frame{position:absolute;inset:0;width:100%;height:100%}
-.scr{position:absolute;left:4.9%;top:2.1%;width:90.1%;height:95.8%;border-radius:14%/6.5%;overflow:hidden;background:#000;box-shadow:0 0 0 calc(var(--h)*.003) #000}
+.scr{position:absolute;left:4.9%;top:2.1%;width:90.1%;height:95.8%;border-radius:14%/6.5%;overflow:hidden;isolation:isolate;background:#000;box-shadow:0 0 0 calc(var(--h)*.003) #000}
 .scr>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 0s .6s}
 /* the new screen fades in over the old one, which stays until it is covered: never through the black behind them */
 .scr>.on{opacity:1;z-index:1;transition:opacity .55s ease}
@@ -59,15 +59,16 @@ footer{position:relative;background:#1b142c;color:#8f86a6;font-size:13px;line-he
 /* one move for everything: the text, the iPhone and the covers start and stop together */
 .spot,.phone{will-change:transform}
 .t{--at:-50%}
-.t,.t.on{transform:translateY(calc(var(--at) + var(--go,0svh)));transition:transform var(--t) var(--ease),opacity calc(var(--t)*.62) ease,visibility 0s calc(var(--t)*.62);will-change:transform,opacity}
+.t,.t.on{transform:translateY(calc(var(--at) + var(--go,0svh)));transition:transform var(--t) var(--ease),opacity calc(var(--t)*.62) ease,visibility 0s calc(var(--t)*.62),color 0s calc(var(--t)*.62);will-change:transform,opacity}
 .t.on{opacity:1;visibility:visible;transition-delay:0s}
-.t.past{--go:calc(var(--u)*-.5);opacity:0;visibility:hidden;transition:transform var(--t) var(--ease),opacity calc(var(--t)*.24) ease,visibility 0s calc(var(--t)*.3)}.t.wait{--go:calc(var(--u)*1.4);opacity:0;visibility:hidden}
+.t.past{--go:calc(var(--u)*-.5);opacity:0;visibility:hidden;transition:transform var(--t) var(--ease),opacity calc(var(--t)*.24) ease,visibility 0s calc(var(--t)*.3),color 0s calc(var(--t)*.3)}.t.wait{--go:calc(var(--u)*1.4);opacity:0;visibility:hidden}
 /* the next step waits, faint, below this one */
-.t.next{--go:var(--u);opacity:.2;visibility:visible;transition-delay:0s;cursor:pointer}.t.next *{pointer-events:none}
+.t.next{--go:var(--u);opacity:.2;visibility:visible;transition-delay:0s,0s,0s,calc(var(--t)*.62);cursor:pointer}.t.next *{pointer-events:none}
 .t.top,.t.top.on{--at:0px;transform:translateY(var(--go,0svh))}.t.top.past{--go:-12svh}.t.top.next,.t.top.wait{--go:14svh}
 .t.top.next,.t.top.on+.t.next{opacity:0;visibility:hidden}
 .t.on:not(.top),.t.top.on{transition:transform var(--t) var(--ease),opacity calc(var(--t)*.7) ease calc(var(--t)*.12),visibility 0s}
 .t.top.on{transition-delay:0s,calc(var(--t)*.34),0s}
+.t p{transition:color 0s calc(var(--t)*.62)}.t.past p{transition-delay:calc(var(--t)*.3)}.t.on p{transition:none}
 .set *,.set{transition:none!important}
 .o,.flowrow,.nm{display:none}
 /* the iPhone page on a computer: more iPhones and the covers fill the wall; the words stay the same size */

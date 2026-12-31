@@ -21,7 +21,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #4a90e2;outline-offset:3p
 .shade::before,.shade::after{content:"";position:absolute;inset:calc(var(--h)*-.13);background:url(img/shade.webp) 0/100% 100%;transition:opacity var(--t) ease}.shade::after{background-image:url(img/shade-dark.webp);opacity:0}
 [data-s="4"] .shade::before,[data-s="5"] .shade::before,[data-s="6"] .shade::before,[data-s="7"] .shade::before{opacity:0}[data-s="4"] .shade::after,[data-s="5"] .shade::after,[data-s="6"] .shade::after,[data-s="7"] .shade::after{opacity:1}
 .frame{position:absolute;inset:0;width:100%;height:100%}
-.scr{position:absolute;left:4.9%;top:2.1%;width:90.1%;height:95.8%;border-radius:14%/6.5%;overflow:hidden;background:#000;box-shadow:0 0 0 calc(var(--h)*.003) #000}
+.scr{position:absolute;left:4.9%;top:2.1%;width:90.1%;height:95.8%;border-radius:14%/6.5%;overflow:hidden;isolation:isolate;background:#000;box-shadow:0 0 0 calc(var(--h)*.003) #000}
 .scr>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 0s .6s}
 /* the new screen fades in over the old one, which stays until it is covered: never through the black behind them */
 .scr>.on{opacity:1;z-index:1;transition:opacity .55s ease}
@@ -59,15 +59,16 @@ footer{position:relative;background:#1b142c;color:#8f86a6;font-size:13px;line-he
 /* one move for everything: the text, the iPhone and the covers start and stop together */
 .spot,.phone{will-change:transform}
 .t{--at:-50%}
-.t,.t.on{transform:translateY(calc(var(--at) + var(--go,0svh)));transition:transform var(--t) var(--ease),opacity calc(var(--t)*.62) ease,visibility 0s calc(var(--t)*.62);will-change:transform,opacity}
+.t,.t.on{transform:translateY(calc(var(--at) + var(--go,0svh)));transition:transform var(--t) var(--ease),opacity calc(var(--t)*.62) ease,visibility 0s calc(var(--t)*.62),color 0s calc(var(--t)*.62);will-change:transform,opacity}
 .t.on{opacity:1;visibility:visible;transition-delay:0s}
-.t.past{--go:calc(var(--u)*-.5);opacity:0;visibility:hidden;transition:transform var(--t) var(--ease),opacity calc(var(--t)*.24) ease,visibility 0s calc(var(--t)*.3)}.t.wait{--go:calc(var(--u)*1.4);opacity:0;visibility:hidden}
+.t.past{--go:calc(var(--u)*-.5);opacity:0;visibility:hidden;transition:transform var(--t) var(--ease),opacity calc(var(--t)*.24) ease,visibility 0s calc(var(--t)*.3),color 0s calc(var(--t)*.3)}.t.wait{--go:calc(var(--u)*1.4);opacity:0;visibility:hidden}
 /* the next step waits, faint, below this one */
-.t.next{--go:var(--u);opacity:.2;visibility:visible;transition-delay:0s;cursor:pointer}.t.next *{pointer-events:none}
+.t.next{--go:var(--u);opacity:.2;visibility:visible;transition-delay:0s,0s,0s,calc(var(--t)*.62);cursor:pointer}.t.next *{pointer-events:none}
 .t.top,.t.top.on{--at:0px;transform:translateY(var(--go,0svh))}.t.top.past{--go:-12svh}.t.top.next,.t.top.wait{--go:14svh}
 .t.top.next,.t.top.on+.t.next{opacity:0;visibility:hidden}
 .t.on:not(.top),.t.top.on{transition:transform var(--t) var(--ease),opacity calc(var(--t)*.7) ease calc(var(--t)*.12),visibility 0s}
 .t.top.on{transition-delay:0s,calc(var(--t)*.34),0s}
+.t p{transition:color 0s calc(var(--t)*.62)}.t.past p{transition-delay:calc(var(--t)*.3)}.t.on p{transition:none}
 .set *,.set{transition:none!important}
 .o,.flowrow,.nm{display:none}
 /* the iPhone page on a computer: more iPhones and the covers fill the wall; the words stay the same size */
@@ -146,6 +147,7 @@ the next ones follow around the rainbow, so the whole word changes in the same m
 /* 5: the iPhone Duo. The iPhone leaves at the left, the closed Duo comes in at the right and opens while it still moves: one motion, its right half goes straight to its place. --d is one point of its screen
 (scene.js); the right half stands still and the left half (.dl) turns around the hinge, the front screen on its back */
 #stage.rich[data-s="5"]{--x:-50vw}[data-s="5"] video[data-v="4"]{opacity:1}/* its screen stays on while it leaves */
+#stage[data-f="5"] .scr>[data-v]{transition:none}/* and it comes back with the new one: no fade on the way in */
 .duo{position:absolute;left:0;top:0;transform:translate3d(calc(50vw + 100vw),57svh,0);transition:transform var(--t) var(--ease);--ot:0s linear 1.2s;will-change:transform}
 [data-s="5"] .duo{transform:translate3d(50vw,57svh,0);--ot:1.2s cubic-bezier(.45,0,.15,1) .42s}
 [data-s="6"] .duo,[data-s="7"] .duo{transform:translate3d(50vw,142svh,0)}
@@ -164,10 +166,10 @@ the next ones follow around the rainbow, so the whole word changes in the same m
 .dk{inset:0;transform:translateZ(calc(-11*var(--d))) rotateY(180deg)}
 .dc{left:calc(-16.5*var(--d));top:calc(9*var(--d));width:calc(524.67*var(--d));height:calc(731.33*var(--d));max-width:none}
 .do{left:calc(12.83*var(--d));top:calc(35.67*var(--d));width:calc(466*var(--d));height:calc(678*var(--d));background:#000;overflow:hidden;border-radius:calc(12*var(--d)) calc(66*var(--d)) calc(66*var(--d)) calc(12*var(--d));box-shadow:0 0 0 calc(3*var(--d)) #000}
-.dy{left:calc(21*var(--d));top:calc(18.5*var(--d));width:calc(480*var(--d));height:calc(710*var(--d));border-radius:calc(84*var(--d)) 0 0 calc(84*var(--d));background:#2c3850}
-.dy:nth-of-type(odd){background:#3d4c66}.dy.y1{transform:translateZ(calc(-2*var(--d)))}.dy.y2{transform:translateZ(calc(-4*var(--d)))}.dy.y3{transform:translateZ(calc(-6*var(--d)))}.dy.y4{transform:translateZ(calc(-8*var(--d)))}.dy.y5{transform:translateZ(calc(-10*var(--d)))}
+.dy{left:calc(21*var(--d));top:calc(18.5*var(--d));width:calc(480*var(--d));height:calc(710*var(--d));border-radius:calc(84*var(--d)) 0 0 calc(84*var(--d));background:#2a2a2d}
+.dy:nth-of-type(odd){background:#363639}.dy.y1{transform:translateZ(calc(-2*var(--d)))}.dy.y2{transform:translateZ(calc(-4*var(--d)))}.dy.y3{transform:translateZ(calc(-6*var(--d)))}.dy.y4{transform:translateZ(calc(-8*var(--d)))}.dy.y5{transform:translateZ(calc(-10*var(--d)))}
 /* the light on the two screens while the half turns */
-.dq{inset:0;background:linear-gradient(90deg,rgba(0,0,0,.55),#000 88%);opacity:0;transition:opacity var(--ot)}[data-s="5"] .do .dq{opacity:1}
+.dq{inset:0;background:linear-gradient(90deg,rgba(0,0,0,.55),#000 88%);opacity:0;transition:opacity var(--ot)}
 .dl .dp .dq{background:linear-gradient(90deg,#000,rgba(0,0,0,.6) 54%);opacity:1}[data-s="5"] .dl .dp .dq{opacity:0}
 /* open: the whole screen plays */
 .da{inset:0;opacity:.001;transition:opacity 0s linear 1.2s}[data-s="5"] .da{opacity:1;transition-delay:1.68s}
