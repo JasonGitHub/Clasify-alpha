@@ -257,7 +257,7 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     expect(block).toContain("media-src 'self'");
     for (const [path, html] of pages) {
       expect(html, path).not.toMatch(/<script>|<style|\sstyle="|\son[a-z]+="/);
-      for (const m of html.matchAll(/\s(?:href|src|poster|data-src)="(\/[^"#]*)/g)) {
+      for (const m of html.matchAll(/\s(?:href|src|poster|data-src)="(\/[^"#?]*)/g)) {
         const p = m[1];
         expect(p === "/" || files.has(p) || files.has(p + "index.html") || files.has("/launch" + p), `${path} -> ${p}`).toBe(true);
       }
@@ -282,7 +282,7 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
 
   it("the iPhone and Mac pages link to each other with one switch, and each marks itself", () => {
     const iphone = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
-    expect(iphone).toContain('<a href="#" aria-current="page">iPhone</a><a href="/">Mac</a>');
+    expect(iphone).toContain('<a href="#" aria-current="page">iPhone</a><a href="/?for=mac">Mac</a>');
     expect(launchHtml).toContain('<a href="/iphone/">iPhone</a><a href="#" aria-current="page">Mac</a>');
   });
 });
