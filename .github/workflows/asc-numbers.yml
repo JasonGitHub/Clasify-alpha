@@ -3,10 +3,13 @@ name: App Store Connect numbers to PostHog
 # from App Store Connect with the API key of environment "release" and send them to PostHog
 # (project "myPod", the same public write key POSTHOG_KEY as the app). Plan:
 # /mnt/project-files/builder3/asc-numbers/plan.md.
-# Read only at Apple: GET calls only. Events: asc_testflight_group, asc_store_day, asc_numbers_run.
+# Read only at Apple: GET calls only. Events: asc_testflight_group, asc_testflight_tester,
+# asc_store_day, asc_numbers_run.
 # This repository is public, so its job logs are public: the job prints NO number, name, email or
 # id, no URL query, no answer body and no header. It keeps nothing: no artifact, no job summary.
-# Tester ids, names, emails, countries and SKUs never leave the function that reads them.
+# Names, emails, countries and SKUs never leave the function that reads them. A tester's Apple id
+# goes to PostHog with the group and the number of opens, and nowhere else, never to the log
+# (Jason's "go", 14:48 JST 2026-12-31: one line per iPhone tester per day).
 # The log has one line per call kind, never one per page or per day: those would tell counts.
 # Runs on main only, by schedule or by hand. Never add `set -x` here, and never print a secret.
 # The job uses no action and no package: openssl and Python's standard library only.
@@ -63,6 +66,8 @@ jobs:
           UPDATES = {"7", "7F", "7T", "F7"}
           DEVICES = {"iPhone": "iphone", "iPad": "ipad", "Desktop": "mac", "Mac": "mac"}
           PLATFORMS = ("iphone", "ipad", "mac", "other")
+          # The longest period Apple allows: a tester's number can only fall after a year, so a rise = an open.
+          OPENS_PERIOD = "P365D"
           NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "asc-numbers-workflow")
           SALES_COLUMNS = ("Apple Identifier", "Parent Identifier", "Product Type Identifier", "Units",
                            "Customer Price", "Device")
@@ -79,10 +84,14 @@ jobs:
               """The sales report misses a column we read."""
 
 
-          # ---- Pure functions: they take Apple's answers and return counts only. ----
+          class UsageFormat(Exception):
+              """The usage answer names no tester we know."""
+
+
+          # ---- Pure functions: they take Apple's answers and return counts, by tester only in tester_opens. ----
 
           def tester_counts(pages):
-              """Counts testers by state. `pages` are betaTesters answers; ids are read by no one."""
+              """Counts testers by state. `pages` are betaTesters answers; it reads no id."""
               counts = {f"testers_{state.lower()}": 0 for state in STATES}
               total = 0
               for page in pages:
@@ -103,6 +112,30 @@ jobs:
                       for point in row.get("dataPoints", []):
                           total += int((point.get("values") or {}).get("sessionCount") or 0)
               return total
+
+
+          def tester_opens(tester_pages, usage_pages):
+              """Returns {tester id: sessions} for every tester in the list. Apple's usage answer can leave
+              out a tester with no opens: that is 0. Rows that name no tester, or only testers outside the
+              list, raise: a changed answer must not become "0 opens" for all."""
+              opens = {tester["id"]: 0 for page in tester_pages for tester in page.get("data", [])}
+              rows = known = 0
+              for page in usage_pages:
+                  for row in page.get("data", []):
+                      dimension = (row.get("dimensions") or {}).get("betaTesters") or {}
+                      # Apple's example has {"type", "id"} here, its schema a plain id.
+                      tester = dimension.get("data")
+                      if isinstance(tester, dict):
+                          tester = tester.get("id")
+                      if not tester:
+                          raise UsageFormat()
+                      rows += 1
+                      if tester in opens:
+                          known += 1
+                          opens[tester] += session_sum([{"data": [row]}])
+              if rows and not known:
+                  raise UsageFormat()
+              return opens
 
 
           def zero_day():
@@ -155,6 +188,13 @@ jobs:
           def group_event(group, counts, sessions, now):
               return event("asc_testflight_group", f"{group}|{now.date().isoformat()}", now.isoformat(),
                            {"group": group, **counts, "sessions_7d": sessions})
+
+
+          def tester_events(group, opens, now):
+              # The key has the date: a second run on the same day replaces the first one.
+              return [event("asc_testflight_tester", f"{group}|{tester}|{now.date().isoformat()}", now.isoformat(),
+                            {"tester_id": tester, "group": group, "sessions": sessions, "period": OPENS_PERIOD})
+                      for tester, sessions in opens.items()]
 
 
           def store_events(day, per_platform, present):
@@ -231,7 +271,8 @@ jobs:
 
 
           def testflight(app, now):
-              events = []
+              """Returns (state, events). A failure in the opens per tester keeps the group's counts."""
+              state, events = "ok", []
               groups = [g for page in pages("groups", "/v1/betaGroups", {"filter[app]": app, "limit": "200",
                                                                          "fields[betaGroups]": "name,isInternalGroup"})
                         for g in page.get("data", [])]
@@ -244,15 +285,26 @@ jobs:
                   print(f"group {name}: {'found' if name in found else 'missing'}")
                   if name not in found:
                       continue
-                  counts = tester_counts(pages(f"testers {name}", f"/v1/betaGroups/{found[name]}/betaTesters",
-                                               {"fields[betaTesters]": "state", "limit": "200"}))
+                  testers = list(pages(f"testers {name}", f"/v1/betaGroups/{found[name]}/betaTesters",
+                                       {"fields[betaTesters]": "state", "limit": "200"}))
+                  counts = tester_counts(testers)
                   # A 404 = no usage data for this group: 0, with the same log line as a read.
                   sessions = session_sum(pages(f"sessions {name}",
                                                f"/v1/betaGroups/{found[name]}/metrics/betaTesterUsages",
                                                {"groupBy": "betaTesters", "period": "P7D", "limit": "200"},
                                                empty_on_404=True))
                   events.append(group_event(name, counts, sessions, now))
-              return events
+                  try:
+                      usage = pages(f"opens {name}", f"/v1/betaGroups/{found[name]}/metrics/betaTesterUsages",
+                                    {"groupBy": "betaTesters", "period": OPENS_PERIOD, "limit": "200"},
+                                    empty_on_404=True)
+                      events += tester_events(name, tester_opens(testers, usage), now)
+                  except CallFailed:
+                      state = "error"
+                  except UsageFormat:
+                      print(f"opens {name}: the answer has an unknown format")
+                      state = "error"
+              return state, events
 
 
           def sales(app, sku, vendor, today):
@@ -309,11 +361,10 @@ jobs:
               app = apps["data"][0]["id"]
               sku = (apps["data"][0].get("attributes") or {}).get("sku") or ""
 
-              events, tf_state = [], "ok"
               try:
-                  events += testflight(app, now)
+                  tf_state, events = testflight(app, now)
               except CallFailed:
-                  tf_state = "error"
+                  tf_state, events = "error", []
               vendor = os.environ.get("ASC_VENDOR_NUMBER", "").strip()
               sales_status = None
               if not vendor:
