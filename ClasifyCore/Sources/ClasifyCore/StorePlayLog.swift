@@ -9,7 +9,7 @@ extension Store {
         let log = playLog
         guard log.isOn else { return }
         switch action {
-        case .trackChanged(let id, let playing, let gen): log.add("engine track \(log.song(id)) playing \(playing) gen \(gen)")
+        case .trackChanged(let id, let playing, let gen): log.add("engine track \(id) playing \(playing) gen \(gen)")
         case .trackEnded(let gen): log.add("engine ended gen \(gen)")
         case .loadFailed(let message, let gen, let stopped): log.add("load failed gen \(gen)\(stopped ? ", old song stopped" : ""): \(message)")
         case .playbackFailed(let message, let gen): log.add("play failed gen \(gen): \(message)")
@@ -39,9 +39,9 @@ extension Store {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
                 // The row picked on the screen before the action: a select opens Now Playing first.
-                log.add("send load track \(log.song(id)) list \(context.map(Playlist.logName) ?? "-") row \(before.top.sel) on \(before.top.screen.eventName) autoplay \(autoplay) gen \(gen)")  // CLA-401: no list IDs
+                log.add("send load track \(id) list \(context.map(Playlist.logName) ?? "-") row \(before.top.sel) on \(before.top.screen.eventName) autoplay \(autoplay) gen \(gen)")  // CLA-401: no list IDs
             case .loadAt(let id, let context, let at, let gen):  // CLA-331
-                log.add("send load track \(log.song(id)) list \(context.map(Playlist.logName) ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
+                log.add("send load track \(id) list \(context.map(Playlist.logName) ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
             case .pause: log.add("send pause")
             case .resume: log.add("send play")
             case .stop: log.add("send stop")

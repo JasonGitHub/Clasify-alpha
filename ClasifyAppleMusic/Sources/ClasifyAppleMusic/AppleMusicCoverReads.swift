@@ -61,7 +61,7 @@ extension AppleMusicReads {
                 return key + ((json[key] as? String)?.hasPrefix("pl.") == true ? "=pl." : "=other")
             }.joined(separator: ",")
         }
-        return "playlist \(PlayLog.shared.playlist(AppleMusicID.playlist(playlist.id))): art \(art), params \(params)"
+        return "playlist \(playlist.name): art \(art), params \(params)"
     }
 
     /// Catalog IDs that the ISRC reads found, by library song ID. The

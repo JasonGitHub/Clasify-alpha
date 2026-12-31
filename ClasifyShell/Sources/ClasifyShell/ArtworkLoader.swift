@@ -36,7 +36,7 @@ public final class ArtworkLoader {
     /// every redraw. It loads again after `Retry.coverWait`: 5 s after the first failure, 30 s
     /// after the second (CLA-202).
     @ObservationIgnored private var failedAt: [String: (at: ContinuousClock.Instant, count: Int)] = [:]
-    /// CLA-235 (log only): the playlists' cover IDs with each playlist's ID, so the play log
+    /// CLA-235 (log only): the playlists' cover IDs with each playlist's name, so the play log
     /// tells how each playlist cover load ended. Set by `prefetchNext`.
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
     /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
@@ -328,11 +328,11 @@ public final class ArtworkLoader {
         }
         holdOnly = leaving
         if state.playlistsLoaded {  // CLA-235
-            var lists: [String: String] = [:]
+            var names: [String: String] = [:]
             for playlist in state.library {
-                for id in [playlist.coverID, playlist.largeCoverID].compactMap({ $0 }) { lists[id] = playlist.id }
+                for id in [playlist.coverID, playlist.largeCoverID].compactMap({ $0 }) { names[id] = playlist.name }
             }
-            if lists != playlistCovers { playlistCovers = lists }
+            if names != playlistCovers { playlistCovers = names }
         }
         let held = heldMainCovers(in: state)
         ids.formUnion(held)
@@ -579,8 +579,8 @@ public final class ArtworkLoader {
                     if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
                 }
             }
-            if let playlist = playlistCovers[coverID] {  // CLA-235: never the URL
-                PlayLog.shared.add("playlist cover \(PlayLog.shared.playlist(playlist)): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
+            if let name = playlistCovers[coverID] {  // CLA-235: never the URL
+                PlayLog.shared.add("playlist cover \(name): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
             }
             MainWork.shared.measure("cover arrived") {  // first-run freezes, smooth moves (log only): the arrival's own work
             if let image {
