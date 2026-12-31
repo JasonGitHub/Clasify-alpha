@@ -139,7 +139,7 @@ public final class AppleMusicLibrary: Library {
         let missing = list.filter { $0.coverID == nil }.prefix(Self.songCoverMax)
         guard !missing.isEmpty else { return list }
         for playlist in missing where songCoverReads[playlist.id] == nil {
-            let id = playlist.id
+            let id = playlist.id, name = playlist.name
             songCoverReads[id] = Task { [weak self] in
                 guard let self else { return }
                 let tracks = try? await self.readSettled(id)
@@ -151,7 +151,7 @@ public final class AppleMusicLibrary: Library {
                     let found = ClasifyCore.Playlist.songCover(tracks, known: nil, serverFirst: serverFirst, remembered: { remembered?($0) })
                     self.songCovers[id] = found ?? ClasifyCore.Playlist.songCover(tracks, known: self.songCovers[id], serverFirst: serverFirst)
                     self.songCoverEnded.insert(id)
-                    PlayLog.shared.add("playlist \(PlayLog.shared.playlist(id)): " + (found != nil ? "cover from its first song"
+                    PlayLog.shared.add("playlist \(name): " + (found != nil ? "cover from its first song"
                         : self.songCovers[id] != nil ? "cover kept from the last read" : "no song with a cover"))
                 } else {
                     self.songCoverReads[id] = nil  // the next list read tries again

@@ -90,7 +90,7 @@ extension EnginePlayer {
             lastPlaying = false
             return fail("That song can’t play here", id: loadID, load: false)
         }
-        log.add("seek lost the song at \(Int(watch.target)) s: queue built again at \(log.song(track)), jump again")
+        log.add("seek lost the song at \(Int(watch.target)) s: queue built again at \(track), jump again")
         // A scrub that still waits for the wheel to rest goes to the rebuilt queue (Codex on #737).
         if let waiting = seeks.value { pendingSeek = waiting }
         seeks.cancel()
