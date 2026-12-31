@@ -178,6 +178,10 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
         return true
     }
+    if case .setHold(let on) = action {
+        if s.features.holdSwitch { s.hold = on }  // CLA-455: never on the Mac
+        return true
+    }
     if action == .touchDown {
         if s.keepScreenOn { s.lastTouchAt = env.now() }
         return true
@@ -446,7 +450,7 @@ extension ReducerRun {
         case .wheelThumb(let touch): applyWheelThumb(touch)  // #1491
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .wake, .touchDown, .appInactive, .appActive, .appFirstGot: break  // CLA-226, #1360: `reduce` takes them
+        case .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .setHold: break  // CLA-226, #1360, CLA-455: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }

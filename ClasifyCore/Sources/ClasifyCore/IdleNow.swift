@@ -45,7 +45,7 @@ extension Action {
         case .wheel, .select, .menu, .holdHome, .holdCenter, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
             .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp, .openSettings,
             .lineDrag, .lineLift,
-            .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
+            .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey, .setHold:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
             .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .coversFound, .launch,

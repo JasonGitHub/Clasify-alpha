@@ -399,6 +399,13 @@ public struct AppState: Equatable, Sendable {
     public var letterListsOff = false
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
+    /// CLA-455 (Jason "Build it" 15:03 JST 12-31): the hold switch on the iPhone's body is On
+    /// (`.setHold`). Memory only: off after each app start. Never on the Mac.
+    public var hold = false
+    /// CLA-455: Settings, Wheel, Hold Switch: Show or Hide (`Features.holdSwitch`). Show by default.
+    public var holdSwitchShown = true
+    /// CLA-455: one more for each touch that hold refused, so the padlock blinks once. Memory only.
+    public var lockedTouches = 0
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
     /// phone may lock again (`keepAwake(at:)`). Memory only.
     public var playStoppedAt: Double?
