@@ -283,6 +283,14 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     for (const [path, html] of pages) expect(html, path).toMatch(/poster="\/iphone\/img\/flow-0\.jpg" data-src="\/iphone\/img\/flow\.mp4"/);
   });
 
+  it("the iPhone page has one clip or picture for each step, the iPhone Duo between the CD and the colors", () => {
+    const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
+    const steps = [...html.matchAll(/<section class="t[ "][\s\S]*?<h[12]>(.*?)<\/h[12]>/g)].map((m) => m[1].replace("<br>", " "));
+    expect(steps).toEqual(["Your iPod is back. On your iPhone.", "One wheel does it all.", "Every album, right there.", "Turn it sideways.", "Just like a CD.", "Now open it.", "Pick your colors.", "Yours to keep."]);
+    const shown = [...html.matchAll(/data-v="([\d ]+)"/g)].flatMap((m) => m[1].split(" ").map(Number)).sort((x, y) => x - y);
+    expect(shown).toEqual(steps.map((_, i) => i));
+  });
+
   it("every store button opens our app, and no page names the iPhone price (Jason 22:32 JST 12-30: it changes)", () => {
     for (const [path, html] of pages) {
       const links = [...html.matchAll(/href="(https:\/\/apps\.apple\.com[^"]*)"/g)].map((m) => m[1]);
