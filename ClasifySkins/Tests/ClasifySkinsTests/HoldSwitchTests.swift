@@ -119,10 +119,11 @@ extension PocketSnapshotTests {
         return (down, drag.lift())
     }
 
-    @Test(arguments: [false, true]) func aTapChangesHoldAtTheLift(on: Bool) {
+    /// CLA-461: on or off, a tap leaves hold as it is.
+    @Test(arguments: [false, true]) func aTapNeverChangesHold(on: Bool) {
         let still = finger(from: on), trembles = finger(from: on, 1, -2.9, 2.9)
-        #expect(still.down.isEmpty && still.up == !on)
-        #expect(trembles.down.isEmpty && trembles.up == !on)
+        #expect(still.down.isEmpty && still.up == nil)
+        #expect(trembles.down.isEmpty && trembles.up == nil)
     }
 
     @Test func holdChangesWhenTheSliderReachesTheEndWithTheFingerDown() {
@@ -151,7 +152,7 @@ extension PocketSnapshotTests {
         let stays = finger(from: false, 11, 6), returns = finger(from: false, 11, 4)
         #expect(stays.down == [true] && stays.up == nil)
         #expect(returns.down == [true] && returns.up == false)
-        // The wrong way, or out a little and back, is no tap and changes nothing.
+        // The wrong way, or out a little and back, changes nothing.
         let wrong = finger(from: false, -20), little = finger(from: false, 4, 0)
         #expect(wrong.down.isEmpty && wrong.up == nil)
         #expect(little.down.isEmpty && little.up == nil)
@@ -176,5 +177,84 @@ extension PocketSnapshotTests {
         #expect(HoldSwitch.Look(.graphite) == .black)
         #expect(HoldSwitch.Look(.silver) == .silver)
         #expect(HoldSwitch.pictures.count == 7)
+    }
+}
+
+/// CLA-461: a pointer on the switch of a whole phone in a real window: what the skin sends. The reducer
+/// gets it. The phone's own gates (`WakeGate`, `HoldGate`) are not here; ClasifyCore tests them.
+@MainActor @Suite(.serialized, .windowTurn) struct HoldSwitchWindowTests {
+    @MainActor final class Rig: ObservableObject {
+        @Published var state: AppState
+        var sent: [Action] = []
+        private let phone = PocketSnapshotTests.phones[0]
+        private var window: NSWindow!
+
+        struct Scene: View {
+            @ObservedObject var rig: Rig
+            var body: some View {
+                PocketSkin(phoneState: rig.state) { action in
+                    rig.sent.append(action)
+                    _ = reduce(&rig.state, action, Dependencies(now: { 200 }, random: { _ in 0 }))
+                }
+            }
+        }
+
+        init(hold: Bool, dark: Bool) {
+            let tests = PocketSnapshotTests()
+            state = tests.shaped(tests.holdState(.silver, on: hold), phone)
+            state.backlightDark = dark
+            window = TestWindow.open(size: phone.size, Scene(rig: self).environment(\.phoneSafeArea, phone.safe).motionOn())
+        }
+
+        func close() { window.orderOut(nil); window.close() }
+
+        /// A pointer event, `x` points at 100 % from the middle of the slot.
+        func pointer(_ type: NSEvent.EventType, _ x: CGFloat = 0) async throws {
+            let place = PocketSnapshotTests().holdPlace(phone)
+            let event = try #require(NSEvent.mouseEvent(
+                with: type, location: CGPoint(x: place.slot.midX + x * place.scale, y: phone.size.height - place.slot.midY), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+            window.sendEvent(event)
+            try await BrightnessFadeTests.wait(0.3)
+        }
+    }
+
+    @Test func onTheDarkScreenATapOnlyLightsIt() async throws {
+        let rig = Rig(hold: true, dark: true)
+        defer { rig.close() }
+        try await BrightnessFadeTests.wait(1)
+        try await rig.pointer(.leftMouseDown)
+        #expect(rig.sent == [.wake])  // at the touch, not at the lift
+        try await rig.pointer(.leftMouseUp)
+        #expect(rig.sent == [.wake])
+        #expect(rig.state.hold && !rig.state.backlightDark)
+    }
+
+    @Test func onTheDarkScreenASlideInTheSameTouchTurnsHoldOff() async throws {
+        let rig = Rig(hold: true, dark: true)
+        defer { rig.close() }
+        try await BrightnessFadeTests.wait(1)
+        try await rig.pointer(.leftMouseDown)
+        try await rig.pointer(.leftMouseDragged, -6)
+        try await rig.pointer(.leftMouseDragged, -14)
+        #expect(rig.sent == [.wake, .setHold(false)])  // with the finger still down
+        try await rig.pointer(.leftMouseUp, -14)
+        #expect(rig.sent == [.wake, .setHold(false)])
+        #expect(!rig.state.hold && !rig.state.backlightDark)
+    }
+
+    @Test(arguments: [false, true]) func onTheLitScreenOnlyASlideChangesHold(hold: Bool) async throws {
+        let rig = Rig(hold: hold, dark: false)
+        defer { rig.close() }
+        try await BrightnessFadeTests.wait(1)
+        try await rig.pointer(.leftMouseDown)
+        try await rig.pointer(.leftMouseUp)
+        #expect(rig.sent == [.wake] && rig.state.hold == hold)
+        let end: CGFloat = hold ? -14 : 14
+        try await rig.pointer(.leftMouseDown)
+        try await rig.pointer(.leftMouseDragged, end)
+        try await rig.pointer(.leftMouseUp, end)
+        #expect(rig.sent == [.wake, .wake, .setHold(!hold)] && rig.state.hold == !hold)  // one wake for each touch
     }
 }
