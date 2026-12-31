@@ -11,6 +11,7 @@ extension AppState {
         let overlayDone = overlayUntil > 0 && now > overlayUntil
         let scrollDone = scrollUntil > 0 && now > scrollUntil
         let artDone = (artUntil > 0 && now > artUntil) || (artLoopUntil > 0 && now > artLoopUntil)  // CLA-303
+            || (artHeld && isHalf(top.screen) && now > artFadeUntil)  // CLA-434
         let letterDone = letterUntil > 0 && now > letterUntil
         // "You’re in" (card AX, change 175) goes on after its beat.
         let beatDone = beatUntil > 0 && now >= beatUntil

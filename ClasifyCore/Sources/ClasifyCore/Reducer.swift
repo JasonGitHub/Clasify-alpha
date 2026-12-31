@@ -579,6 +579,7 @@ extension ReducerRun {
         // CLA-303: the main menu's covers change set after each loop of `MainArt`.
         if case .reset = action {} else {
             let opened = before.1 != top.screen || before.0 != s.stack.count
+            if !opened, s.mainArt.map(\.coverID) != artBefore.5.map(\.coverID) { s.artFadeUntil = now + mainArtFade + 0.1 }  // CLA-434
             let env = self.env  // CLA-350: the seed closure reads this copy, not `self` while `s` changes
             s.armArtLoop(now: now, restarted: (opened && top.screen == .main) || s.mainArt != artBefore.5, seed: { env.random(1 << 30) })
         }
@@ -672,8 +673,8 @@ extension ReducerRun {
             } else if s.halfRow != rowBefore || opened {
                 s.artUntil = now + artDelay
             }
-            if opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
-                s.refreshArt()
+            if s.artFadeEnds(now: now, opened: opened) || opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
+                s.refreshArt(now: now)
             }
             // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
             // menu's rows (see `refreshArt`), which nothing else reads at first open.
