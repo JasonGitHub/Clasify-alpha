@@ -123,8 +123,10 @@ extension PressShadeTests {
             let window = try await open(model)
             defer { window.orderOut(nil); window.close() }
             func spot(_ degrees: Double) -> CGPoint {
-                let a = degrees * .pi / 180
-                return CGPoint(x: Self.side / 2 + cos(a) * Self.side * 0.36, y: Self.side / 2 + sin(a) * Self.side * 0.36)
+                let a: Double = degrees * Double.pi / 180
+                let r: CGFloat = Self.side * 0.36, middle: CGFloat = Self.side / 2
+                let x: CGFloat = r * CGFloat(cos(a)), y: CGFloat = r * CGFloat(sin(a))
+                return CGPoint(x: middle + x, y: middle + y)
             }
             try await pointer(.leftMouseDown, window, spot(0), wait: 0.1)
             for step in 1...6 { try await pointer(.leftMouseDragged, window, spot(Double(step) * 12), wait: 0.05) }
