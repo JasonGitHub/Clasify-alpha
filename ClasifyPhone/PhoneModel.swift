@@ -85,6 +85,8 @@ final class PhoneModel {
     @ObservationIgnored private var wakeGate = WakeGate()
     /// CLA-455: with hold on, a touch on a control does nothing and counts once (the padlock blinks).
     @ObservationIgnored private var holdGate = HoldGate()
+    /// CLA-462: the light tap when the app has turned on its side, or back.
+    @ObservationIgnored let turnTap = PhoneTurnTap.shared
     /// CLA-226: the phone's real brightness while the screen is dark.
     @ObservationIgnored private let backlight = PhoneBacklight()
     /// CLA-364: the scene is active (the app in front), for the 120 Hz request's hold.
@@ -605,6 +607,7 @@ final class PhoneModel {
         volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
+        turnTap.tap = { [weak haptics] in haptics?.iconTap() }  // CLA-462
         store.onFlowTick = { [weak haptics] in haptics?.flowTick() }  // CLA-306: a click and a tap per cover
         store.onHoldChange = { [weak self] in self?.holdChanged() }  // CLA-455
         // CLA-306: a coast's steps come from the store, not through `send`: their covers load now too.
@@ -701,6 +704,7 @@ final class PhoneModel {
         AppActiveLog.shared.phase(active: active)  // CLA-321 (log only)
         if !active { wakeGate.left() }
         sceneIsActive = active
+        turnTap.gate.front(active, at: Dependencies.live.now())  // CLA-462
         frameRate.hold(!active || store.state.backlightDark)  // CLA-364: no 120 Hz request off the front
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
@@ -728,7 +732,9 @@ final class PhoneModel {
         default: break
         }
         tap(for: action)
+        let shape = store.state.phoneScreen
         store.send(action)
+        if case .screenShape = action { turnTap.turned(from: shape, in: store.state) }  // CLA-462
         haptics?.readyFirmer()  // the Haptics row may have changed to Medium or Strong
         // CLA-308: Cover Flow opened or its middle moved: its covers start loading now, not on
         // the next 250 ms tick.

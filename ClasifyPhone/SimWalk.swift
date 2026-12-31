@@ -482,20 +482,37 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk side: upright screen \(s.phoneScreen), top \(s.top.screen)")
         await wait(1)
         await shot("side-j-upright")
-        step("side turn back", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerLook == .albums })
+        await sounds("turn on the side", clicks: 0, taps: 1) {  // CLA-462: the light tap, no click
+            self.step("side turn back", await self.turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerLook == .albums })
+        }
         await wait(1)
         await shot("side-k-turned-back")
-        step("side end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
+        // CLA-463: from one side to the other: the window's size stays, one light tap.
+        await sounds("flip side to side", clicks: 0, taps: 1) {
+            self.step("side flip", await self.turn(.landscapeLeft) { self.way == .landscapeLeft && self.s.phoneScreen == .wide })
+        }
+        await wait(1)
+        await sounds("flip back", clicks: 0, taps: 1) {
+            self.step("side flip back", await self.turn(.landscapeRight) { self.way == .landscapeRight && self.s.phoneScreen == .wide })
+        }
+        await wait(1)
+        await sounds("turn upright", clicks: 0, taps: 1) {
+            self.step("side end upright", await self.turn(.portrait) { self.s.phoneScreen != .wide })
+        }
         await wait(1)
         // CLA-461: with hold on the same request does not turn the app; after hold off it does.
         send(.setHold(true))
         await wait(0.5)
-        let turned = await turn(.landscapeRight, within: 2) { self.s.phoneScreen == .wide }
-        step("side hold stays upright", s.hold && !turned && !s.innerShows)
+        await sounds("turn with hold on", clicks: 0, taps: 0) {
+            let turned = await self.turn(.landscapeRight, within: 2) { self.s.phoneScreen == .wide }
+            self.step("side hold stays upright", self.s.hold && !turned && !self.s.innerShows)
+        }
         await shot("side-l-hold")
         send(.setHold(false))
         await wait(0.5)
-        step("side hold off turns", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
+        await sounds("turn after hold off", clicks: 0, taps: 1) {
+            self.step("side hold off turns", await self.turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
+        }
         step("side hold end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
         await wait(1)
         step("side back to main", await backToMain())
@@ -614,6 +631,11 @@ actor SimWalkCovers {
     /// The strip at rest with album `index` in the middle.
     private func innerAtRest(_ index: Int) -> Bool {
         s.innerIndex == index && s.inner.drag == nil && s.inner.glide.map { abs($0.pos(at: Date().timeIntervalSinceReferenceDate) - $0.target) < 0.01 } ?? true
+    }
+
+    /// The way iOS shows the app's scene now.
+    private var way: UIInterfaceOrientation? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.effectiveGeometry.interfaceOrientation
     }
 
     /// Turns the app's scene to `orientations` (the same request a rotation lock change makes:
