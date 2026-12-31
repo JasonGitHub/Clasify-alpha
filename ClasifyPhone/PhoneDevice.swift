@@ -63,6 +63,7 @@ struct PhoneDevice: View {
         let picked = WindowSize.pick(scene: bounds.map { (width: Double($0.width), height: Double($0.height)) },
                                      layout: (width: Double(read.width), height: Double(read.height)))
         let size = CGSize(width: picked.width, height: picked.height)
+        PhoneTurnTap.shared.way(windowScene, in: store.state)  // CLA-463: also with the same size
         // #1267 way B: the same size twice is one change (Simulator 18:27 JST 12-24: ~50 lines in
         // 36 ms); a new turning rule sends the same size `again`.
         guard again || size != lastSize else { return }

@@ -25,6 +25,11 @@ import Testing
         return tap.taps(from: old, in: s, display: display, at: now)
     }
 
+    /// iOS says that the app is turned to `way` now. True when that is a flip that taps.
+    func flips(_ tap: inout SideTurnTap, to way: InnerTurn, _ s: AppState, _ display: DisplayKind = .phone, at now: Double) -> Bool {
+        tap.flips(to: way, in: s, display: display, at: now)
+    }
+
     @Test func eachTurnTapsOnce() {
         var s = phone()
         #expect(turn(&s, to: .wide, settled()) && s.innerShows)
@@ -86,6 +91,45 @@ import Testing
         }
         var s = phone(.short)
         #expect(!turn(&s, to: .tall, settled()))
+    }
+
+    /// CLA-463 (Jason, build 220: "if you flip 180 of the sideways, theres no tap"): from one side to
+    /// the other the window stays wide, and the turn taps once.
+    @Test func aFlipFromSideToSideTapsOnce() {
+        var tap = settled()
+        let s = phone(.wide)
+        #expect(!flips(&tap, to: .right, s, at: 20))  // turned from upright: `taps` has it
+        #expect(flips(&tap, to: .left, s, at: 21))
+        #expect(!flips(&tap, to: .left, s, at: 21.1))  // the same news again
+        #expect(flips(&tap, to: .right, s, at: 22))
+        #expect(!flips(&tap, to: .none, s, at: 23))  // upright
+        #expect(!flips(&tap, to: .left, s, at: 24))
+    }
+
+    @Test func aFlipFollowsTheRulesOfATurn() {
+        func flip(_ s: AppState, _ display: DisplayKind = .phone, at now: Double = 20, _ change: (inout SideTurnTap) -> Void = { _ in }) -> Bool {
+            var tap = settled()
+            _ = flips(&tap, to: .right, s, display, at: 12)
+            change(&tap)
+            return flips(&tap, to: .left, s, display, at: now)
+        }
+        let wide = phone(.wide)
+        #expect(flip(wide))
+        var held = wide
+        held.hold = true
+        #expect(!flip(held))
+        for display in [DisplayKind.duoInner, .duoOuter, .iPad, .unknown] { #expect(!flip(wide, display), "\(display)") }
+        #expect(!flip(phone(.tall)))  // the album screen does not show
+        #expect(!flip(wide) { $0.front(false, at: 15) })  // away
+        #expect(!flip(wide, at: 20.5) { $0.front(false, at: 15); $0.front(true, at: 20) })  // just back
+        // Flipped while away: that side is known, so the next flip taps.
+        var tap = settled()
+        _ = flips(&tap, to: .right, wide, at: 12)
+        tap.front(false, at: 15)
+        #expect(!flips(&tap, to: .left, wide, at: 16))
+        tap.front(true, at: 20)
+        #expect(!flips(&tap, to: .left, wide, at: 22))
+        #expect(flips(&tap, to: .right, wide, at: 23))
     }
 
     /// The tap is the icons' light one, at the Haptics level; Off has none.
