@@ -298,7 +298,7 @@ body.phone .get,body.phone .nav a{display:none}
 .real.d .stick{position:sticky;top:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .real.d .txt{position:absolute;top:6vh;left:0;right:0;padding:0 20px}
 .real.d .rdesk{position:absolute;width:min(880px,90vw,calc((100vh - 310px)*1.6));top:calc(50% + 26px);left:50%;transform:translate(-50%,-44%);opacity:0}
-.morph{position:fixed;left:0;top:0;width:0;height:0;z-index:20;pointer-events:none;display:none}
+.morph{position:fixed;left:0;top:0;width:0;height:0;z-index:20;pointer-events:none;display:none;transform-origin:0 0;will-change:transform}
 .morph img.m{position:absolute;inset:0;width:100%;height:100%}
 .morph img.w{position:absolute;top:2.36%;height:94%;left:50%;transform:translateX(-50%);opacity:0}
 body.morphing .h3d canvas,body.morphing .h3d .hpost,body.morphing .h3d .h2d,body.morphing .h3d .hdrag{visibility:hidden}
@@ -628,12 +628,13 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
   /* end box: the device body matches the app window height, centered on it */
   var eh=t.height, ew=t.width, ex=t.left, ey=t.top; colr();
   var st0=Math.max(a.top,vh*0.05); var L=a.left+(ex-a.left)*e, T=st0+(ey-st0)*e+nodRes*(1-cl(y/120)), W=a.width+(ew-a.width)*e, H=a.height+(eh-a.height)*e;
-  mo.style.left=L+'px'; mo.style.top=T+'px'; mo.style.width=W+'px'; mo.style.height=H+'px';
+  var bw0=a.width+'px', bh0=a.height+'px'; if(mo._w!==bw0||mo._h!==bh0){ mo._w=mo.style.width=bw0; mo._h=mo.style.height=bh0; } mo.style.transform='translate3d('+L+'px,'+T+'px,0) scale('+(a.width?W/a.width:1)+','+(a.height?H/a.height:1)+')'; mo._e=e; /* one size, moved and scaled by the compositor: no layout and no new shadow on each step (CLA-460) */
   var land=q>=1;
   var on=y>2; document.body.classList.toggle('morphing',on); mo.style.visibility=(on&&!land)?'visible':'hidden';
   app.style.opacity=land?1:0; if(land){ if(!want&&!app._dT) app._dT=setTimeout(function(){ app._dT=0; demo(true); },1500); if(!app._nT&&!st.classList.contains('tip')) app._nT=setTimeout(function(){ app._nT=0; var sn=desk.querySelector('.snd'); if(sn&&!st.querySelector('.sndnote')){ var nt=document.createElement('div'); nt.className='sndnote'; nt.setAttribute('aria-hidden','true'); nt.innerHTML='<span>'+(matchMedia('(hover: none)').matches?'tap':'click')+' for sound</span><svg viewBox="0 0 36 32" fill="none" stroke="#a9d0ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path class="ln" pathLength="1" d="M2 9C14 3 27 9 30 26.5"/><path class="hd" d="M23.5 20.5L30 27.5l4.5-8.5"/></svg>'; st.appendChild(nt); var pl=function(){ var a=sn.getBoundingClientRect(), d=desk.getBoundingClientRect(), s0=st.getBoundingClientRect(); nt.style.left=(a.left+a.width/2-s0.left)+'px'; nt.style.top=(d.top-9-s0.top)+'px'; }; pl(); addEventListener('resize',pl); st._pl=pl; } if(st._pl) st._pl(); st.classList.add('tip'); },0); } else { clearTimeout(app._dT); app._dT=0; clearTimeout(app._nT); app._nT=0; demo(false); st.classList.remove('tip'); } /* arrow draws when the device settles, then the text; demo starts at 1.5 s */
   if(hsw) hsw.style.opacity=1-cl(y/(vh*0.22));
   app.classList.toggle('landed',land);
+  if(y>90&&ar.style.opacity==='0') return; /* the arrow is out of sight */
   var hr=h2.getBoundingClientRect(), bw=a.width*741/760, bl=a.left+a.width*10/760, bb=a.top+a.height*1268/1316;
   var x0=hr.left+hr.width/2; if(Math.abs(x0-(bl+bw/2))<90) x0=hr.right-44;
   var y0=hr.top-6+y, x1=bl+bw*(x0>bl+bw/2?0.88:0.12), y1=bb+18+y, dy=y0-y1;
@@ -844,7 +845,10 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
   var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(q.get('t')) { render(parseFloat(q.get('t'))); featAll(parseFloat(q.get('f')||'4.5')); }
   else if(reduce) { featAll(4.5); var r0=performance.now(); (function loop(n){ render((n-r0)/1000); requestAnimationFrame(loop)})(r0); }
-  else { var t0=performance.now(); (function loop(n){var x=(n-t0)/1000; render(x); featAll(x); requestAnimationFrame(loop)})(t0); }
+  else { /* a box that is out of view does no work */
+    var hB=document.getElementById('hero'), fB=['s1','s2','s3','c1'].map(function(i){return document.getElementById(i)}).filter(Boolean), inV=function(b){return b._in!==false};
+    if('IntersectionObserver' in window){ var io=new IntersectionObserver(function(l){ l.forEach(function(x){ x.target._in=x.isIntersecting; }); },{rootMargin:'200px'}); fB.concat(hB).forEach(function(b){ io.observe(b); }); }
+    var t0=performance.now(); (function loop(n){var x=(n-t0)/1000; if(inV(hB)) render(x); if(fB.some(inV)) featAll(x); requestAnimationFrame(loop)})(t0); }
 })();
 </script>
 
@@ -852,7 +856,7 @@ body.lc.hm .hero{background-position:0 0,36% 40%}.lc .real.d::before,.lc .feat::
 
 <script>/* phones, Windows and Linux: email the link instead of a Mac download (as the beta page: the same test as notMac in beta-page/logic.js) */(function(){var c=document.querySelectorAll('.row > a.cta'),wl=document.getElementById('wl');if(!wl)return;wl.addEventListener('submit',function(e){e.preventDefault();if(!wl.querySelector('input').checkValidity())return;wl.classList.add('done');});wl.querySelector('button').textContent='Email me the link';wl.querySelector('.ok').textContent='Sent. Open it on your Mac.';var nm=(function(t){return !/Mac|iPhone|iPad|iPod|Android/i.test(t)&&/Windows|Linux|X11|CrOS|Chrome OS/i.test(t)})(((navigator.userAgentData&&navigator.userAgentData.platform)||'')+' '+navigator.userAgent);if(nm)document.body.classList.add('nomac');if(nm||matchMedia('(max-width:700px), (hover:none) and (pointer:coarse)').matches){c.forEach(function(x){x.style.display='none';});wl.style.display='flex';}})();</script>
 <script>/* phone: "Email me the link" opens the email box in its place */(function(){var w=document.getElementById('wl');if(!w)return;var b=w.querySelector('button'),i=w.querySelector('input');b.addEventListener('click',function(e){if(w.classList.contains('open'))return;e.preventDefault();w.classList.add('open');b.textContent='Send';i.focus()})})();
-/* the flying device keeps its moving picture; it changes to the app's still picture just before it lands */(function(){var m=document.getElementById('morph'),v=document.querySelector('.dw video'),d=document.querySelector('.dw'),t=document.querySelector('.rdesk .app');if(!m||!v||!d||!t)return;var c=document.createElement('canvas'),x=c.getContext('2d'),on=0;c.width=450;c.height=338;m.appendChild(c);function go(){if(m.style.visibility!=='visible'){on=0;return}var w=d.offsetWidth,e=t.offsetWidth,k=(m.offsetWidth-e)/(w-e||1);c.style.opacity=Math.max(0,Math.min(1,(k-.02)/.07));if(v.readyState>1)x.drawImage(v,0,0,450,338);requestAnimationFrame(go)}var n=document.querySelector('.real .txt'),r=document.getElementById('real');function s(){n.style.opacity=innerWidth>900?1:Math.max(0,Math.min(1,(scrollY/r.offsetTop-.86)/.12));if(!on&&m.style.visibility==='visible'){on=1;go()}}addEventListener('scroll',s,{passive:true});s()})();</script>
+/* the flying device keeps its moving picture; it changes to the app's still picture just before it lands */(function(){var m=document.getElementById('morph'),v=document.querySelector('.dw video'),d=document.querySelector('.dw'),t=document.querySelector('.rdesk .app');if(!m||!v||!d||!t)return;var c=document.createElement('canvas'),x=c.getContext('2d'),on=0;c.width=450;c.height=338;m.appendChild(c);function go(){if(m.style.visibility!=='visible'){on=0;return}var k=1-(m._e||0);c.style.opacity=Math.max(0,Math.min(1,(k-.02)/.07));if(v.readyState>1)x.drawImage(v,0,0,450,338);requestAnimationFrame(go)}var n=document.querySelector('.real .txt'),r=document.getElementById('real');function s(){n.style.opacity=innerWidth>900?1:Math.max(0,Math.min(1,(scrollY/r.offsetTop-.86)/.12));if(!on&&m.style.visibility==='visible'){on=1;go()}}addEventListener('scroll',s,{passive:true});s()})();</script>
 <script>
 (function(){var w=document.querySelector('.hero .cpk'),im=document.querySelector('.dw img');if(!w||!im)return;
 var pre=new Image();pre.src='hv/flat2d-s-A.webp';

@@ -2,16 +2,16 @@
 
 /** The inline <script> elements of the launch page. */
 export const launchScripts = [
-  "'sha256-/x6XIf2CsM4nSJEDXl/nSWrQSFnpW/cz7Oqmq8t07Zo='",
-  "'sha256-OF/aXvXEDH5pVhCwIHl5aEcVW4VURJ/nGzPkBz+kv70='",
+  "'sha256-Sgfr1HX5mHyUDKMsnF+UK2FmD2tevyGl2zDlDH8LCtI='",
+  "'sha256-bZZ1Qr2D+jeUXzRF0kTHO3J4nnRSd+mMnAnKfEHXBsE='",
   "'sha256-Co+d1/bgdshA3cNe4bLTYngpXPj+cpH3pR9C9cETiIs='",
-  "'sha256-qdpwgrEr3zdtzXJur0EzFfuWi77CiqMvnJcV0tLspsk='",
+  "'sha256-r7d/FRrxbwWd7AbUJHfVxCJPhjwU9AGSqKXn/EQkzHs='",
   "'sha256-Qz4Ri3zfi5C/twXaANjI19FJ/LkJN7HrU2d2ud5OBVE='",
 ];
 
 /** The <style> elements and style="..." attributes of the launch page. */
 export const launchStyles = [
-  "'sha256-Yzfaj9d4bDPmZ2eKXQXBO0QIEzzkaWvm4fG2nuwVs/E='",
+  "'sha256-QHRjDVgWhwR6I9yI2uacpy466e6Ktz9rItrSh3ZIS7Y='",
   "'sha256-UybmaBUKoykAM10szvDbe+ZqYvUbVD3UxhU989D+6YE='",
   "'sha256-aqNNdDLnnrDOnTNdkJpYlAxKVJtLt9CtFLklmInuUAE='",
   "'sha256-8SmS4f+tjct9mbsqjKfeCeVqmBUPb+6bHc3H4rYArS0='",
