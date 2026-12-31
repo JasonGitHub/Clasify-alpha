@@ -3,23 +3,23 @@
 body{margin:0;background:#1b142c;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display",Inter,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,p{margin:0}a{color:inherit;text-decoration:none}img{display:block}
 a:focus-visible,button:focus-visible{outline:3px solid #4a90e2;outline-offset:3px;border-radius:8px}
-#film{position:relative;height:calc(100svh + var(--u)*6.12)}
+#film{position:relative;height:calc(100svh + var(--u)*7.12)}
 #stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:#d5c5af;--h:min(67svh,630px,48vw);--x:min(69vw,calc(50vw + 310px));--y:51svh;--r:0deg;--k:1;--tx:var(--ink);--ts:var(--soft)}
-#stage[data-s="3"],#stage[data-s="4"]{--x:50vw;--y:61svh;--r:-90deg;--k:var(--kw);--kw:calc(1)}
-#stage[data-s="4"],#stage[data-s="5"],#stage[data-s="6"]{--tx:#fbf6ee;--ts:#cfc9e0}
+#stage[data-s="3"],#stage[data-s="4"],#stage[data-s="5"]{--x:50vw;--y:61svh;--r:-90deg;--k:var(--kw);--kw:calc(1)}
+#stage[data-s="4"],#stage[data-s="5"],#stage[data-s="6"],#stage[data-s="7"]{--tx:#fbf6ee;--ts:#cfc9e0}
 #stage[data-s="3"]{--ts:#5f4128}
 
 /* one wall; the light goes from morning to night */
 .walls i{position:absolute;inset:-6%;background-size:cover;background-position:60% 40%;opacity:0;transition:opacity 1.3s ease;transform:translate3d(calc(var(--p,0)*-3%),calc(var(--p,0)*2.4%),0)}
 .walls i{transition:opacity var(--t) ease,transform calc(var(--t)*1.25) var(--ease);will-change:opacity,transform}
 .day{background-image:url(img/w-day.webp);opacity:1!important}.sun{background-image:url(img/w-sun.webp)}.dusk{background-image:url(img/w-dusk.webp)}.violet{background-image:url(img/w-violet.webp)}
-[data-s="3"] .sun,[data-s="4"] .sun,[data-s="5"] .sun,[data-s="6"] .sun,[data-s="4"] .dusk,[data-s="5"] .dusk,[data-s="6"] .dusk,[data-s="6"] .violet{opacity:1}
+[data-s="3"] .sun,[data-s="4"] .sun,[data-s="5"] .sun,[data-s="6"] .sun,[data-s="7"] .sun,[data-s="4"] .dusk,[data-s="5"] .dusk,[data-s="6"] .dusk,[data-s="7"] .dusk,[data-s="7"] .violet{opacity:1}
 
 .spot{position:absolute;left:0;top:0;transform:translate3d(var(--x),var(--y),0);transition:transform var(--t) var(--ease)}
 .phone{position:absolute;height:var(--h);aspect-ratio:735/1500;left:calc(var(--h)*-.245);top:calc(var(--h)*-.5);transform:rotate(var(--r)) scale(var(--k));transition:transform var(--t) var(--ease)}
 .shade{translate:calc(var(--h)*.026) calc(var(--h)*.045)}
 .shade::before,.shade::after{content:"";position:absolute;inset:calc(var(--h)*-.13);background:url(img/shade.webp) 0/100% 100%;transition:opacity var(--t) ease}.shade::after{background-image:url(img/shade-dark.webp);opacity:0}
-[data-s="4"] .shade::before,[data-s="5"] .shade::before,[data-s="6"] .shade::before{opacity:0}[data-s="4"] .shade::after,[data-s="5"] .shade::after,[data-s="6"] .shade::after{opacity:1}
+[data-s="4"] .shade::before,[data-s="5"] .shade::before,[data-s="6"] .shade::before,[data-s="7"] .shade::before{opacity:0}[data-s="4"] .shade::after,[data-s="5"] .shade::after,[data-s="6"] .shade::after,[data-s="7"] .shade::after{opacity:1}
 .frame{position:absolute;inset:0;width:100%;height:100%}
 .scr{position:absolute;left:4.9%;top:2.1%;width:90.1%;height:95.8%;border-radius:14%/6.5%;overflow:hidden;background:#000;box-shadow:0 0 0 calc(var(--h)*.003) #000}
 .scr>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 0s .6s}
@@ -89,22 +89,22 @@ footer{position:relative;background:#1b142c;color:#8f86a6;font-size:13px;line-he
 .flowrow img{position:absolute;width:var(--c);height:var(--c);left:calc(var(--c)*-.5);top:calc(var(--c)*-.5);opacity:0;transform:translate(var(--fx,0px),var(--fy,0px)) scale(.3);transition:transform var(--t) var(--ease),opacity calc(var(--t)*.55) ease;box-shadow:0 22px 34px -10px rgba(60,40,20,.5)}
 [data-s="2"] .flowrow img{opacity:1;transform:translateX(calc(var(--h)*(.27*var(--n) + .115*var(--g)))) rotateY(calc(var(--g)*-52deg))}
 /* first and last screen: the covers hang around the iPhone. The first scroll sends them into it; at step 2 they come out as the row */
-.rich[data-s="0"],.rich[data-s="6"]{--fx:calc(var(--h)*.36);--fy:calc(19svh - var(--h)*.255)}
+.rich[data-s="0"],.rich[data-s="7"]{--fx:calc(var(--h)*.36);--fy:calc(19svh - var(--h)*.255)}
 .rich[data-s="1"]{--fx:calc(var(--h)*.2);--fy:calc(19svh - var(--h)*.405)}
-.rich[data-s="0"] .flowrow img,.rich[data-s="6"] .flowrow img{opacity:1;transform:translate(calc(var(--fx) + var(--h)*var(--a)),calc(var(--fy) + var(--h)*var(--b))) rotate(var(--q)) scale(.68)}
+.rich[data-s="0"] .flowrow img,.rich[data-s="7"] .flowrow img{opacity:1;transform:translate(calc(var(--fx) + var(--h)*var(--a)),calc(var(--fy) + var(--h)*var(--b))) rotate(var(--q)) scale(.68)}
 .rich[data-s="1"] .flowrow img{transition:transform calc(var(--t)*.8) cubic-bezier(.5,0,.3,1),opacity calc(var(--t)*.25) ease calc(var(--t)*.5)}
 .flowrow img{--g:1}.flowrow img[data-left]{--g:-1}
 /* 3: the metal bodies in one line, the name under each */
-#stage.rich[data-s="5"]{--x:calc(50vw - var(--h)*.9);--y:calc(27svh + var(--h)*.5)}
-.rich[data-s="5"] .o{opacity:1;--k:1;--x:calc(50vw + var(--h)*.6*var(--j))}
+#stage.rich[data-s="6"]{--x:calc(50vw - var(--h)*.9);--y:calc(27svh + var(--h)*.5)}
+.rich[data-s="6"] .o{opacity:1;--k:1;--x:calc(50vw + var(--h)*.6*var(--j))}
 .nm{display:block;position:absolute;top:calc(var(--h)*.5 + 16px);transform:translateX(-50%);white-space:nowrap;font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--tx);opacity:0;transition:opacity calc(var(--t)*.4) ease}
-.rich[data-s="5"] .nm{opacity:1;transition-delay:calc(var(--t)*.55)}
+.rich[data-s="6"] .nm{opacity:1;transition-delay:calc(var(--t)*.55)}
 .mix{display:block}
 .rich .dots,.rich #wn{display:none!important}
-.rich[data-s="3"] .o,.rich[data-s="4"] .o{--x:calc(75vw + 40vw*var(--i))}
-#stage.rich[data-s="3"],#stage.rich[data-s="4"]{--x:50vw;--y:57svh;--k:var(--kw)}
+.rich[data-s="3"] .o,.rich[data-s="4"] .o,.rich[data-s="5"] .o{--x:calc(75vw + 40vw*var(--i))}
+#stage.rich[data-s="3"],#stage.rich[data-s="4"],#stage.rich[data-s="5"]{--x:50vw;--y:57svh;--k:var(--kw)}
 /* 4, 5: the covers go on past the sideways screen */
-.rich[data-s="3"],.rich[data-s="4"]{--fy:calc(24svh - var(--h)*.255)}
+.rich[data-s="3"],.rich[data-s="4"],.rich[data-s="5"]{--fy:calc(24svh - var(--h)*.255)}
 .rich[data-s="3"] .flowrow img,.rich[data-s="4"] .flowrow img{opacity:1;transform:translate(calc(var(--h)*(.24*var(--n) + .55*var(--g))),var(--fy)) rotateY(calc(var(--g)*-52deg)) scale(.86)}
 .rich .t.mid{left:0;right:0;width:auto;max-width:none;text-align:center;top:11svh;--at:0px}
 .rich .t.mid.past{--go:-12svh}.rich .t.mid.next,.rich .t.mid.wait{--go:14svh;opacity:0;visibility:hidden}
@@ -113,8 +113,8 @@ footer{position:relative;background:#1b142c;color:#8f86a6;font-size:13px;line-he
 @media (min-width:761px) and (max-width:1020px){[data-s="0"] .flowrow img[data-k="4"],[data-s="0"] .flowrow img[data-k="1"]{visibility:hidden}}
 @media (max-width:760px),(max-aspect-ratio:1/1){
 #stage{--h:min(63svh,150vw);--x:50vw;--y:65.5svh}
-#stage[data-s="0"]{--y:78svh}#stage[data-s="6"]{--y:84svh}#stage[data-s="1"],#stage[data-s="2"]{--y:72svh}#stage[data-s="5"]{--y:74svh}
-#stage[data-s="3"],#stage[data-s="4"]{--y:57svh}
+#stage[data-s="0"]{--y:78svh}#stage[data-s="7"]{--y:84svh}#stage[data-s="1"],#stage[data-s="2"]{--y:72svh}#stage[data-s="6"]{--y:74svh}
+#stage[data-s="3"],#stage[data-s="4"],#stage[data-s="5"]{--y:57svh}
 .t,.t.top{left:20px;right:20px;width:auto;max-width:none;text-align:center;text-wrap:balance;top:92px;--at:0px}.t.past,.t.top.past{--go:-9svh}.t.next,.t.wait,.t.top.next,.t.top.wait{--go:10svh;opacity:0;visibility:hidden}
 h1,h2,.t.top h2{font-size:min(10.6vw,64px,6.6svh)}.t p,.t.top p{font-size:min(4.7vw,26px,2.7svh);line-height:1.4;margin-top:10px}
 .t.top{top:21svh}
@@ -125,7 +125,7 @@ h1,h2,.t.top h2{font-size:min(10.6vw,64px,6.6svh)}.t p,.t.top p{font-size:min(4.
 }
 @media (max-width:760px){.buy .qr,.buy .say{display:none}.buy{display:flex}.store img{height:52px}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}}
-@media (max-width:760px) and (max-height:620px){#stage[data-s="0"],#stage[data-s="1"],#stage[data-s="2"]{--y:80svh}#stage[data-s="6"]{--y:92svh}}
+@media (max-width:760px) and (max-height:620px){#stage[data-s="0"],#stage[data-s="1"],#stage[data-s="2"]{--y:80svh}#stage[data-s="7"]{--y:92svh}}
 @media (min-aspect-ratio:1/1) and (max-height:800px){:root{--u:56svh}}
 @media (min-aspect-ratio:1/1) and (max-height:700px){:root{--u:67svh}}
 
@@ -140,8 +140,44 @@ the next ones follow around the rainbow, so the whole word changes in the same m
 .dots button[aria-pressed=true]::after{border-color:var(--tx)}#stage{--wh:261}.o3 .nm,#wn.own{font:400 27px/1 Mix,cursive;letter-spacing:0;padding:12px 14px 14px;white-space:pre}
 .nm i,#wn i{display:inline-block;font-style:normal;color:oklch(.74 .185 calc(var(--wh) + 27*var(--l)))}
 .o3 .nm{top:calc(var(--h)*.5 - 3px);transform:translateX(-50%) rotate(-4deg)}#wn.own{width:max-content;margin:-3px auto -13.6px;transform:rotate(-3deg);transform-origin:50% 50%}
-.rich[data-s="6"] .o{--x:calc(110vw + 30vw*var(--i));transition-duration:calc(var(--t)*.7),calc(var(--t)*.22)}.rich[data-s="5"] #last{opacity:0}/* the names stand where the next text would show */
+.rich[data-s="7"] .o{--x:calc(110vw + 30vw*var(--i));transition-duration:calc(var(--t)*.7),calc(var(--t)*.22)}.rich[data-s="6"] #last{opacity:0}/* the names stand where the next text would show */
 .cw{position:absolute;left:14.6%;width:70.8%;top:57.2%;height:32.6%;border-radius:50%;background:var(--wc)}
+
+/* 5: the iPhone Duo. The iPhone leaves at the left, the closed Duo comes in at the right and opens while it still moves: one motion, its right half goes straight to its place. --d is one point of its screen
+(scene.js); the right half stands still and the left half (.dl) turns around the hinge, the front screen on its back */
+#stage.rich[data-s="5"]{--x:-50vw}[data-s="5"] video[data-v="4"]{opacity:1}/* its screen stays on while it leaves */
+.duo{position:absolute;left:0;top:0;transform:translate3d(calc(50vw + 100vw),57svh,0);transition:transform var(--t) var(--ease);--ot:0s linear 1.2s;will-change:transform}
+[data-s="5"] .duo{transform:translate3d(50vw,57svh,0);--ot:1.2s cubic-bezier(.45,0,.15,1) .42s}
+[data-s="6"] .duo,[data-s="7"] .duo{transform:translate3d(50vw,142svh,0)}
+.dv{position:absolute;width:calc(1031*var(--d));height:calc(749*var(--d));left:calc(-515.5*var(--d));top:calc(-374.5*var(--d));perspective:calc(2600*var(--d))}
+.dv *{position:absolute}
+.dv .ds{left:calc(20*var(--d));top:calc(20*var(--d));width:calc(991*var(--d));height:calc(709*var(--d));border-radius:calc(84*var(--d));background:rgba(8,8,26,.62);filter:blur(calc(26*var(--d)));translate:calc(12*var(--d)) calc(30*var(--d));transform-origin:100% 50%;transform:scaleX(.5);transition:transform var(--ot);will-change:transform}
+[data-s="5"] .ds{transform:none;transition:transform .7s cubic-bezier(.2,.6,.3,1) .86s}
+.dh{top:0;height:100%;overflow:hidden}.dr{left:calc(516.33*var(--d));width:calc(514.67*var(--d))}
+.dl{left:0;top:0;width:calc(516.83*var(--d));height:100%;transform-origin:100% 50%;transform-style:preserve-3d;transform:rotateY(180deg);transition:transform var(--ot)}
+[data-s="5"] .dl{transform:rotateY(0)}
+.dl .dh{left:0;width:calc(519*var(--d))}.dl .dh,.dk{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.dp{left:calc(40*var(--d));top:calc(40*var(--d));width:calc(951*var(--d));height:calc(669*var(--d));border-radius:calc(58*var(--d));background:#000;overflow:hidden;box-shadow:0 0 0 calc(3*var(--d)) #000}
+.dp img,.dp video,.do img{left:0;top:0;width:100%;height:100%;object-fit:cover}
+.dz{left:0;top:0;width:calc(1031*var(--d));height:calc(749*var(--d));max-width:none}
+.dr .dp{margin-left:calc(-516.33*var(--d))}.dr .dz{margin-left:calc(-516.33*var(--d))}
+.dk{inset:0;transform:translateZ(calc(-11*var(--d))) rotateY(180deg)}
+.dc{left:calc(-16.5*var(--d));top:calc(9*var(--d));width:calc(524.67*var(--d));height:calc(731.33*var(--d));max-width:none}
+.do{left:calc(12.83*var(--d));top:calc(35.67*var(--d));width:calc(466*var(--d));height:calc(678*var(--d));background:#000;overflow:hidden;border-radius:calc(12*var(--d)) calc(66*var(--d)) calc(66*var(--d)) calc(12*var(--d));box-shadow:0 0 0 calc(3*var(--d)) #000}
+.dy{left:calc(21*var(--d));top:calc(18.5*var(--d));width:calc(480*var(--d));height:calc(710*var(--d));border-radius:calc(84*var(--d)) 0 0 calc(84*var(--d));background:#2c3850}
+.dy:nth-of-type(odd){background:#3d4c66}.dy.y1{transform:translateZ(calc(-2*var(--d)))}.dy.y2{transform:translateZ(calc(-4*var(--d)))}.dy.y3{transform:translateZ(calc(-6*var(--d)))}.dy.y4{transform:translateZ(calc(-8*var(--d)))}.dy.y5{transform:translateZ(calc(-10*var(--d)))}
+/* the light on the two screens while the half turns */
+.dq{inset:0;background:linear-gradient(90deg,rgba(0,0,0,.55),#000 88%);opacity:0;transition:opacity var(--ot)}[data-s="5"] .do .dq{opacity:1}
+.dl .dp .dq{background:linear-gradient(90deg,#000,rgba(0,0,0,.6) 54%);opacity:1}[data-s="5"] .dl .dp .dq{opacity:0}
+/* open: the whole screen plays */
+.da{inset:0;opacity:.001;transition:opacity 0s linear 1.2s}[data-s="5"] .da{opacity:1;transition-delay:1.68s}
+/* never 0 and never black: the film is painted before it takes over, and the same picture stands behind it */
+.da .dp{background:none;box-shadow:none}
+@media (min-width:761px) and (min-aspect-ratio:1/1){
+.rich[data-s="5"] .flowrow img{opacity:1;transform:translate(calc(var(--h)*(.24*var(--n) + .62*var(--g))),var(--fy)) rotateY(calc(var(--g)*-52deg)) scale(.86);transition:transform 1.2s cubic-bezier(.45,0,.15,1) .42s,opacity .5s ease .42s}
+}
+@media (max-width:760px),(max-aspect-ratio:1/1){.duo{transform:translate3d(150vw,60.5svh,0)}[data-s="5"] .duo{transform:translate3d(50vw,60.5svh,0)}}
+@media (prefers-reduced-motion:reduce){.duo{--ot:0s!important}.da{transition:none!important}}
 [data-k="1"]{--n:-4;--a:-0.2;--b:0.45;--q:7deg}
 [data-k="2"]{--n:-3;--a:0.73;--b:-0.03;--q:9deg}
 [data-k="3"]{--n:-2;--a:0.76;--b:-0.38;--q:-6deg}

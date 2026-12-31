@@ -8,6 +8,8 @@ let now = -1, unit = 1;
 const fit = () => {
   const h = stage.querySelector(".spot:not(.o) .phone").offsetHeight, W = innerWidth, H = stage.offsetHeight, tall = W <= 760 || W <= H;
   stage.style.setProperty("--kw", Math.min((tall ? W * .93 : W * (rich ? .7 : .56)) / h, (H * (tall ? .56 : rich ? .6 : .48)) / (h * .49), rich && !tall ? 1.14 : 9).toFixed(4));
+  // one point of the iPhone Duo, at the same scale as the sideways iPhone
+  if (rich) stage.style.setProperty("--d", Math.min(h * stage.style.getPropertyValue("--kw") * .001096, W * .93 / 991, H * .6 / 709).toFixed(4) + "px");
   unit = H * parseFloat(getComputedStyle(film).getPropertyValue("--u")) / 100;
 };
 // The step, the one before and the one after have their clip ready. Until a clip has a frame, its first picture stands in the same place.
@@ -30,7 +32,7 @@ const scene = (i) => {
     if (Math.abs(ids[0] - i) < 2) load(s);
     clearTimeout(s.wait);
     if (on && !still) s.wait = setTimeout(() => s.play().catch(() => {}), 350);
-    else if (!on) s.wait = setTimeout(() => { s.pause(); s.currentTime = 0; }, 700);
+    else if (!on) s.wait = setTimeout(() => { s.pause(); s.currentTime = 0; }, 1300);
   }
   dark();
 };
@@ -115,7 +117,7 @@ const BLUE = [.52, .178, 261], ORANGE = [.585, .152, 45], RED = [.53, .198, 28];
 const L = [[BLUE, 0], [ORANGE, 0], [ORANGE, 1], [RED, 1], [RED, 2], [BLUE, 2]];
 let since = 0, look = 0, from = BLUE, c = BLUE, t0 = 0;
 if (!still) requestAnimationFrame(function turn(t) {
-  if (now !== 5) since = 0; else if (!since) { since = t; hop(900); }
+  if (now !== 6) since = 0; else if (!since) { since = t; hop(900); }
   const i = since ? Math.floor((t - since) / 2800) % L.length : 0;
   if (i !== look) { if (since && L[i][0] !== L[look][0]) hop(); look = i; from = c; t0 = t; stage.dataset.b = L[i][1]; }
   const to = L[look][0];
