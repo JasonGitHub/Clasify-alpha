@@ -7,15 +7,26 @@ import Testing
 
 /// CLA-455 (Jason "Build it" 15:03 JST 12-31, spec hold-switch/spec.md): the title bar's padlock
 /// while the iPhone's hold switch is on. Pictures for Designer 3's MATCH:
-/// `phone-<phone>-cla455-<case>-<glass>-s<scale>.png`.
+/// `phone-<phone>-cla455-<case>-<glass>-s<scale>.png`, and Settings > Wheel with the Hold Switch
+/// row on Show and on Hide (`row-show`, `row-hide`).
 extension PocketSnapshotTests {
     func holdPhone(_ glass: ScreenGlass, hold: Bool = true, playing: Bool = true, offline: Bool = false) -> AppState {
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main)]
         s.phoneLook = glass
         s.hold = hold
+        s.battery = Battery(level: 0.8, charging: false, onPower: false)
         s.offlineSetting = offline
         if !playing { s.current = nil; s.isPlaying = false }
+        return s
+    }
+
+    /// Settings > Wheel with the Hold Switch row selected, hold off.
+    func holdRow(_ glass: ScreenGlass, shown: Bool) throws -> AppState {
+        var s = holdPhone(glass, hold: false)
+        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
+        s.holdSwitchShown = shown
+        s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .holdSwitch))
         return s
     }
 
@@ -27,25 +38,26 @@ extension PocketSnapshotTests {
             let renderer = ImageRenderer(content: HoldMark(touches: 0).environment(\.pocketPalette, palette)
                 .padding(2).background(look == "dark" ? Color.black : Color.white))
             renderer.scale = scale
-            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            let image = try #require(renderer.cgImage)
+            let bitmap = NSBitmapImageRep(cgImage: image)
             if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
                let png = bitmap.representation(using: .png, properties: [:]) {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cla455-mark-alone-\(look)-s8.png"))
             }
             // A point of the mock's box, in the picture.
-            func close(_ x: Double, _ y: Double, _ hex: Int) -> Bool {
+            func close(_ x: Double, _ y: Double, _ hex: Int) throws -> Bool {
                 let px = Int((2 + x * 7.5 / 8.2) * scale), py = Int((2 - 0.45 + y * 10.06 / 11) * scale)
-                let c = bitmap.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) ?? .clear
-                let got = [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+                let c = try srgbPixel(image, px, py)  // `colorAt` reads the renderer's own color space
+                let got = [c.r, c.g, c.b]
                 let want = [hex >> 16 & 255, hex >> 8 & 255, hex & 255]
                 print("CLA-455 mark \(look) at \(x), \(y): \(got), want \(want)")
                 return zip(got, want).allSatisfy { abs($0 - $1) <= 8 }
             }
-            #expect(close(4.1, 5.3, top), "\(look): the body's top")
-            #expect(close(4.1, 10.8, bottom), "\(look): the body's bottom")
+            #expect(try close(4.1, 5.3, top), "\(look): the body's top")
+            #expect(try close(4.1, 10.8, bottom), "\(look): the body's bottom")
             let ground = look == "dark" ? 0x000000 : 0xffffff
-            #expect(close(4.1, 3.4, ground), "\(look): inside the bow")
-            #expect(!close(4.1, 0.7, ground), "\(look): the bow's top")
+            #expect(try close(4.1, 3.4, ground), "\(look): inside the bow")
+            #expect(try !close(4.1, 0.7, ground), "\(look): the bow's top")
         }
     }
 
@@ -85,7 +97,8 @@ extension PocketSnapshotTests {
         for phone in Self.phones {
             for glass in [ScreenGlass.white, .dark] {
                 let cases = [("play", holdPhone(glass)), ("no-play", holdPhone(glass, playing: false)),
-                             ("offline", holdPhone(glass, offline: true))]
+                             ("offline", holdPhone(glass, offline: true)), ("row-show", try holdRow(glass, shown: true)),
+                             ("row-hide", try holdRow(glass, shown: false))]
                 for (name, state) in cases {
                     for scale in [3, 2, 1] {
                         _ = try renderDark(state, phone, "cla455-\(name)-\(glass)-s\(scale)", artwork: .none, scale: scale)

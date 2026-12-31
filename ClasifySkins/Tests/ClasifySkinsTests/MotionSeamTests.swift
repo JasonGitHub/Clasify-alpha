@@ -95,6 +95,7 @@ extension View {
         "BrightnessFadeTests.swift": "the dim's fade runs with Reduce Motion too; the tests see it part way",
         "CoverEdgeTests.swift": "`shown` reads pictures at rest",
         "FirstRunLightTests.swift": "pictures of the hint labels at full light",
+        "HoldMarkTests.swift": "the padlock's blink runs with Reduce Motion too; the test sees it part way",
         "InnerBackgroundGlideTests.swift": "the test sets the place itself",
         "InnerTurnWindowTests.swift": "sizes only",
         "K3DRoomTests.swift": "places of a box only",
