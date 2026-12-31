@@ -2,15 +2,18 @@ import ClasifyCore
 import SwiftUI
 
 /// CLA-455 (Jason's BUILD OK 15:03 JST 12-31; Designer 3's hold-switch/spec.md): the iPhone body's
-/// hold switch, above the screen at the left. Right is on and shows orange; left is off. A tap
-/// changes it at the lift. In a drag, hold
-/// changes when the slider reaches an end, with the finger still down, and changes back at the other
-/// end; let go part way, the slider goes to the nearer end. All its numbers are here, in
-/// points at 100 % from the slot's top left. The pictures are Designer 3's parts, 6 px per point.
+/// hold switch, above the screen at the left. Right is on and shows orange; left is off. CLA-461
+/// (Jason 22:11 JST 12-31): only a slide changes it, never a tap. A touch on it lights the dark
+/// screen, and a slide in that same touch turns hold off. In a drag, hold changes when the slider
+/// reaches an end, with the finger still down, and changes back at the other end; let go part way,
+/// the slider goes to the nearer end. All its numbers are here, in points at 100 % from the slot's
+/// top left. The pictures are Designer 3's parts, 6 px per point.
 struct HoldSwitch: View {
     /// What the body needs to draw it. Nil in `PhoneBody`: no switch, and nothing else moves.
     struct Setting {
         var on: Bool
+        /// A finger came down on it: once for each touch, before its first `send`.
+        var touch: @MainActor () -> Void
         /// The person moved it to the other end: once for each change.
         var send: @MainActor (Bool) -> Void
     }
@@ -18,7 +21,7 @@ struct HoldSwitch: View {
     // `nonisolated`: `Drag` and `Place` are plain values, and a view's statics are main actor.
     nonisolated static let slot = CGSize(width: 68, height: 20)
     nonisolated static let travel: CGFloat = 11
-    /// A finger that moved less than this is a tap.
+    /// A finger that moved less than this is a tap: the slider does not follow it yet.
     nonisolated static let tapSlop: CGFloat = 3
     /// The touch area, from the slot's top left.
     nonisolated static let touch = CGRect(x: -12, y: -14, width: 122, height: 48)
@@ -55,7 +58,10 @@ struct HoldSwitch: View {
     private var gesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($touching) { _, touching, _ in touching = true }
-            .onChanged { move($0) }
+            .onChanged { value in
+                if drag == nil { setting.touch() }
+                move(value)
+            }
             .onEnded { value in
                 var last = move(value)
                 let change = last.lift()
@@ -97,8 +103,8 @@ struct HoldSwitch: View {
             return t == 1 ? change(to: true) : t == 0 ? change(to: false) : nil
         }
 
-        /// The finger lifts: a tap changes hold, and a drag that ends part way goes to the nearer end.
-        mutating func lift() -> Bool? { change(to: moved ? t >= 0.5 : !from) }
+        /// The finger lifts: a tap changes nothing, and a drag that ends part way goes to the nearer end.
+        mutating func lift() -> Bool? { moved ? change(to: t >= 0.5) : nil }
 
         private mutating func change(to end: Bool) -> Bool? {
             guard end != on else { return nil }
