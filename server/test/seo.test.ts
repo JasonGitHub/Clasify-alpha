@@ -257,7 +257,7 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     expect(block).toContain("media-src 'self'");
     for (const [path, html] of pages) {
       expect(html, path).not.toMatch(/<script>|<style|\sstyle="|\son[a-z]+="/);
-      for (const m of html.matchAll(/\s(?:href|src|poster|data-src)="(\/[^"#]*)/g)) {
+      for (const m of html.matchAll(/\s(?:href|src|poster|data-src)="(\/[^"#?]*)/g)) {
         const p = m[1];
         expect(p === "/" || files.has(p) || files.has(p + "index.html") || files.has("/launch" + p), `${path} -> ${p}`).toBe(true);
       }
@@ -266,6 +266,21 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
       for (const m of css.matchAll(/url\(([^)]+)\)/g)) expect(files.has("/iphone/" + m[1]), `${f} -> ${m[1]}`).toBe(true);
     }
     expect(raw["../public/iphone/scene.js"]).not.toContain('style="');  // the CSP blocks it, also from innerHTML
+  });
+
+  it("the iPhone page, not the guide, sends its visit to the API, and the CSP lets it", () => {
+    const block = headers.split(/\n(?=\S)/).find((b) => b.startsWith("/iphone/*\n"));
+    expect(block).toMatch(/connect-src 'self' https:\/\/api\.getmypod\.app /);
+    const tag = '<script type="module" src="/iphone/visit.js"></script>';
+    expect(pages.filter(([, html]) => html.includes(tag)).map(([path]) => path)).toEqual(["/iphone/"]);
+    expect(raw["../public/iphone/visit.js"]).toContain('sendSiteEvent(apiBase(location.hostname) + visitPath, { page: "iphone", link: from });');
+  });
+
+  it("the next clip loads one step ahead, and its first picture stands behind it (CLA-458; the fade is checked in the browser, CSS files read as empty here)", () => {
+    const js = raw["../public/iphone/scene.js"];
+    expect(js).toContain('v.preload = "auto"; v.src = v.dataset.src');
+    expect(js).toContain('v.style.background = `url("${v.poster}") center/cover`');
+    for (const [path, html] of pages) expect(html, path).toMatch(/poster="\/iphone\/img\/flow-0\.jpg" data-src="\/iphone\/img\/flow\.mp4"/);
   });
 
   it("every store button opens our app, and no page names the iPhone price (Jason 22:32 JST 12-30: it changes)", () => {
@@ -282,7 +297,7 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
 
   it("the iPhone and Mac pages link to each other with one switch, and each marks itself", () => {
     const iphone = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
-    expect(iphone).toContain('<a href="#" aria-current="page">iPhone</a><a href="/">Mac</a>');
+    expect(iphone).toContain('<a href="#" aria-current="page">iPhone</a><a href="/?for=mac">Mac</a>');
     expect(launchHtml).toContain('<a href="/iphone/">iPhone</a><a href="#" aria-current="page">Mac</a>');
   });
 });

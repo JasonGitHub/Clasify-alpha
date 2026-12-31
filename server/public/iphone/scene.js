@@ -10,7 +10,9 @@ const fit = () => {
   stage.style.setProperty("--kw", Math.min((tall ? W * .93 : W * (rich ? .7 : .56)) / h, (H * (tall ? .56 : rich ? .6 : .48)) / (h * .49), rich && !tall ? 1.14 : 9).toFixed(4));
   unit = H * parseFloat(getComputedStyle(film).getPropertyValue("--u")) / 100;
 };
-const load = (v) => { if (v?.dataset.src) { v.src = v.dataset.src; delete v.dataset.src; } };
+// The step, the one before and the one after have their clip ready. Until a clip has a frame, its first picture stands in the same place.
+const load = (v) => { if (v.dataset.src) { v.preload = "auto"; v.src = v.dataset.src; delete v.dataset.src; } };
+for (const v of shows) if (v.poster) { v.style.background = `url("${v.poster}") center/cover`; const i = new Image(); i.src = v.poster; i.decode().catch(() => {}); }
 
 // One state for each step. The CSS moves everything from one state to the next in a single timed move.
 const scene = (i) => {
@@ -143,6 +145,5 @@ document.querySelector(".get").onclick = (e) => {
   scene(N - 1); put(); if (end) scrollTo({ top: end.offsetTop, behavior: still ? "auto" : "smooth" });
 };
 stage.classList.add("set"); fit(); scene(Math.max(0, Math.min(N - 1, Math.round(scrollY / unit)))); void stage.offsetWidth; stage.classList.remove("set");
-addEventListener("load", () => setTimeout(() => shows.forEach(load), 600));
 // Past the last scene the bar leaves with the page, so the text never slides under it.
 if (!sheet) addEventListener("scroll", () => { bar.style.transform = `translateY(${-Math.max(0, scrollY - last())}px)`; }, { passive: true });

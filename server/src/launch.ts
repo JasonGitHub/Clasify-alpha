@@ -10,7 +10,9 @@ import { betaStepSelector, downloadHref, downloadSelector } from "../public/laun
 import { beta, testBuild } from "./beta";
 import { launchScripts, launchStyles } from "./launch-hashes";
 import { launchDownload, launchFeedOn } from "./launchfeed";
+import { inviteOf } from "./invitelinks";
 import { fillWait } from "./page";
+import { toolAgent } from "./siteevents";
 
 /** The switch. Only "1" turns the launch page on. */
 export function launchOn(env: Env): boolean {
@@ -24,6 +26,39 @@ export function workerFirst(path: string): boolean {
   return workerFirstPaths.some((p) => p.endsWith("/*") ? path.startsWith(p.slice(0, -1)) : path === p);
 }
 
+/** The iPhone page (public/iphone/). */
+export const phonePath = "/iphone/";
+/** The iPhone page's links to the Mac page: "/" with this query always shows the Mac page. */
+export const macLink = "/?for=mac";
+
+/**
+ * "/" opens the page that fits the device: a Mac gets the Mac page; an iPhone, Android, Windows or Linux
+ * gets the iPhone page (Jason 15:45 and 15:51 JST 12-31). Always the Mac page for: a link from our own
+ * site (the iPhone | Mac switch, the guides), an invite link, and crawlers and tools, so search engines
+ * keep "/" as the Mac page.
+ */
+export function opensPhonePage(request: Request): boolean {
+  const ua = request.headers.get("User-Agent");
+  return isFreshVisit(request) && !toolAgent(ua) && /iPhone|iPad|iPod|Android|Mobile|Windows|Linux|X11|CrOS/.test(ua ?? "");
+}
+
+/** Both answers of "/" depend on these: a browser must not reuse the page of another kind of visit. */
+export const homeVary = "User-Agent, Sec-Fetch-Site";
+
+/** Not from our own site, not asked for the Mac page by name, not an invite link. */
+function isFreshVisit(request: Request): boolean {
+  return request.headers.get("Sec-Fetch-Site") !== "same-origin"
+    && new URL(request.url).searchParams.get("for") !== "mac" && !inviteOf(request.url);
+}
+
+/**
+ * An iPad says "Macintosh" to the server; only its touch screen tells. The Worker puts this first in the
+ * head of a fresh visit, so the Mac page never shows before the iPhone page.
+ */
+export const tabletScript = 'if(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1){document.documentElement.style.display="none";location.replace("/iphone/"+location.search)}';
+/** Its CSP hash; test/device.test.ts checks it. */
+export const tabletHash = "'sha256-Po/9XKfeOm/JtWNPjbuuinSETT7L5MiD6CzjaVKnWVs='";
+
 /** Where the launch page's files are. */
 export const launchDir = "/launch";
 
@@ -34,7 +69,7 @@ export const launchDir = "/launch";
  */
 export const launchCSP = [
   "default-src 'none'",
-  `script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com ${launchScripts.join(" ")}`,
+  `script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com ${launchScripts.join(" ")} ${tabletHash}`,
   "frame-src https://challenges.cloudflare.com",
   "connect-src 'self' https://api.getmypod.app https://cloudflareinsights.com",
   `style-src 'self' 'unsafe-hashes' ${launchStyles.join(" ")}`,
@@ -105,12 +140,16 @@ async function launchPage(request: Request, env: Env, assets: Fetcher, url: URL,
   const file = await assets.fetch(new Request(new URL(launchDir + "/" + url.search, url), request));
   const launch = file.ok && request.method === "GET" ? await launchNow(env, fetcher) : "late";
   const href = launch === "late" ? null : launch ?? downloadHref((await betaNow(env, fetcher, later)) ?? undefined);
-  let rewriter = new HTMLRewriter().on("body", { element(el) { el.append(launchWiring, { html: true }); } });
+  let rewriter = new HTMLRewriter();
+  if (isFreshVisit(request)) rewriter = rewriter.on("head", { element(el) { el.prepend(`<script>${tabletScript}</script>`, { html: true }); } });
+  rewriter = rewriter.on("body", { element(el) { el.append(launchWiring, { html: true }); } });
   // `data-download` stays after the href changes, so wire.js still knows a Download press (PostHog).
   rewriter = rewriter.on(downloadSelector, { element(el) { el.setAttribute("data-download", ""); if (href) el.setAttribute("href", href); } });
   // The launch build asks for no email at the start: its Install list has 3 steps. Late: wire.js decides.
   if (launch !== null && launch !== "late") rewriter = rewriter.on(betaStepSelector, { element(el) { el.remove(); } });
-  return servePage(request, file, rewriter, launchCSP, href ? "max-age=30" : "no-cache");
+  const page = await servePage(request, file, rewriter, launchCSP, href ? "max-age=30" : "no-cache");
+  if (page.ok) page.headers.set("Vary", homeVary);
+  return page;
 }
 
 /** Where Stripe sends the buyer back (src/stripe.ts success_url). The file is launch/thanks.html. */
@@ -188,6 +227,9 @@ export async function launchRoute(request: Request, env: Env, assets: Fetcher, f
   // them with or without the switch.
   if (path === thanksDevice || path === pagesDevice) return assets.fetch(new Request(new URL(launchDir + path, url), request));
   if (!launchOn(env)) return null;
+  if (path === "/" && opensPhonePage(request)) {
+    return new Response(null, { status: 302, headers: { Location: phonePath + url.search, "Cache-Control": "no-store", Vary: homeVary } });
+  }
   if (path === "/") return launchPage(request, env, assets, url, fetcher, later);
   if (path === "/index.html") return new Response(null, { status: 302, headers: { Location: "/" + url.search, "Cache-Control": "no-store" } });
   if (path.startsWith("/v1/")) return null;
