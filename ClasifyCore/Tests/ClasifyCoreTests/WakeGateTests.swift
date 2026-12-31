@@ -60,4 +60,15 @@ struct WakeGateTests {
             }
         }
     }
+
+    /// Codex on #1605: hold goes off in the dark with the phone on its side, and iOS turns the window
+    /// at once. The window's new shape is no part of the touch, so it passes, or the front would stay
+    /// upright in a wide window (`PhoneDevice.shape` sends each size once).
+    @Test func theWindowsShapePassesDuringADarkTouch() {
+        var down = WakeGate()
+        down.touchBegan(dark: true)
+        for (gate, at) in [(down, 10.1), (dark(), 10.21)] {
+            #expect(!gate.drops(.screenShape(.wide), dark: false, at: at) && !gate.drops(.screenShape(.wide), dark: true, at: at))
+        }
+    }
 }

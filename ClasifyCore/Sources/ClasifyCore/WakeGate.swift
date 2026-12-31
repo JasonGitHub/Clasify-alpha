@@ -41,10 +41,11 @@ public struct WakeGate: Sendable, Equatable {
     }
 
     /// `action` does nothing at `now`: anything of a touch that began in the dark, and a press, a turn
-    /// or a tap (`Action.isUserInput`) in the dark with no touch seen first. Not the switch's.
+    /// or a tap (`Action.isUserInput`) in the dark with no touch seen first. Not the switch's, and not the
+    /// window's shape, which iOS can change while the switch's finger is still down.
     public func drops(_ action: Action, dark: Bool, at now: Double) -> Bool {
         switch action {
-        case .wake, .setHold: return false
+        case .wake, .setHold, .screenShape: return false
         default: return holds(at: now) || (dark && action.isUserInput)
         }
     }
