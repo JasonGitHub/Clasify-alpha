@@ -40,7 +40,7 @@ import Testing
     @Test func keepScreenOnsDarkLookCoversTheAlbumScreen() throws {
         let lit = InnerHostSnapshotTests.wide()
         var dark = lit
-        dark.keepScreenOn = true
+        dark.hold = true
         dark.backlightDark = true
         let a = try middle(lit, "lit"), b = try middle(dark, "dark")
         let want = (Int(LockDim.table[a.r]), Int(LockDim.table[a.g]), Int(LockDim.table[a.b]))
@@ -65,7 +65,7 @@ import Testing
         }
         let lit = InnerHostSnapshotTests.wide()
         var dark = lit
-        dark.keepScreenOn = true
+        dark.hold = true
         dark.backlightDark = true
         let a = try corner(lit, "lit"), b = try corner(dark, "dark")
         #expect(a.r > a.g + 20, "the lit screen does not show the album's red background: \(a)")

@@ -1,16 +1,16 @@
 import Testing
 @testable import ClasifyCore
 
-/// CLA-226 (Jason 21:31 JST 12-14): Keep Screen On, the dark state. With the setting On, 20 s
+/// CLA-226 (Jason 21:31 JST 12-14): the dark state. CLA-455: hold does it now, in place of the Keep Screen On setting. With hold on, 20 s
 /// with no touch make the myPod screen dark; the first touch only lights it. Leaving the app
 /// lights it at once. The Mac never goes dark.
 @Suite struct BacklightTests {
-    /// Focus track 2 plays on the phone; MENU went back to the Focus list at `at`. Keep Screen On.
+    /// Focus track 2 plays on the phone; MENU went back to the Focus list at `at`. Hold on.
     func phoneOn(at: Double = 100) -> AppState {
         var s = playing(2)
         s.platform = .phone
-        s.keepScreenOn = true
         send(&s, .menu, now: at)
+        send(&s, .setHold(true), now: at)
         return s
     }
 
@@ -28,11 +28,11 @@ import Testing
 
     @Test func offTheMacAndAStopOfTwoMinutesNeverGoDark() {
         var off = phoneOn()
-        off.keepScreenOn = false
+        off.hold = false
         send(&off, .tick, now: 500)
         #expect(!off.backlightDark && !off.darkDue(at: 500))
         var mac = playing(2)
-        mac.keepScreenOn = true  // no row on the Mac; even so
+        mac.hold = true  // no switch on the Mac; even so
         send(&mac, .tick, now: 500)
         #expect(!mac.backlightDark)
         // A lit screen stopped for 2 minutes does not go dark (as before CLA-317).
@@ -77,7 +77,7 @@ import Testing
         #expect(s.playStoppedAt == nil && s.keepAwake(at: 301) && s.backlightDark && !s.litDue(at: 301))
     }
 
-    /// CLA-317: the setting Off, or leaving the app, still lights the dark screen past the 2 minutes.
+    /// CLA-317: hold off, or leaving the app, still lights the dark screen past the 2 minutes.
     @Test func theSettingOffStillLightsTheDarkScreen() {
         var s = phoneOn()
         send(&s, .tick, now: 120)
@@ -85,10 +85,10 @@ import Testing
         send(&s, .tick, now: 130)
         send(&s, .tick, now: 300)
         #expect(s.backlightDark)
-        s.keepScreenOn = false
+        s.hold = false
         #expect(s.litDue(at: 301))
         var away = s
-        away.keepScreenOn = true
+        away.hold = true
         send(&away, .appInactive, now: 302)
         #expect(!away.backlightDark)
     }
@@ -105,7 +105,7 @@ import Testing
     }
 
     @Test func anInputOnTheDarkScreenIsTakenAsTheWake() {
-        for input in [Action.select, .menu, .wheel(1), .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap] {
+        for input in [Action.select, .menu, .wheel(1), .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap, .setHold(false)] {
             var s = phoneOn()
             send(&s, .tick, now: 110)
             send(&s, .tick, now: 120)
@@ -113,7 +113,7 @@ import Testing
             #expect(send(&s, input, now: 125).isEmpty, "\(input)")
             #expect(!s.backlightDark && s.stack == dark.stack && s.top == dark.top && s.nowMode == dark.nowMode, "\(input)")
             #expect(s.isPlaying == dark.isPlaying && s.current == dark.current && s.t == dark.t, "\(input)")
-            #expect(s.lastTouchAt == 125, "\(input)")
+            #expect(s.lastTouchAt == 125 && s.hold && s.lockedTouches == 0, "\(input)")  // CLA-455: also on the switch
         }
     }
 
@@ -127,7 +127,7 @@ import Testing
         #expect(!s.darkDue(at: 134.9) && s.darkDue(at: 135))
         #expect(!Action.touchDown.isUserInput)
         var off = phoneOn()
-        off.keepScreenOn = false
+        off.hold = false
         let offBefore = off
         send(&off, .touchDown, now: 115)
         #expect(off == offBefore)  // Off: nothing changes
@@ -148,12 +148,7 @@ import Testing
         #expect(s.backlightDark)
     }
 
-    @Test func aLaunchStartsTheDarkClock() {
-        var s = mainMenu()
-        s.platform = .phone
-        s.keepScreenOn = true  // the saved setting is read before the launch
-        send(&s, .launch, now: 1_000)
-        #expect(s.lastTouchAt == 1_000)
+    @Test func withHoldOffThereIsNoDarkClock() {
         var off = mainMenu()
         off.platform = .phone
         send(&off, .launch, now: 1_000)

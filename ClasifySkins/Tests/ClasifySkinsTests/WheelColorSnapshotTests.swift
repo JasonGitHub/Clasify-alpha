@@ -125,7 +125,7 @@ extension PocketSnapshotTests {
                 dark.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
                 dark.top.sel = try #require(dark.rows(for: dark.top).firstIndex(of: .wheelColor))
                 dark.wheelColor = color
-                dark.keepScreenOn = true
+                dark.hold = true
                 dark.backlightDark = true
                 _ = try renderDark(dark, phone, "wheel-\(name)-stay-on", artwork: .none)
             }

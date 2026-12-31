@@ -240,6 +240,9 @@ public final class Store {
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
+    /// CLA-455: the hold switch reached On or Off, once per change. The phone makes one click and
+    /// one press tap here; the skin does not click it (`PocketSkin.clicks`).
+    @ObservationIgnored public var onHoldChange: (@MainActor () -> Void)?
     /// CLA-306: the running coast's steps (`.flowSteps`), and when the last finger step ticked.
     /// CLA-306: called on each move of the middle cover by a finger or a coast step (no cap),
     /// so the phone starts the cover loads there (`ArtworkLoader.coverFlowMoved`).
@@ -704,6 +707,7 @@ public final class Store {
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
+        if before.hold != state.hold { onHoldChange?() }  // CLA-455
         if Self.coversShift(from: before, to: state) { onCoversShift?() }  // plan 2 fix 1
         // CLA-370: the thumb's follow brought another cover to the middle: the wheel's own click
         // and tap, once per change, and the cover loads start there (as a finger's step).

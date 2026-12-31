@@ -340,6 +340,12 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
+    /// CLA-455: the hold switch. Its one click comes with its tap when hold really changed
+    /// (`Store.onHoldChange`), so never here too.
+    static func isHold(_ action: Action) -> Bool {
+        if case .setHold = action { return true }
+        return false
+    }
     /// CLA-306 (Jason 11:16 and 12:08 JST 12-15): a Cover Flow finger move or lift. It makes no
     /// click sound; the click and tap per cover come from the store (`onFlowTick`).
     static func fingerMoves(_ action: Action) -> Bool {
@@ -360,7 +366,7 @@ public struct PocketSkin: View {
     /// that repeats, an input count (CLA-97), a cover tap's second step (CLA-257) and a Cover
     /// Flow finger move (CLA-306) do not. A tap on a cover (`.flowTap`) is a press and clicks.
     static func clicks(_ action: Action) -> Bool {
-        !repeats(action) && !counts(action) && !followsTap(action) && !fingerMoves(action)
+        !repeats(action) && !counts(action) && !followsTap(action) && !fingerMoves(action) && !isHold(action)
     }
 
     /// CLA-336 (Jason "Ok" 15:43 JST 12-15): a tap on a side Cover Flow cover does not click
@@ -380,7 +386,8 @@ public struct PocketSkin: View {
     /// (`Store.onFlowTick`).
     public static func clicksOnInput(_ action: Action, in state: AppState,
                                      at now: Double = Date.timeIntervalSinceReferenceDate) -> Bool {
-        state.clicker && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
+        // CLA-455: with hold on, a touch on a locked control is silent.
+        state.clicker && !state.hold && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
     }
 
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,

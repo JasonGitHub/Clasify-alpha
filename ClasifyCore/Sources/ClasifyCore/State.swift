@@ -397,10 +397,9 @@ public struct AppState: Equatable, Sendable {
     public var artistAlbumsOff = false
     /// #1473: turns `Features.letterLists` off. Only tests set it.
     public var letterListsOff = false
-    /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
-    public var keepScreenOn = false
     /// CLA-455 (Jason "Build it" 15:03 JST 12-31): the hold switch on the iPhone's body is On
-    /// (`.setHold`). Memory only: off after each app start. Never on the Mac.
+    /// (`.setHold`): touches do nothing (`Action.holdRefuses`), and the screen follows `keepAwake(at:)`
+    /// and `darkDue(at:)`. Memory only: off after each app start. Never on the Mac.
     public var hold = false
     /// CLA-455: Settings, Wheel, Hold Switch: Show or Hide (`Features.holdSwitch`). Show by default.
     public var holdSwitchShown = true
