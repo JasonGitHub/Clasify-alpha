@@ -22,7 +22,8 @@ struct PhoneApp: App {
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
                 // #1184: the album screen may show or not: iOS asks which ways the app may turn again.
-                .onChange(of: model.store.state.sidewaysAllowed, initial: true) { _, _ in
+                .onChange(of: model.store.state.sidewaysAllowed, initial: true) { _, may in
+                    model.turnTap.gate.allowed(may, at: Dependencies.live.now())  // CLA-462
                     PhoneOrientation.store = model.store
                     PhoneOrientation.update()
                     PhoneFoldCover.shared.watchScenes()  // #1293
