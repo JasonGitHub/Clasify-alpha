@@ -59,7 +59,7 @@ Swift 6, Xcode + Swift Package Manager; librespot (Rust) builds with cargo. Mini
 - Every `Action` case gets a unit test.
 - Tests use a fake `Player` and a fake `Library`. They never touch Spotify or the network.
 - Skins get snapshot tests of their main screens, made with Apple APIs only: `ImageRenderer` for SwiftUI views, `NSView.cacheDisplay(in:to:)` for AppKit views. No snapshot-testing package. These run on macOS CI only.
-- Before a page change is shown to Jason, check every clip and animation on that page for frame rate, jumps and glare. Fix or report each fault then, not after the deploy (Jason decided 2026-12-31 18:42 JST).
+- Website thread only: before a website change is shown to Jason, check every clip and animation on that page for frame rate, jumps and glare. Fix or report each fault then, not after the deploy (Jason decided 2026-12-31 18:42 JST).
 
 ## Pocket skin mockup
 
