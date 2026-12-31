@@ -78,6 +78,8 @@ enum MovesTest {
         expect("no fade", checkStart(start { $0 < 1 ? red : blue }), ok: false, says: "no fade")
         expect("the pan starts again", checkStart(start({ _ in red }, line: { 900 + 26 * ($0 < 2 ? $0 : $0 - 2) })), ok: false, says: "jumps")
         expect("the pan stands still", checkStart(start({ _ in red }, line: { _ in 900 })), ok: false, says: "stands still at 0.000")
+        // One cover pans to and fro: a slow Mac films the turn (run 52871851751).
+        expect("the pan turns round", checkStart(start({ _ in red }, line: { 900 - 26 * abs($0 - 4) })), ok: true)
         expect("the pan stops", checkStart(start({ _ in red }, line: { 900 + 26 * min($0, 3) })), ok: false, says: "stands still")
         expect("another cover in the first frame", checkStart(start { $0 < 0.01 ? blue : red }), ok: false, says: "before the first one")
         expect("the menu comes in from grey", checkStart(start { mix([210, 210, 210], red, $0 / 0.1) }), ok: true)
@@ -103,7 +105,8 @@ enum MovesTest {
         expect("no songs in Light", checkSongs(good, moved: 70, light: true), ok: false, says: "NOT CHECKED")
         // The first film: the first row had no rest picture, and that looked like a fault.
         expect("two songs with no rest picture", songsOf(good.filter { !($0.part == 2 && [50, 61].contains($0.sel)) }), ok: true, says: "are not read")
-        expect("many songs with no rest picture", songsOf(good.filter { !($0.part == 2 && (30...37).contains($0.sel)) }), ok: false, says: "have no rest picture")
+        expect("ten songs with no rest picture", songsOf(good.filter { !($0.part == 2 && $0.sel % 8 == 4) }), ok: true, says: "are not read")
+        expect("many songs with no rest picture", songsOf(good.filter { !($0.part == 2 && (30...46).contains($0.sel)) }), ok: false, says: "have no rest picture")
         // The list is drawn one frame before the strip has the step.
         expect("the strip is a frame late", songsOf(good.indices.map { i in
             var s = good[i]

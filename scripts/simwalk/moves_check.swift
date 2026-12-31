@@ -41,7 +41,7 @@ enum Limit {
     static let screenSame = 0.01, screenOther = 0.05
     static let arrive = 1.0         // seconds for the doors (0.5 and 0.35) and the late names
     static let hold = 0.03          // seconds that a state of the slow turn holds in the film
-    static let missing = 6          // selected songs that the film of the slow turn may lack
+    static let missing = 15         // selected songs that the film of the slow turn may lack (9 on a slow Mac)
     static let startShots = 60, turnShots = 100, doorShots = 4
     static let turnStates = 0.3     // the part of the list's states that the film must have
     static let halves = 0.2         // how much the menu's right half and Cover Flow's must differ
@@ -175,10 +175,11 @@ func checkStart(_ all: [Shot]) -> Report {
     for c in covers {
         let seen = shots[c.from...c.to].filter { $0.line != nil }
         var k = 0
-        for a in seen {
+        for (i, a) in seen.enumerated() {
             while k < seen.count, seen[k].t - a.t < Limit.panTime { k += 1 }
             guard k < seen.count else { break }
-            let far = abs((seen[k].line ?? 0) - (a.line ?? 0))
+            // From the most left to the most right place: one cover pans to and fro, and may turn here.
+            let places = seen[i...k].compactMap(\.line), far = (places.max() ?? 0) - (places.min() ?? 0)
             if far < least { least = far; still = (a.t - first.t, a) }
         }
     }
