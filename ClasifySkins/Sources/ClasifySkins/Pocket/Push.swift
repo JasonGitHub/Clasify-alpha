@@ -57,20 +57,8 @@ struct PushTiming: Equatable, Sendable {
 
     var animation: Animation { .timingCurve(curve[0], curve[1], curve[2], curve[3], duration: time) }
 
-    /// The part of the way done `t` seconds in, 0...1, as the curve gives it: finds the curve
-    /// point with x = t / time by bisection and returns its y. For tests and pictures.
+    /// The part of the way done `t` seconds in, 0...1, as the curve gives it. For tests and pictures.
     func progress(at t: Double) -> Double {
-        let x = min(max(t / time, 0), 1)
-        if x <= 0 { return 0 }
-        if x >= 1 { return 1 }
-        func bezier(_ s: Double, _ a: Double, _ b: Double) -> Double {
-            3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s
-        }
-        var low = 0.0, high = 1.0
-        for _ in 0..<50 {
-            let mid = (low + high) / 2
-            if bezier(mid, curve[0], curve[2]) < x { low = mid } else { high = mid }
-        }
-        return bezier((low + high) / 2, curve[1], curve[3])
+        CubicBezier(curve[0], curve[1], curve[2], curve[3]).y(at: min(max(t / time, 0), 1), halvings: 50)
     }
 }

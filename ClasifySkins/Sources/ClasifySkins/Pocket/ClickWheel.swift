@@ -141,21 +141,8 @@ struct ClickWheel: View {
             return easeInOut(phase < half ? phase / half : 2 - phase / half)
         }
 
-        /// cubic-bezier(.42, 0, .58, 1) at `x`: finds the curve point with that x by bisection,
-        /// and returns its y.
-        nonisolated static func easeInOut(_ x: Double) -> Double {
-            if x <= 0 { return 0 }
-            if x >= 1 { return 1 }
-            func curve(_ s: Double, _ a: Double, _ b: Double) -> Double {
-                3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s
-            }
-            var low = 0.0, high = 1.0
-            for _ in 0..<32 {
-                let mid = (low + high) / 2
-                if curve(mid, 0.42, 0.58) < x { low = mid } else { high = mid }
-            }
-            return curve((low + high) / 2, 0, 1)
-        }
+        /// cubic-bezier(.42, 0, .58, 1) at `x`.
+        nonisolated static func easeInOut(_ x: Double) -> Double { CubicBezier(0.42, 0, 0.58, 1).y(at: x) }
     }
 
     init(

@@ -32,20 +32,9 @@ enum ColorPick {
         return (angle, opacity)
     }
 
-    /// CSS cubic-bezier(x1, y1, x2, y2) at `x`: finds the curve point with that x by bisection,
-    /// and returns its y.
+    /// CSS cubic-bezier(x1, y1, x2, y2) at `x`.
     static func bezier(_ x: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
-        if x <= 0 { return 0 }
-        if x >= 1 { return 1 }
-        func curve(_ s: Double, _ a: Double, _ b: Double) -> Double {
-            3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s
-        }
-        var low = 0.0, high = 1.0
-        for _ in 0..<40 {
-            let mid = (low + high) / 2
-            if curve(mid, x1, x2) < x { low = mid } else { high = mid }
-        }
-        return curve((low + high) / 2, y1, y2)
+        CubicBezier(x1, y1, x2, y2).y(at: x, halvings: 40)
     }
 
     /// The hint under the rows and its opacity at time `now`: before the first turn, the turn
