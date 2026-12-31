@@ -233,6 +233,29 @@ import Testing
         }
     }
 
+    /// CLA-461 (Jason's "go" 22:34 JST 12-31): with hold on a phone stays upright, lit or dark; when hold
+    /// goes off it may turn again. The Duo's two displays are as with hold off.
+    @Test func withHoldOnThePhoneStaysUpright() {
+        var off = InnerAlbumsTests.apple()
+        off.platform = .phone
+        #expect(off.sidewaysAllowed && !off.hold)
+        var on = off
+        send(&on, .setHold(true))
+        var dark = on
+        dark.backlightDark = true
+        for side in [375.0, 440, 744] {  // the SE, the Pro Max, an iPad with the iPhone app
+            #expect(PhoneScreen.turning(off, displayShortSide: side) == .any, "\(side)")
+            #expect(PhoneScreen.turning(on, displayShortSide: side) == .upright, "\(side)")
+            #expect(PhoneScreen.turning(dark, displayShortSide: side) == .upright, "\(side)")
+        }
+        for s in [off, on, dark] {
+            #expect(PhoneScreen.turning(s, displayShortSide: 669) == .wideOnly)  // the open Duo
+            #expect(PhoneScreen.turning(s, displayShortSide: 466) == .upright)  // its outer display
+        }
+        send(&on, .setHold(false))
+        #expect(PhoneScreen.turning(on, displayShortSide: 440) == .any)
+    }
+
     /// `.setHold` with no touch seen first (VoiceOver's activate) changes hold and lights.
     @Test func setHoldInTheDarkChangesHoldAndLights() {
         var s = held()

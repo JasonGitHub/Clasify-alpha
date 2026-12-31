@@ -28,6 +28,11 @@ struct PhoneApp: App {
                     PhoneFoldCover.shared.watchScenes()  // #1293
                     PhoneDevice.reshape(store: model.store) { model.send($0) }  // #1267 way B
                 }
+                // CLA-461: hold on keeps the phone upright; hold off with the phone on its side turns it then.
+                .onChange(of: model.store.state.hold) { _, _ in
+                    PhoneOrientation.update()
+                    PhoneDevice.reshape(store: model.store) { model.send($0) }
+                }
                 // #1265: setup ends or access goes off: the inner display's own looks hold it wide.
                 .onChange(of: model.store.state.innerHoldsWide) { _, _ in
                     PhoneOrientation.update()
