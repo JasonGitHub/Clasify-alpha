@@ -42,9 +42,11 @@ struct ClickWheel: View {
     /// CLA-248: which part of the ring each key presses. The iPhone passes `.quarters`; the Mac
     /// keeps the mockup's label rectangles.
     var pressAreas = PressAreas.labels
-    /// CLA-455: hold is on: the iPhone's wheel stays flat under a finger, with no shade, no lean and
-    /// no smaller center. Hold that comes on under a finger takes the look away as a lift does.
-    var locked = false
+    /// CLA-461 (Jason "build" 22:11 JST 12-31): hold is on: a press looks, clicks and feels as always; a
+    /// long press is a press; the lift after a turn gives no tap.
+    var held = false
+    /// CLA-461: the screen is dark (only with hold on): the wheel stays flat under a finger.
+    var dark = false
 
     /// CLA-248 (Jason 13:57 JST 12-13, iPhone only): the label rectangles of the mockup, or the
     /// whole ring in 4 quarters around the labels. A value the phone sets, so the press math has
@@ -162,9 +164,10 @@ struct ClickWheel: View {
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
         flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean(), holdsCenter: Bool = false,
-        centerLight: Bool = false, locked: Bool = false
+        centerLight: Bool = false, held: Bool = false, dark: Bool = false
     ) {
-        self.locked = locked
+        self.held = held
+        self.dark = dark
         self.centerLight = centerLight
         self.holdsCenter = holdsCenter
         self.flat = flat
@@ -319,7 +322,9 @@ struct ClickWheel: View {
     /// button only, as before.
     var holdsCenter = false
     /// The keys that hold now: MENU always (CLA-278), the center only with `holdsCenter`.
-    nonisolated static func holdKeys(center: Bool) -> Set<Zone> { center ? [.menu, .center] : [.menu] }
+    nonisolated static func holdKeys(center: Bool, held: Bool = false) -> Set<Zone> {
+        held ? [] : center ? [.menu, .center] : [.menu]  // CLA-461: with hold on no key holds
+    }
     /// A held key (`KeyHold`), and the timer that fires it.
     @State private var hold = KeyHold()
     @State private var holdTimer: Task<Void, Never>?
@@ -378,14 +383,14 @@ struct ClickWheel: View {
     @ViewBuilder private var face: some View {
         if flat != nil {
             parts.modifier(WheelTilt(lean: shownLean, perspective: Flat.perspective * wheelSize / Flat.mockWheel))
-                .animation(locked ? Flat.release : Flat.down, value: locked)
+                .animation(dark ? Flat.release : Flat.down, value: dark)
         } else {
             parts
         }
     }
 
-    /// The lean as drawn: at rest while hold is on.
-    private var shownLean: Lean { locked ? lean.rest : lean }
+    /// The lean as drawn: at rest in the dark.
+    private var shownLean: Lean { dark ? lean.rest : lean }
 
     private var parts: some View {
         ZStack(alignment: .topLeading) {
@@ -465,7 +470,7 @@ struct ClickWheel: View {
     /// Card BL's flat center, its thin ring and its top line. CLA-202: the iPhone's is one color.
     @ViewBuilder private var center: some View {
         if let flat {
-            FlatCenter(flat: flat, wheelSize: wheelSize, radius: buttonRadius, down: pressed == .center && !locked,
+            FlatCenter(flat: flat, wheelSize: wheelSize, radius: buttonRadius, down: pressed == .center && !dark,
                        glowFrom: glowFrom, centerLight: centerLight)
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
         } else {
@@ -576,7 +581,7 @@ struct ClickWheel: View {
     private func startHold(on zone: ClickWheel.Zone?) {
         holdTimer?.cancel()
         holdStarted = true
-        hold.down(on: zone, at: ProcessInfo.processInfo.systemUptime, keys: Self.holdKeys(center: holdsCenter))
+        hold.down(on: zone, at: ProcessInfo.processInfo.systemUptime, keys: Self.holdKeys(center: holdsCenter, held: held))
         guard hold.key != nil else { holdTimer = nil; return }
         holdTimer = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.keyHoldTime))
@@ -600,12 +605,15 @@ struct ClickWheel: View {
 
     /// CLA-252 (Jason 16:02 JST 12-13): the lighter tap comes at the finger's real lift, for a
     /// press and for a turn alike: once per touch, and only after a firm tap.
-    static func upAtLift(felt: Bool, given: Bool) -> Bool { felt && !given }
+    /// CLA-461: with hold on (`held`) not after a turn: a scroll gives the firm tap and nothing more.
+    static func upAtLift(felt: Bool, given: Bool, held: Bool = false, turned: Bool = false) -> Bool {
+        felt && !given && !(held && turned)
+    }
 
     /// CLA-252: the lighter tap at the lift. UIKit's lift (`touchUp`) comes first; the drag's
     /// end gives it when UIKit's did not come.
     private func liftTap() {
-        guard Self.upAtLift(felt: feltDown, given: upGiven) else { return }
+        guard Self.upAtLift(felt: feltDown, given: upGiven, held: held, turned: (turn?.moved ?? 0) > Self.clickSlop) else { return }
         upGiven = true
         wheelFeel?.lift()
     }

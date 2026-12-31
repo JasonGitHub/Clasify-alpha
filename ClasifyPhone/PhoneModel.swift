@@ -80,8 +80,8 @@ final class PhoneModel {
     @ObservationIgnored private var offlineCoversLine = OfflineCovers.LineGate()
     /// #1355: the reads when the downloaded music's covers were last marked in the disk store.
     @ObservationIgnored private var offlineCoversProtected: OfflineCovers.ReadKey?
-    /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
-    /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
+    /// CLA-226, CLA-316, CLA-461: a touch that began on the dark screen. Its inputs, taps and holds
+    /// do nothing, also a press that SwiftUI sends after the lift (`WakeGate`). Not the hold switch's.
     @ObservationIgnored private var wakeGate = WakeGate()
     /// CLA-455: with hold on, a touch on a control does nothing and counts once (the padlock blinks).
     @ObservationIgnored private var holdGate = HoldGate()
@@ -642,14 +642,16 @@ final class PhoneModel {
     }
 
     /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift. CLA-226: none
-    /// for the touch that lights the dark screen. CLA-455: nor with hold on; that touch counts.
+    /// in the dark. CLA-461: with hold on a press on the lit screen feels the same, and counts. The
+    /// wheel gives no lift there after a turn.
     var wheelFeel: WheelFeel {
         WheelFeel(down: { [weak self] in
                       guard let self, !self.quiet else { return }
-                      if self.store.state.hold { self.locked(self.holdGate.locked()) } else { self.haptics?.wheelDown() }
+                      self.haptics?.wheelDown()
+                      if self.store.state.hold { self.locked(self.holdGate.locked()) }
                   },
                   lift: { [weak self] in
-                      guard let self, !self.quiet, !self.store.state.hold else { return }
+                      guard let self, !self.quiet else { return }
                       self.haptics?.wheelLift()
                   })
     }
@@ -667,20 +669,17 @@ final class PhoneModel {
         PlayLog.shared.add("hold: " + (store.state.hold ? "on" : "off"))
     }
 
-    /// CLA-226: the screen is dark, or the touch that lit it is still down.
+    /// CLA-226: the screen is dark, or the touch that began in the dark is still down.
     private var quiet: Bool { wakeGate.holds(at: Dependencies.live.now()) || store.state.backlightDark }
 
     /// CLA-226: a finger came down anywhere (`PhoneWakeTouch`). On the lit screen it starts the
-    /// 20 s to dark again, also where no control is (Codex on #856). On the dark screen it
-    /// lights the screen and nothing else.
+    /// 20 s to dark again, also where no control is (Codex on #856). CLA-461: on the dark screen it
+    /// does nothing; the hold switch lights the screen itself (`.wake`), before or after this call.
     func touchBegan() {
         fingerDown = true
         holdGate.touchBegan()
-        guard wakeGate.touchBegan(dark: store.state.backlightDark) else {
-            if store.state.hold { store.send(.touchDown) }
-            return
-        }
-        wake()
+        wakeGate.touchBegan(dark: store.state.backlightDark)
+        if store.state.hold && !store.state.backlightDark { store.send(.touchDown) }
     }
 
     /// CLA-226: the dark screen lights, and the brightness comes back at once, not on the next tick.
@@ -689,7 +688,7 @@ final class PhoneModel {
         backlight.follow(dark: store.state.backlightDark)
     }
 
-    /// CLA-226: the last finger lifted. CLA-316: the wake touch's gate stays shut until the next
+    /// CLA-226: the last finger lifted. CLA-316: a dark touch's gate stays shut until the next
     /// touch (or 1 s), so a press that SwiftUI sends after this lift is dropped too.
     func touchesEnded() {
         fingerDown = false
@@ -714,29 +713,21 @@ final class PhoneModel {
     /// previous), or a tap on Now Playing's cover, shuffle icon or repeat icon, taps first, then
     /// the store gets the press.
     func send(_ action: Action) {
-        // CLA-226: the touch that lit the dark screen does nothing else; an input on the dark
-        // screen with no touch seen first lights it the same way.
-        switch wakeGate.verdict(userInput: action.isUserInput, dark: store.state.backlightDark, at: Dependencies.live.now()) {
-        case .drop: return
-        case .wake: return wake()
-        case .pass: break
-        }
-        // CLA-455: with hold on, only the switch works.
+        // CLA-461: a finger came down on the hold switch. In the dark nothing else works.
+        if action == .wake { return wake() }
+        if wakeGate.drops(action, dark: store.state.backlightDark, at: Dependencies.live.now()) { return }
+        // CLA-455: with hold on, only the switch works. CLA-461: a press on the wheel feels as always.
         let held = holdGate.verdict(action, hold: store.state.hold)
-        guard held == .pass else { return locked(held) }
+        guard held == .pass else {
+            tap(for: action)
+            return locked(held)
+        }
         switch action {
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()
         default: break
         }
-        // CLA-257: the cover tap as a center press. CLA-311: on the iPhone only Now Playing's two
-        // icons (and the album screen's) send shuffle and repeat (no keys on iOS). The wheel's
-        // sliders and the Settings rows change them in the reducer. #1240: the album screen's presses.
-        switch HapticFeel.inputEvent(action, in: store.state, at: Dependencies.live.now()) {
-        case .press?: haptics?.press()
-        case .icon?: haptics?.iconTap()
-        default: break
-        }
+        tap(for: action)
         store.send(action)
         haptics?.readyFirmer()  // the Haptics row may have changed to Medium or Strong
         // CLA-308: Cover Flow opened or its middle moved: its covers start loading now, not on
@@ -749,6 +740,17 @@ final class PhoneModel {
         default: false
         }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
+    }
+
+    /// The tap of an input. CLA-257: the cover tap as a center press. CLA-311: on the iPhone only Now
+    /// Playing's two icons (and the album screen's) send shuffle and repeat (no keys on iOS). The wheel's
+    /// sliders and the Settings rows change them in the reducer. #1240: the album screen's presses.
+    private func tap(for action: Action) {
+        switch HapticFeel.inputEvent(action, in: store.state, at: Dependencies.live.now()) {
+        case .press?: haptics?.press()
+        case .icon?: haptics?.iconTap()
+        default: break
+        }
     }
 
     #if SIM_WALK || (DEBUG && targetEnvironment(simulator))

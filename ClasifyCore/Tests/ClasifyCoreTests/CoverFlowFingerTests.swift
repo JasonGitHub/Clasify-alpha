@@ -182,11 +182,11 @@ import Testing
     }
 }
 
-/// CLA-306 + CLA-226 (CTO on #878): on the dark screen, a finger that comes down on the Cover
-/// Flow strip, drags, lifts and taps only lights the screen: `WakeGate` drops the rest of that
-/// touch, as the phone shell (`PhoneModel.send`) asks it for each input.
+/// CLA-306 + CLA-226 (CTO on #878), CLA-461: on the dark screen, a finger that comes down on the Cover
+/// Flow strip, drags, lifts and taps does nothing, also when the switch lights the screen under it:
+/// `WakeGate` drops that touch, as the phone shell (`PhoneModel.send`) asks it for each input.
 @Suite struct CoverFlowFingerDarkTests {
-    @Test func aWakingTouchOnTheStripOnlyLightsTheScreen() {
+    @Test func aDarkTouchOnTheStripDoesNothing() {
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
         send(&s, .select, now: 150)
@@ -195,14 +195,13 @@ import Testing
         var gate = WakeGate()
         /// What the phone shell does with one input at `now`.
         func input(_ action: Action, at now: Double) {
-            switch gate.verdict(userInput: action.isUserInput, dark: s.backlightDark, at: now) {
-            case .drop: return
-            case .wake: send(&s, .wake, now: now)
-            case .pass: send(&s, action, now: now)
-            }
+            if !gate.drops(action, dark: s.backlightDark, at: now) { send(&s, action, now: now) }
         }
-        if gate.touchBegan(dark: s.backlightDark) { send(&s, .wake, now: 160) }  // the finger comes down
-        #expect(!s.backlightDark)
+        gate.touchBegan(dark: s.backlightDark)  // the finger comes down
+        input(.flowDrag(travel: 0), at: 160)
+        #expect(s.backlightDark)
+        send(&s, .wake, now: 160)  // a second finger on the switch, and it slides hold off
+        send(&s, .setHold(false), now: 160)
         for (i, travel) in [0, 0.4, 1.2, 2.5].enumerated() { input(.flowDrag(travel: travel), at: 160 + Double(i) * 0.02) }
         input(.flowLift(velocity: 9), at: 160.1)
         gate.lifted(at: 160.1)

@@ -171,10 +171,11 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     case .view3D where !s.features.views3D, .deviceTurned where !s.features.views3D: return true
     default: break
     }
-    // CLA-226: a dark screen takes no input but the light. The first touch only lights it: the
-    // phone shell sends `.wake` and drops the rest of that touch; an input that still comes is
-    // taken as the same wake. Both clocks start again, so Now Playing and dark come as after any touch.
-    if action == .wake || (s.backlightDark && action.isUserInput) {
+    // CLA-461: in the dark only the hold switch is alive: a touch on it lights the screen (`.wake`), and
+    // any other press, turn or tap changes nothing. The screen is dark only with hold on.
+    if s.backlightDark && action.holdRefuses { return true }
+    // Both clocks start again, so Now Playing and dark come as after any touch.
+    if action == .wake {
         s.backlightDark = false
         (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
         return true
@@ -221,7 +222,9 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
 /// rest first, as at its lift: that lift would be refused. In its own function (reducer stack limit).
 @inline(never) private func setHold(_ s: inout AppState, _ on: Bool, _ env: Dependencies) -> [Effect] {
     guard s.features.holdSwitch else { return [] }  // never on the Mac
-    // A move of the switch is a touch: the clocks to Now Playing and to the dark screen start again.
+    // A move of the switch is a touch: it lights the dark screen, and the clocks to Now Playing and to
+    // the dark screen start again.
+    s.backlightDark = false
     (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
     guard s.hold != on else { return [] }
     var fx: [Effect] = []

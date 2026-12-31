@@ -29,7 +29,7 @@ public enum HapticFeel: Equatable, Sendable {
     /// `onWheelStep` (also a tap on a side cover of the album screen); a held MENU or center taps
     /// in their own steps (CLA-278, #809).
     public static func inputEvent(_ action: Action, in state: AppState, at now: Double) -> Event? {
-        if state.hold { return nil }  // CLA-455: a locked control gives no tap
+        if state.holdMutes(action) { return nil }  // CLA-461: with hold on only a press on the wheel
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: return .press
         case .toggleShuffle, .cycleRepeat: return .icon  // light (Jason 09:34 JST 12-15)

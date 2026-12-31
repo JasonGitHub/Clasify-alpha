@@ -2,62 +2,62 @@ import Testing
 @testable import ClasifyCore
 
 /// CLA-316 (Jason, build 88): "when its dark and i touch menu, it goes back one level". The
-/// wheel sends its press from SwiftUI's drag end, which comes after UIKit's lift. The touch
-/// that lights the dark screen must do nothing else, however late its press comes.
+/// wheel sends its press from SwiftUI's drag end, which comes after UIKit's lift. CLA-461: a touch
+/// that began in the dark does nothing, however late its press comes and also when the hold switch
+/// lit the screen in the meantime. Only the switch works.
 struct WakeGateTests {
-    /// The waking touch: down on the dark screen at 10.0, up at 10.2.
-    func woken() -> WakeGate {
+    /// A touch in the dark: down at 10.0, up at 10.2.
+    func dark() -> WakeGate {
         var gate = WakeGate()
-        let lights = gate.touchBegan(dark: true)
-        #expect(lights)
+        gate.touchBegan(dark: true)
         gate.lifted(at: 10.2)
         return gate
     }
 
-    @Test func aPressThatArrivesAfterTheWakingLiftDoesNothing() {
-        let gate = woken()
-        // The screen is lit now; the press of the same touch comes 30 ms after the lift.
-        #expect(gate.verdict(userInput: true, dark: false, at: 10.23) == .drop)
+    @Test func aPressThatArrivesAfterTheDarkLiftDoesNothing() {
+        // Lit now; the press of the same touch comes 30 ms after the lift.
+        #expect(dark().drops(.menu, dark: false, at: 10.23))
     }
 
-    @Test func aPressWhileTheWakingTouchIsDownDoesNothing() {
+    @Test func aPressWhileTheDarkTouchIsDownDoesNothing() {
         var gate = WakeGate()
-        _ = gate.touchBegan(dark: true)
-        #expect(gate.verdict(userInput: true, dark: false, at: 10.9) == .drop)  // a hold, still down
+        gate.touchBegan(dark: true)
+        #expect(gate.drops(.holdHome, dark: false, at: 10.9))  // still down
+        #expect(gate.drops(.inputUsed(.wheelDrag), dark: true, at: 10.9))  // a dead turn is not counted
     }
 
-    @Test func theNextTouchAfterAWakeWorks() {
-        var gate = woken()
-        let lights = gate.touchBegan(dark: false)  // a quick second tap, 100 ms after the lift
-        #expect(!lights)
-        #expect(gate.verdict(userInput: true, dark: false, at: 10.3) == .pass)
+    @Test func theNextTouchOnTheLitScreenWorks() {
+        var gate = dark()
+        gate.touchBegan(dark: false)  // a quick second tap, 100 ms after the lift
+        #expect(!gate.drops(.menu, dark: false, at: 10.3))
+        gate.lifted(at: 10.4)
+        #expect(!gate.drops(.menu, dark: false, at: 10.42))
     }
 
     @Test func theGateOpensOneSecondAfterTheLiftWithNoTouch() {
-        let gate = woken()
-        #expect(gate.holds(at: 11.19))
-        #expect(!gate.holds(at: 11.2))
-        #expect(gate.verdict(userInput: true, dark: false, at: 11.2) == .pass)
+        let gate = dark()
+        #expect(gate.holds(at: 11.19) && !gate.holds(at: 11.2))
+        #expect(!gate.drops(.menu, dark: false, at: 11.2))
     }
 
     @Test func leavingTheAppOpensTheGate() {
-        var gate = woken()
+        var gate = dark()
         gate.left()
-        #expect(gate.verdict(userInput: true, dark: false, at: 10.3) == .pass)
+        #expect(!gate.drops(.menu, dark: false, at: 10.3))
     }
 
-    @Test func anInputWithNoTouchOnTheDarkScreenOnlyLights() {
+    @Test func anInputWithNoTouchInTheDarkDoesNothing() {
         let gate = WakeGate()
-        #expect(gate.verdict(userInput: true, dark: true, at: 5) == .wake)
-        #expect(gate.verdict(userInput: false, dark: true, at: 5) == .pass)  // a tick or a player event
+        #expect(gate.drops(.select, dark: true, at: 5))
+        #expect(!gate.drops(.tick, dark: true, at: 5) && !gate.drops(.screenShape(.wide), dark: true, at: 5))  // not a person's input
     }
 
-    @Test func aTouchOnTheLitScreenIsNeverHeld() {
-        var gate = WakeGate()
-        let lights = gate.touchBegan(dark: false)
-        #expect(!lights)
-        #expect(gate.verdict(userInput: true, dark: false, at: 1) == .pass)
-        gate.lifted(at: 1.1)
-        #expect(gate.verdict(userInput: true, dark: false, at: 1.12) == .pass)
+    /// The switch's own actions pass in a touch that began in the dark, before and after the light.
+    @Test func theSwitchAlwaysPasses() {
+        for (gate, at) in [(dark(), 10.21), (WakeGate(), 5)] {
+            for isDark in [true, false] {
+                #expect(!gate.drops(.wake, dark: isDark, at: at) && !gate.drops(.setHold(false), dark: isDark, at: at))
+            }
+        }
     }
 }
