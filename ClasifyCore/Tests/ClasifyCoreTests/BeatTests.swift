@@ -98,20 +98,20 @@ import Testing
         let beat = Beat()
         var s = calm(.phone)
         s.daySendAt = 0  // due, but the phone never sends it
-        s.keepScreenOn = true
+        s.hold = true
         s.toastUntil = 50
         #expect(beat.phone(s, now: 100, fingerDown: true)
             == [.prefetchCovers, .rememberCovers, .updateLockCard, .send(.touchDown), .send(.tick), .badgeLog])
         #expect(beat.phone(calm(.phone), now: 100, fingerDown: false) == [.prefetchCovers, .rememberCovers, .updateLockCard, .badgeLog])
     }
 
-    /// CLA-226: a held finger counts as a touch only with Keep Screen On, and not while dark (the
+    /// CLA-226: a held finger counts as a touch only with hold on (CLA-455: was Keep Screen On), and not while dark (the
     /// touch that lights the screen does that).
-    @Test func aHeldFingerIsATouchOnlyWhileLitWithKeepScreenOn() {
+    @Test func aHeldFingerIsATouchOnlyWhileLitWithHoldOn() {
         let beat = Beat()
         var s = calm(.phone)
-        #expect(!sends(beat.phone(s, now: 1, fingerDown: true)).contains(.touchDown))  // Keep Screen On off
-        s.keepScreenOn = true
+        #expect(!sends(beat.phone(s, now: 1, fingerDown: true)).contains(.touchDown))  // hold off
+        s.hold = true
         #expect(sends(beat.phone(s, now: 1, fingerDown: true)).contains(.touchDown))
         #expect(!sends(beat.phone(s, now: 1, fingerDown: false)).contains(.touchDown))
         s.backlightDark = true

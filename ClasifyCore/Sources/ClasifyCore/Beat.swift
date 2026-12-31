@@ -76,7 +76,7 @@ public struct Beat: Sendable {
     public func phone(_ s: AppState, now: Double, fingerDown: Bool) -> [BeatStep] {
         var steps: [BeatStep] = [.prefetchCovers, .rememberCovers, .updateLockCard]
         // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
-        if fingerDown, s.keepScreenOn, !s.backlightDark { steps.append(.send(.touchDown)) }
+        if fingerDown, s.hold, !s.backlightDark { steps.append(.send(.touchDown)) }
         if s.tickDue(at: now) { steps.append(.send(.tick)) }
         steps.append(.badgeLog)
         return steps

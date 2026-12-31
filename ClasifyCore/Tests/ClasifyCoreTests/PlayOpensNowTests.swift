@@ -136,8 +136,9 @@ import Testing
     /// CTO: Keep Screen On darkens the empty Now Playing as a list: 20 s with no touch (nothing plays).
     @Test func theScreenGoesDarkAsOnAListAfter20Seconds() {
         var s = menu()
-        s.keepScreenOn = true; s.appFront = true
+        s.appFront = true
         send(&s, .select)
+        s.hold = true  // CLA-455: was the Stay On setting
         #expect(s.top.screen == Self.loading)
         s.lastTouchAt = 100
         #expect(!s.darkDue(at: 119) && s.darkDue(at: 120))

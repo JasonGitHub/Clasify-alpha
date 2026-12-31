@@ -25,12 +25,11 @@ extension PocketSnapshotTests {
             s.rows(for: Frame(screen: .settingsGroup(group))).map { Labels.row($0, on: .settingsGroup(group), in: s).label }
         }
         #expect(labels(.music) == ["Library", "Artists", "Cover Flow", "Audio Quality"])
-        #expect(labels(.screen) == ["Dark Mode", "Brightness", "Stay On"])
-        #expect(labels(.wheel) == ["Clicker", "Haptics"])  // CLA-408: the color is in Body
-        // The Mac keeps its words: "Screen On" never shows there, and it has no group.
+        #expect(labels(.screen) == ["Dark Mode", "Brightness"])
+        #expect(labels(.wheel) == ["Clicker", "Haptics", "Hold Switch"])  // CLA-408: the color is in Body
+        // The Mac has no group.
         var mac = sampleState()
         mac.stack = [Frame(screen: .main), Frame(screen: .settings)]
-        #expect(Labels.row(.keepScreenOn, on: .settings, in: mac).label == "Screen On")
         #expect(!mac.rows(for: mac.top).contains { if case .settingsGroup = $0 { true } else { false } })
     }
 

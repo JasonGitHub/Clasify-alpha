@@ -122,6 +122,7 @@ let showsWindow: [Screen] = [.betaSoon, .betaEnded, .betaNew, .activate, .pay]
 @discardableResult
 public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -> [Effect] {
     if reduceTakes(&s, action, env) { return [] }
+    if case .setHold(let on) = action { return setHold(&s, on, env) }
     let action = s.innerShows && action.isFlow ? action : flowFirst(&s, action, env.now())
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
@@ -178,12 +179,15 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
         return true
     }
-    if case .setHold(let on) = action {
-        if s.features.holdSwitch { s.hold = on }  // CLA-455: never on the Mac
+    // CLA-455: with hold on, every touch in myPod does nothing but count. The switch still works,
+    // and so do the lock card's keys (`.transport`), as the headphones do. The phone shell sends
+    // `.lockedTouch` once per touch and drops the rest (`HoldGate`).
+    if s.hold && action.holdRefuses {
+        s.lockedTouches += 1
         return true
     }
     if action == .touchDown {
-        if s.keepScreenOn { s.lastTouchAt = env.now() }
+        if s.hold { s.lastTouchAt = env.now() }
         return true
     }
     if action == .appInactive {
@@ -210,6 +214,22 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // (`innerDrops(_:)`), out of this frame (stack, #1179).
     if innerDrops(s, action) { return true }
     return false
+}
+
+/// CLA-455: the hold switch reached On or Off. On starts Stay On's rules (dark after 20 s,
+/// awake for 2 minutes after a stop). A strip that a finger or the thumb still moves comes to
+/// rest first, as at its lift: that lift would be refused. In its own function (reducer stack limit).
+@inline(never) private func setHold(_ s: inout AppState, _ on: Bool, _ env: Dependencies) -> [Effect] {
+    guard s.features.holdSwitch else { return [] }  // never on the Mac
+    // A move of the switch is a touch: the clocks to Now Playing and to the dark screen start again.
+    (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
+    guard s.hold != on else { return [] }
+    var fx: [Effect] = []
+    if on && s.wheelFollow != nil { fx += reduce(&s, .wheelFollowEnd, env) }
+    if on, case .drag = s.flowGesture { fx += reduce(&s, .flowLift(velocity: 0), env) }
+    s.hold = on
+    s.playStoppedAt = on && !s.isPlaying ? env.now() : nil
+    return fx
 }
 
 /// The steps of `reduce` after the run: the reads, the events and the window. In its own function,
@@ -450,7 +470,7 @@ extension ReducerRun {
         case .wheelThumb(let touch): applyWheelThumb(touch)  // #1491
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .setHold: break  // CLA-226, #1360, CLA-455: `reduce` takes them
+        case .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .setHold, .lockedTouch: break  // CLA-226, #1360, CLA-455: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
@@ -526,12 +546,12 @@ extension ReducerRun {
         localMenuReads(was)
         // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
         // gives it the built way there (a push, or the built cover fly from Cover Flow).
-        // CLA-226: the dark clock runs only while Keep Screen On is on, so the state is as before when it is Off.
-        if s.keepScreenOn && (action.isUserInput || action == .launch) { s.lastTouchAt = now }
+        // CLA-226: the dark clock runs only while hold is on, so the state is as before when it is off.
+        if s.hold && (action.isUserInput || action == .launch) { s.lastTouchAt = now }
         if action.isUserInput { s.lastInputAt = now }
         // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
-        // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
-        if s.isPlaying || !s.keepScreenOn { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
+        // CLA-226: the stop clock runs only while hold is on, so the state is as before when it is off.
+        if s.isPlaying || !s.hold { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
         if case .tick = action, s.idleNowDue(at: now) {
             s.stack.append(Frame(screen: .now)); s.nowMode = .volume
             s.lastInputAt = now  // MENU back gives a new full wait

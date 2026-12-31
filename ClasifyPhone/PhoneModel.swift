@@ -83,6 +83,8 @@ final class PhoneModel {
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
     @ObservationIgnored private var wakeGate = WakeGate()
+    /// CLA-455: with hold on, a touch on a control does nothing and counts once (the padlock blinks).
+    @ObservationIgnored private var holdGate = HoldGate()
     /// CLA-226: the phone's real brightness while the screen is dark.
     @ObservationIgnored private let backlight = PhoneBacklight()
     /// CLA-364: the scene is active (the app in front), for the 120 Hz request's hold.
@@ -561,7 +563,7 @@ final class PhoneModel {
         }
     }
 
-    /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is
+    /// CLA-226, CLA-455: hold keeps the phone awake. iOS does not lock the phone by itself while the idle timer is
     /// off, and only while this app is in front. One play-log line when it changes.
     private static func keepAwake(_ awake: Bool) {
         guard UIApplication.shared.isIdleTimerDisabled != awake else { return }
@@ -604,6 +606,7 @@ final class PhoneModel {
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
         store.onFlowTick = { [weak haptics] in haptics?.flowTick() }  // CLA-306: a click and a tap per cover
+        store.onHoldChange = { [weak self] in self?.holdChanged() }  // CLA-455
         // CLA-306: a coast's steps come from the store, not through `send`: their covers load now too.
         store.onFlowMoved = { [weak store = self.store, artwork = self.artwork] in if let store { artwork.coverFlowMoved(in: store.state) } }
         // Plan 2 fix 1: the covers to hold change with the screen, in the same turn.
@@ -639,10 +642,29 @@ final class PhoneModel {
     }
 
     /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift. CLA-226: none
-    /// for the touch that lights the dark screen.
+    /// for the touch that lights the dark screen. CLA-455: nor with hold on; that touch counts.
     var wheelFeel: WheelFeel {
-        WheelFeel(down: { [weak self] in if self?.quiet == false { self?.haptics?.wheelDown() } },
-                  lift: { [weak self] in if self?.quiet == false { self?.haptics?.wheelLift() } })
+        WheelFeel(down: { [weak self] in
+                      guard let self, !self.quiet else { return }
+                      if self.store.state.hold { self.locked(self.holdGate.locked()) } else { self.haptics?.wheelDown() }
+                  },
+                  lift: { [weak self] in
+                      guard let self, !self.quiet, !self.store.state.hold else { return }
+                      self.haptics?.wheelLift()
+                  })
+    }
+
+    /// CLA-455: the first locked input of a touch counts; the rest of that touch does nothing.
+    private func locked(_ verdict: HoldGate.Verdict) {
+        if verdict == .count { store.send(.lockedTouch) }
+    }
+
+    /// CLA-455: the hold switch reached On or Off (`Store.onHoldChange`): one wheel click by the
+    /// Clicker setting, and one press tap by the Haptics setting.
+    private func holdChanged() {
+        if store.state.clicker { Clicker.shared.click() }
+        haptics?.press()
+        PlayLog.shared.add("hold: " + (store.state.hold ? "on" : "off"))
     }
 
     /// CLA-226: the screen is dark, or the touch that lit it is still down.
@@ -653,8 +675,9 @@ final class PhoneModel {
     /// lights the screen and nothing else.
     func touchBegan() {
         fingerDown = true
+        holdGate.touchBegan()
         guard wakeGate.touchBegan(dark: store.state.backlightDark) else {
-            if store.state.keepScreenOn { store.send(.touchDown) }
+            if store.state.hold { store.send(.touchDown) }
             return
         }
         wake()
@@ -670,7 +693,7 @@ final class PhoneModel {
     /// touch (or 1 s), so a press that SwiftUI sends after this lift is dropped too.
     func touchesEnded() {
         fingerDown = false
-        if store.state.keepScreenOn && !store.state.backlightDark { store.send(.touchDown) }  // the 20 s count from the lift
+        if store.state.hold && !store.state.backlightDark { store.send(.touchDown) }  // the 20 s count from the lift
         wakeGate.lifted(at: Dependencies.live.now())
     }
 
@@ -698,6 +721,9 @@ final class PhoneModel {
         case .wake: return wake()
         case .pass: break
         }
+        // CLA-455: with hold on, only the switch works.
+        let held = holdGate.verdict(action, hold: store.state.hold)
+        guard held == .pass else { return locked(held) }
         switch action {
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()

@@ -190,7 +190,7 @@ import Testing
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
         send(&s, .select, now: 150)
-        s.keepScreenOn = true
+        s.hold = true
         s.backlightDark = true
         var gate = WakeGate()
         /// What the phone shell does with one input at `now`.
