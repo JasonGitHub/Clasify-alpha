@@ -283,6 +283,12 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     for (const [path, html] of pages) expect(html, path).toMatch(/poster="\/iphone\/img\/flow-0\.jpg" data-src="\/iphone\/img\/flow\.mp4"/);
   });
 
+  it("the page knows the step it comes from: the iPhone changes its screen off the page at the Duo, step 5 (CLA-459)", () => {
+    expect(raw["../public/iphone/scene.js"]).toContain("stage.dataset.f = now; now = i; stage.dataset.s = i;");
+    const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
+    expect(html.match(/<video[^>]*data-v="5"[^>]*>/)?.[0]).toContain('data-src="/iphone/img/duo.mp4"');
+  });
+
   it("the iPhone page has one clip or picture for each step, the iPhone Duo between the CD and the colors", () => {
     const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
     const steps = [...html.matchAll(/<section class="t[ "][\s\S]*?<h[12]>(.*?)<\/h[12]>/g)].map((m) => m[1].replace("<br>", " "));

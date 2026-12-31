@@ -19,7 +19,7 @@ for (const v of shows) if (v.poster) { v.style.background = `url("${v.poster}") 
 // One state for each step. The CSS moves everything from one state to the next in a single timed move.
 const scene = (i) => {
   if (i === now) return;
-  now = i; stage.dataset.s = i;
+  stage.dataset.f = now; now = i; stage.dataset.s = i;
   stage.style.setProperty("--p", (i / (N - 1)).toFixed(3));
   texts.forEach((t, n) => {
     t.classList.toggle("on", n === i); t.classList.toggle("past", n < i); t.classList.toggle("next", n === i + 1); t.classList.toggle("wait", n > i + 1);
