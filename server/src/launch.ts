@@ -42,6 +42,9 @@ export function opensPhonePage(request: Request): boolean {
   return isFreshVisit(request) && !toolAgent(ua) && /iPhone|iPad|iPod|Android|Mobile|Windows|Linux|X11|CrOS/.test(ua ?? "");
 }
 
+/** Both answers of "/" depend on these: a browser must not reuse the page of another kind of visit. */
+export const homeVary = "User-Agent, Sec-Fetch-Site";
+
 /** Not from our own site, not asked for the Mac page by name, not an invite link. */
 function isFreshVisit(request: Request): boolean {
   return request.headers.get("Sec-Fetch-Site") !== "same-origin"
@@ -144,7 +147,9 @@ async function launchPage(request: Request, env: Env, assets: Fetcher, url: URL,
   rewriter = rewriter.on(downloadSelector, { element(el) { el.setAttribute("data-download", ""); if (href) el.setAttribute("href", href); } });
   // The launch build asks for no email at the start: its Install list has 3 steps. Late: wire.js decides.
   if (launch !== null && launch !== "late") rewriter = rewriter.on(betaStepSelector, { element(el) { el.remove(); } });
-  return servePage(request, file, rewriter, launchCSP, href ? "max-age=30" : "no-cache");
+  const page = await servePage(request, file, rewriter, launchCSP, href ? "max-age=30" : "no-cache");
+  if (page.ok) page.headers.set("Vary", homeVary);
+  return page;
 }
 
 /** Where Stripe sends the buyer back (src/stripe.ts success_url). The file is launch/thanks.html. */
@@ -223,7 +228,7 @@ export async function launchRoute(request: Request, env: Env, assets: Fetcher, f
   if (path === thanksDevice || path === pagesDevice) return assets.fetch(new Request(new URL(launchDir + path, url), request));
   if (!launchOn(env)) return null;
   if (path === "/" && opensPhonePage(request)) {
-    return new Response(null, { status: 302, headers: { Location: phonePath + url.search, "Cache-Control": "no-store", Vary: "User-Agent, Sec-Fetch-Site" } });
+    return new Response(null, { status: 302, headers: { Location: phonePath + url.search, "Cache-Control": "no-store", Vary: homeVary } });
   }
   if (path === "/") return launchPage(request, env, assets, url, fetcher, later);
   if (path === "/index.html") return new Response(null, { status: 302, headers: { Location: "/" + url.search, "Cache-Control": "no-store" } });

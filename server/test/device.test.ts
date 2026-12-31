@@ -51,6 +51,7 @@ describe('"/" opens the page that fits the device', () => {
 
   it("an iPad that says Macintosh: the page's first script sends it on, on a fresh visit only", async () => {
     const page = await open("/", ua.mac);
+    expect(page.headers.get("Vary")).toBe("User-Agent, Sec-Fetch-Site");  // kept 30 s: never for another kind of visit
     expect(page.text).toContain(`<head><script>${tabletScript}</script>`);
     expect((await open(macLink, ua.mac)).text).not.toContain(tabletScript);
     expect((await open("/", ua.mac, "same-origin")).text).not.toContain(tabletScript);
