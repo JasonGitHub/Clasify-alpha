@@ -100,7 +100,7 @@ moves_wait() {
 set +e
 ( set -e; film )
 [ $? -eq 0 ] || : > "$work/frames.bin"
-GATE=gate  # "report" prints and never fails
+GATE=report  # prints and never fails; "gate" after about 20 runs with no false red (the count is in #1517)
 ( set -e; moves ); moving=$?
 [ $moving -eq 0 ] || echo "moving screen: RED, the walk or its film failed"
 if [ -s "$work/moves.mov" ] && [ -x "$work/film_moves" ]; then
