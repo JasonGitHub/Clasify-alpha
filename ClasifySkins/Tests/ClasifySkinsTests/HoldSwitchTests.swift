@@ -58,7 +58,8 @@ extension PocketSnapshotTests {
 
     private func holdPixel(_ shot: NSBitmapImageRep, _ at: CGPoint, _ scale: CGFloat) throws -> [UInt8] {
         let (w, h) = (shot.pixelsWide, shot.pixelsHigh)
-        let bytes = try #require(K3DRimTests.rgba(try #require(shot.cgImage), w, h))
+        let image = try #require(shot.cgImage)
+        let bytes = try #require(K3DRimTests.rgba(image, w, h))
         let start = (Int(at.y * scale) * w + Int(at.x * scale)) * 4
         return Array(bytes[start..<start + 3])
     }
