@@ -22,6 +22,9 @@ let package = Package(
                 + ["spotify", "apple-music", "local"].map { Resource.copy("Resources/logo-\($0).png") }
                 // #1159: Dolby's own Dolby Atmos logo (665 x 95, black on clear), drawn tinted on Now Playing.
                 + [Resource.copy("Resources/dolby-atmos.png")]
+                // CLA-455: the iPhone's hold switch, Designer 3's rendered parts (6 px per point).
+                + ["slot-invisible", "slot-black", "slot-silver", "slider-invisible", "slider-black", "slider-silver", "orange"]
+                .map { Resource.copy("Resources/hold-\($0).png") }
                 + [Resource.copy("Resources/Classic-Synthetic.wav")]),
         .testTarget(name: "ClasifySkinsTests", dependencies: ["ClasifySkins"]),
     ]

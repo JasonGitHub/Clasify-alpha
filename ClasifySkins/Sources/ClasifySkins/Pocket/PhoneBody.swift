@@ -85,6 +85,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
     var short = false
     /// CLA-408: the build's parts; the body draws the shell and the screen's border.
     var parts = BuildParts.invisible
+    /// CLA-455: the hold switch above the screen; nil: hidden, and nothing else moves.
+    var hold: HoldSwitch.Setting?
     /// For picture tests, which have no safe area: the phone's own.
     @Environment(\.phoneSafeArea) private var safeArea
     /// The screen at its unit size, and the wheel at the size it is given.
@@ -124,6 +126,11 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
                 wheel(look.wheel.width, look.wheel.width * PhoneLook.buttonShare / 2)
                     .modifier(OpeningPart(part: .wheel))
                     .offset(x: look.wheel.minX, y: look.wheel.minY)
+                if let hold {
+                    HoldSwitch(setting: hold, look: .init(parts.shell),
+                               place: .init(size: geo.size, safe: safeArea ?? safe, short: short, screen: look.screen))
+                        .modifier(OpeningPart(part: .screen))
+                }
                 OpeningLine(look: look, size: geo.size)
             }
             .transformEnvironment(\.firstRunOpening) { opening in
