@@ -65,6 +65,42 @@ func searchAfter(_ s: inout AppState, _ before: SearchInputs, now: Double) {
     if s.searchResults.isEmpty { s.searchPicked = false }
 }
 
+/// The quiet reads that `readAheads` and `searchReads` share. A key is the playlist list's
+/// (`readKey(.playlists)`), the artists' (`artistsKey`) or a playlist's ID.
+private extension AppState {
+    /// A quiet read of this list runs now.
+    func quietReadRuns(_ key: String) -> Bool {
+        switch key {
+        case Self.readKey(.playlists), Self.artistsKey: refreshing.contains(key)
+        default: artReads[key] != nil
+        }
+    }
+
+    /// The library holds this list.
+    func listIsRead(_ key: String) -> Bool {
+        switch key {
+        case Self.readKey(.playlists): playlistsLoaded
+        case Self.artistsKey: artistsLoaded
+        default: loadedTracks.contains(key)
+        }
+    }
+
+    /// Notes that a quiet read of this list starts, and gives its effect.
+    mutating func startQuietRead(_ key: String) -> Effect {
+        switch key {
+        case Self.readKey(.playlists):
+            refreshing.insert(key)
+            return .refreshPlaylists
+        case Self.artistsKey:
+            refreshing.insert(key)
+            return .refreshArtists
+        default:
+            artTok += 1; artReads[key] = artTok
+            return .readArtTracks(token: artTok, playlist: key)
+        }
+    }
+}
+
 /// CLA-202 (Jason 19:46 JST 12-12, `Features.readAhead`, the phone): after launch, the main
 /// lists are read quietly, one at a time (CLA-247: Albums and the playlist list together when
 /// Cover Flow shows the playlists), so their first open shows rows at once: Albums, Songs
@@ -79,23 +115,13 @@ func searchAfter(_ s: inout AppState, _ before: SearchInputs, now: Double) {
 func readAheads(_ s: inout AppState) -> [Effect] {
     guard s.features.readAhead else { return [] }
     let playlists = AppState.readKey(.playlists), artists = AppState.artistsKey
-    func inFlight(_ key: String) -> Bool {
-        key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
-    }
-    func isRead(_ key: String) -> Bool {
-        return switch key {
-        case playlists: s.playlistsLoaded
-        case artists: s.artistsLoaded
-        default: s.loadedTracks.contains(key)
-        }
-    }
-    if let key = s.readAheadBox.value.reading, !inFlight(key) {
+    if let key = s.readAheadBox.value.reading, !s.quietReadRuns(key) {
         s.readAheadBox.value.reading = nil
-        if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
+        if !s.listIsRead(key) { s.readAheadBox.value.skipped.insert(key) }
     }
-    if let key = s.readAheadBox.value.alongside, !inFlight(key) {  // CLA-335: the launch All read
+    if let key = s.readAheadBox.value.alongside, !s.quietReadRuns(key) {  // CLA-335: the launch All read
         s.readAheadBox.value.alongside = nil
-        if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
+        if !s.listIsRead(key) { s.readAheadBox.value.skipped.insert(key) }
     }
     guard s.readAheadBox.value.reading == nil, s.setupDone, s.signedIn, !s.offline, s.words.libraryRows,
         s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.refreshing.isEmpty,
@@ -109,19 +135,17 @@ func readAheads(_ s: inout AppState) -> [Effect] {
         // CLA-247 (build 36): when Cover Flow shows the playlists, their list reads together with
         // Albums, not after it: the Albums read is one read per album and can take seconds. It is
         // not the read-ahead's `reading` key, so a failed list is tried once more in its turn.
-        if early, !isRead(playlists), !inFlight(playlists), !s.readAheadBox.value.skipped.contains(playlists) {
-            s.refreshing.insert(playlists)
-            fx.append(.refreshPlaylists)
+        if early, !s.listIsRead(playlists), !s.quietReadRuns(playlists), !s.readAheadBox.value.skipped.contains(playlists) {
+            fx.append(s.startQuietRead(playlists))
         }
         // CLA-335 (Jason "Ok" 12-15, D): with the Library setting All, the All list reads together
         // with Albums at launch, not after it, so a Cover Flow opened soon after launch gets its
         // outside albums (CLA-250) before it shows. Its own turn later finds it read.
         let all = Playlist.allSongsID
-        if s.albumsHaveAll, !isRead(all), !inFlight(all), !s.readAheadBox.value.skipped.contains(all) {
-            s.artTok += 1; s.artReads[all] = s.artTok
+        if s.albumsHaveAll, !s.listIsRead(all), !s.quietReadRuns(all), !s.readAheadBox.value.skipped.contains(all) {
             s.readAheadBox.value.alongside = all
             s.readAheadBox.value.listWithAll = !fx.isEmpty
-            fx.append(.readArtTracks(token: s.artTok, playlist: all))
+            fx.append(s.startQuietRead(all))
         }
         return fx
     }
@@ -133,20 +157,10 @@ func readAheads(_ s: inout AppState) -> [Effect] {
     }
     guard s.artReads.isEmpty else { return [] }
     let keys = early ? [s.albumsList, playlists, s.shuffleTarget, artists] : [s.albumsList, s.shuffleTarget, playlists, artists]
-    guard let key = keys.first(where: { !isRead($0) && !s.readAheadBox.value.skipped.contains($0) }) else { return [] }
+    guard let key = keys.first(where: { !s.listIsRead($0) && !s.readAheadBox.value.skipped.contains($0) }) else { return [] }
     s.readAheadBox.value.reading = key
-    switch key {
-    case playlists:
-        s.refreshing.insert(key)
-        return [.refreshPlaylists]
-    case artists:
-        s.refreshing.insert(key)
-        return [.refreshArtists]
-    default:
-        s.artTok += 1; s.artReads[key] = s.artTok
-        let read = Effect.readArtTracks(token: s.artTok, playlist: key)
-        return key == s.albumsList ? [read] + withAlbums() : [read]
-    }
+    let read = s.startQuietRead(key)
+    return key == s.albumsList ? [read] + withAlbums() : [read]
 }
 
 /// CLA-183: while Search is open, the lists it finds songs in are read quietly, one at a time,
@@ -157,20 +171,10 @@ func readAheads(_ s: inout AppState) -> [Effect] {
 /// `artReads` and `refreshing`, so an old answer is dropped there and the next read starts on the new library.
 func searchReads(_ s: inout AppState) -> [Effect] {
     let playlists = AppState.readKey(.playlists), artists = AppState.artistsKey
-    func inFlight(_ key: String) -> Bool {
-        key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
-    }
-    func isRead(_ key: String) -> Bool {
-        return switch key {
-        case playlists: s.playlistsLoaded
-        case artists: s.artistsLoaded
-        default: s.loadedTracks.contains(key)
-        }
-    }
     // The last read is done: a list it did not fill is skipped until Search opens again.
-    if let key = s.searchBox.value.reading, !inFlight(key) {
+    if let key = s.searchBox.value.reading, !s.quietReadRuns(key) {
         s.searchBox.value.reading = nil
-        if !isRead(key) { s.searchBox.value.skipped.insert(key) }
+        if !s.listIsRead(key) { s.searchBox.value.skipped.insert(key) }
     }
     guard s.stack.contains(where: { $0.screen == .search }) else {
         if !s.searchBox.value.skipped.isEmpty { s.searchBox.value.skipped = [] }
@@ -182,17 +186,7 @@ func searchReads(_ s: inout AppState) -> [Effect] {
         !s.stack.contains(where: \.loading) else { return [] }
     var keys = [s.albumsList, playlists, artists]  // CLA-195: Spotify's artists come from Liked Songs
     keys += s.library.lazy.filter { !Playlist.isHidden($0.id) }.map(\.id)
-    guard let key = keys.first(where: { !isRead($0) && !s.searchBox.value.skipped.contains($0) }) else { return [] }
+    guard let key = keys.first(where: { !s.listIsRead($0) && !s.searchBox.value.skipped.contains($0) }) else { return [] }
     s.searchBox.value.reading = key
-    switch key {
-    case playlists:
-        s.refreshing.insert(key)
-        return [.refreshPlaylists]
-    case artists:
-        s.refreshing.insert(key)
-        return [.refreshArtists]
-    default:
-        s.artTok += 1; s.artReads[key] = s.artTok
-        return [.readArtTracks(token: s.artTok, playlist: key)]
-    }
+    return [s.startQuietRead(key)]
 }
