@@ -254,13 +254,19 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
         return (min(shot.sel, next.sel)...max(shot.sel, next.sel)).contains(sel) && (min(shot.off, next.off)...max(shot.off, next.off)).contains(off)
     }
     for shot in turned where (shot.sel, shot.off) != was { asked += 1; was = (shot.sel, shot.off); states.append((shot.t, shot.sel, shot.off)) }
+    var unread = 0
     for shot in fast {
-        let c = check(shot)
+        let c = check(shot), last = states.lastIndex { $0.t <= shot.t - Limit.late } ?? 0
+        // One row fits no picture, and it is the selected song of a late state: that song has no rest picture.
+        if c.bad.count == 1, c.selected.isEmpty, chosen[c.off + c.bad[0]].isEmpty,
+           states[last...].contains(where: { $0.t <= shot.t && $0.off == c.off && $0.sel == c.off + c.bad[0] }) || ahead(shot, c.off + c.bad[0], c.off) {
+            unread += 1
+            continue
+        }
         worst.append(c.most); drawn.insert(c.off)
         if c.off != shot.off { late += 1 }
         // The list may draw a state a little late, but not stand still: its place is one the store
         // had in the last `Limit.late` seconds.
-        let last = states.lastIndex { $0.t <= shot.t - Limit.late } ?? 0
         if c.bad.isEmpty, c.selected.count == 1, !states[last...].contains(where: { $0.t <= shot.t && $0.off == c.off && $0.sel == c.selected[0] }),
            !ahead(shot, c.selected[0], c.off) {
             r.fault("\(f(shot.t)) s: the list shows first row \(c.off), selected \(c.selected[0]): not a state of the last \(Limit.late) s (now \(shot.off) and \(shot.sel))", shot)
@@ -275,7 +281,8 @@ func checkSongs(_ all: [Shot], moved: Int, light: Bool = false, count: Int = 78,
     worst.sort()
     func at(_ p: Double) -> String { worst.isEmpty ? "-" : f(worst[min(worst.count - 1, Int(Double(worst.count) * p))] * 100, 1) }
     r.say("fast turns: \(fast.count) frames, \(asked) of \(moved) list states (\(max(moved - asked, 0)) dropped), \(late) frames show the state before; the worst row of a frame differs by \(at(0.5)) % (middle), \(at(0.95)) % (95 of 100), \(at(1)) % (most)")
-    if fast.count < Limit.turnShots { r.skip("only \(fast.count) frames of the fast turns") }
+    if unread > 0 { r.say("\(unread) more frames are not read: their late state selects a song with no rest picture") }
+    if fast.count - unread < Limit.turnShots { r.skip("only \(fast.count - unread) frames of the fast turns") }
     if moved == 0 || Double(asked) < Double(moved) * Limit.turnStates { r.skip("the film has too few of the list's states") }
     // After each turn the list is at the store's place.
     let rest = all.filter { $0.part == restPart.rawValue && known($0) }

@@ -106,6 +106,12 @@ enum MovesTest {
         // The first film: the first row had no rest picture, and that looked like a fault.
         expect("two songs with no rest picture", songsOf(good.filter { !($0.part == 2 && [50, 61].contains($0.sel)) }), ok: true, says: "are not read")
         expect("ten songs with no rest picture", songsOf(good.filter { !($0.part == 2 && $0.sel % 8 == 4) }), ok: true, says: "are not read")
+        // A frame that is one state late may select a song with no rest picture (Codex on #1517).
+        let lost = good.filter { !($0.part == 2 && [50, 61].contains($0.sel)) }
+        let behind = lost.indices.map { i in var s = lost[i]; if s.part == 3, lost[i - 1].part == 3 { s.rows = lost[i - 1].rows }; return s }
+        expect("a late row with no rest picture", songsOf(behind), ok: true, says: "are not read")
+        let empty = [UInt8](repeating: 20, count: 1176)
+        expect("an empty row beside it", songsOf(behind.map { var s = $0; if s.part == 3 { s.rows[0] = empty; s.rows[5] = empty }; return s }), ok: false, says: "are not one song")
         expect("many songs with no rest picture", songsOf(good.filter { !($0.part == 2 && (30...46).contains($0.sel)) }), ok: false, says: "have no rest picture")
         // The list is drawn one frame before the strip has the step.
         expect("the strip is a frame late", songsOf(good.indices.map { i in
