@@ -89,6 +89,7 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
     var hold: HoldSwitch.Setting?
     /// For picture tests, which have no safe area: the phone's own.
     @Environment(\.phoneSafeArea) private var safeArea
+    @Environment(\.wordBesideNotch) private var wordBesideNotch
     /// The screen at its unit size, and the wheel at the size it is given.
     @ViewBuilder let screen: () -> Screen
     @ViewBuilder let wheel: (_ side: CGFloat, _ button: CGFloat) -> Wheel
@@ -128,7 +129,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
                     .offset(x: look.wheel.minX, y: look.wheel.minY)
                 if let hold {
                     HoldSwitch(setting: hold, look: .init(parts.shell),
-                               place: .init(size: geo.size, safe: safeArea ?? safe, short: short, screen: look.screen))
+                               place: .init(size: geo.size, safe: safeArea ?? safe, short: short, screen: look.screen,
+                                            wordBesideNotch: wordBesideNotch))
                         .modifier(OpeningPart(part: .screen))
                 }
                 OpeningLine(look: look, size: geo.size)

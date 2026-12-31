@@ -3,13 +3,15 @@ import SwiftUI
 
 /// CLA-455 (Jason's BUILD OK 15:03 JST 12-31; Designer 3's hold-switch/spec.md): the iPhone body's
 /// hold switch, above the screen at the left. Right is on and shows orange; left is off. A tap
-/// changes it, and a drag that ends early goes to the nearer end. All its numbers are here, in
+/// changes it at the lift. In a drag, hold
+/// changes when the slider reaches an end, with the finger still down, and changes back at the other
+/// end; let go part way, the slider goes to the nearer end. All its numbers are here, in
 /// points at 100 % from the slot's top left. The pictures are Designer 3's parts, 6 px per point.
 struct HoldSwitch: View {
     /// What the body needs to draw it. Nil in `PhoneBody`: no switch, and nothing else moves.
     struct Setting {
         var on: Bool
-        /// The person moved it to the other end. Not called when it ends where it began.
+        /// The person moved it to the other end: once for each change.
         var send: @MainActor (Bool) -> Void
     }
 
@@ -34,7 +36,7 @@ struct HoldSwitch: View {
     var body: some View {
         let t = drag?.t ?? (setting.on ? 1 : 0)
         ZStack(alignment: .topLeading) {
-            Parts(t: t, look: look, gap: place.gap, letters: place.letters)
+            Parts(t: t, look: look, word: place.word)
                 .animation(drag?.moved == true ? nil : .timingCurve(0.3, 0.7, 0.4, 1, duration: 0.13), value: t)
                 .scaleEffect(place.scale, anchor: .topLeading)
                 .offset(x: place.slot.minX, y: place.slot.minY)
@@ -53,17 +55,21 @@ struct HoldSwitch: View {
     private var gesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($touching) { _, touching, _ in touching = true }
-            .onChanged { drag = moved($0) }
+            .onChanged { move($0) }
             .onEnded { value in
-                let end = moved(value).end
+                var last = move(value)
+                let change = last.lift()
                 drag = nil
-                if end != setting.on { setting.send(end) }
+                if let change { setting.send(change) }
             }
     }
 
-    private func moved(_ value: DragGesture.Value) -> Drag {
+    /// Moves the slider with the finger, and sends the end it reaches.
+    @discardableResult private func move(_ value: DragGesture.Value) -> Drag {
         var next = drag ?? Drag(from: setting.on)
-        next.move(to: value.translation.width / place.scale)
+        let change = next.move(to: value.translation.width / place.scale)
+        drag = next
+        if let change { setting.send(change) }
         return next
     }
 
@@ -71,23 +77,34 @@ struct HoldSwitch: View {
     struct Drag: Equatable {
         /// The end where it began.
         let from: Bool
+        /// Hold now: the end that it last reached.
+        private(set) var on: Bool
         /// The slider's place: 0 is off, 1 is on.
         private(set) var t: CGFloat
         private(set) var moved = false
 
         init(from: Bool) {
-            self.from = from
+            (self.from, on) = (from, from)
             t = from ? 1 : 0
         }
 
-        /// `x`: how far the finger is from its first touch, in points at 100 %.
-        mutating func move(to x: CGFloat) {
+        /// `x`: how far the finger is from its first touch, in points at 100 %. Returns the end that
+        /// the slider reached now, nil when hold does not change.
+        mutating func move(to x: CGFloat) -> Bool? {
             if abs(x) >= HoldSwitch.tapSlop { moved = true }
-            if moved { t = min(max((from ? 1 : 0) + x / HoldSwitch.travel, 0), 1) }
+            guard moved else { return nil }
+            t = min(max((from ? 1 : 0) + x / HoldSwitch.travel, 0), 1)
+            return t == 1 ? change(to: true) : t == 0 ? change(to: false) : nil
         }
 
-        /// The end it takes when the finger lifts now: a tap changes it, a drag goes to the nearer end.
-        var end: Bool { moved ? t >= 0.5 : !from }
+        /// The finger lifts: a tap changes hold, and a drag that ends part way goes to the nearer end.
+        mutating func lift() -> Bool? { change(to: moved ? t >= 0.5 : !from) }
+
+        private mutating func change(to end: Bool) -> Bool? {
+            guard end != on else { return nil }
+            on = end
+            return end
+        }
     }
 
     /// The switch's material: the shell's.
@@ -118,26 +135,30 @@ struct HoldSwitch: View {
         let slot: CGRect, scale: CGFloat
         /// The touch area, which ends at the phone's top and at the screen's border.
         let touch: CGRect
-        /// The word: how far after the slot, and how much larger its letters are.
-        let gap: CGFloat, letters: CGFloat
+        /// The word HOLD: how far after the slot, and how much larger its letters are. Nil: no word.
+        struct Word: Equatable {
+            var gap: CGFloat = 8, letters: CGFloat = 1
+        }
+        let word: Word?
 
         /// A row of the spec's table: the phone it was drawn for, by width.
         private struct Row {
             let phone: CGFloat, left: CGFloat, center: CGFloat, scale: CGFloat
-            var gap: CGFloat = 8, letters: CGFloat = 1
+            var word = Word()
         }
         private static let proMax = Row(phone: 440, left: 42, center: 32, scale: 1)
         private static let pro = Row(phone: 402, left: 33.5, center: 31.7, scale: 0.914)
-        private static let notch = Row(phone: 390, left: 21.7, center: 23.4, scale: 0.84, gap: 5.5)
-        private static let homeButton = Row(phone: 375, left: 31, center: 15.6, scale: 0.852, letters: 1.12)
-        private static let duo = Row(phone: 466, left: 78.4, center: 21, scale: 0.88, letters: 1.1)
+        private static let notch = Row(phone: 390, left: 21.7, center: 23.4, scale: 0.84, word: Word(gap: 5.5))
+        private static let homeButton = Row(phone: 375, left: 31, center: 15.6, scale: 0.852, word: Word(letters: 1.12))
+        private static let duo = Row(phone: 466, left: 78.4, center: 21, scale: 0.88, word: Word(letters: 1.1))
 
         /// `screen` is `PhoneLook.screen`. Another width takes the row of its kind of phone, in scale
         /// with the width. An iPhone with an island has the larger safe area at the top: 0.137 of
-        /// its width or more, and one with a notch 0.133 or less.
-        init(size: CGSize, safe: EdgeInsets, short: Bool, screen: CGRect) {
-            let row = if short { Self.duo } else if safe.bottom == 0 { Self.homeButton }
-                else if safe.top < 0.135 * size.width { Self.notch }
+        /// its width or more, and one with a notch 0.133 or less. `wordBesideNotch`: the phone's notch
+        /// leaves room for the word (`NotchRoom`).
+        init(size: CGSize, safe: EdgeInsets, short: Bool, screen: CGRect, wordBesideNotch: Bool) {
+            let notched = !short && safe.bottom > 0 && safe.top < 0.135 * size.width
+            let row = if short { Self.duo } else if safe.bottom == 0 { Self.homeButton } else if notched { Self.notch }
                 else if size.width > (Self.pro.phone + Self.proMax.phone) / 2 { Self.proMax } else { Self.pro }
             let k = size.width / row.phone, scale = row.scale * k
             let slot = CGRect(x: row.left * k, y: row.center * k - HoldSwitch.slot.height * scale / 2,
@@ -147,7 +168,7 @@ struct HoldSwitch: View {
             let top = max(area.minY, 0), bottom = min(area.maxY, screen.minY - HoldSwitch.border)
             (self.slot, self.scale) = (slot, scale)
             touch = CGRect(x: area.minX, y: top, width: area.width, height: max(bottom - top, 0))
-            (gap, letters) = (row.gap, row.letters)
+            word = notched && !wordBesideNotch ? nil : row.word
         }
     }
 
@@ -155,7 +176,7 @@ struct HoldSwitch: View {
     struct Parts: View, Animatable {
         var t: CGFloat
         let look: Look
-        let gap: CGFloat, letters: CGFloat
+        let word: Place.Word?
 
         // `Animatable` is nonisolated while `View` is on the main actor. `t` is a plain number in a
         // value type, so reading and writing it from any isolation is safe.
@@ -175,10 +196,12 @@ struct HoldSwitch: View {
                 }
                 .frame(width: HoldSwitch.slot.width, height: HoldSwitch.slot.height, alignment: .topLeading)
                 .clipShape(Capsule())
-                Word().stroke(Color(hex: look.word), lineWidth: Word.line)
-                    .frame(width: Word.size.width, height: Word.size.height)
-                    .scaleEffect(letters, anchor: .leading)
-                    .offset(x: HoldSwitch.slot.width + gap, y: (HoldSwitch.slot.height - Word.size.height) / 2)
+                if let word {
+                    Letters().stroke(Color(hex: look.word), lineWidth: Letters.line)
+                        .frame(width: Letters.size.width, height: Letters.size.height)
+                        .scaleEffect(word.letters, anchor: .leading)
+                        .offset(x: HoldSwitch.slot.width + word.gap, y: (HoldSwitch.slot.height - Letters.size.height) / 2)
+                }
             }
             .frame(width: HoldSwitch.slot.width, height: HoldSwitch.slot.height, alignment: .topLeading)
         }
@@ -205,7 +228,7 @@ struct HoldSwitch: View {
     }()
 
     /// HOLD, the spec's path: strokes of 1.6 points, 7 high.
-    struct Word: Shape {
+    struct Letters: Shape {
         static let line: CGFloat = 1.6
         static let size = CGSize(width: 24.6, height: 7)
 
@@ -223,5 +246,36 @@ struct HoldSwitch: View {
             path.closeSubpath()
             return path
         }
+    }
+}
+
+/// CLA-455 (Designer 3, 12-31): which phones with a notch have room for the word HOLD beside it.
+/// The XR, XS, 11 and 12 families have the wide notch, and a 12 has the size and the safe area of a
+/// 13, so only the model tells. A model that is not here gets no word: better than a cut one.
+enum NotchRoom {
+    /// iPhone 13 Pro, 13 Pro Max, 13, 14, 14 Plus, 16e and 17e. Not the 13 mini: at its size the word
+    /// ends at the notch's edge.
+    static let models: Set<String> = ["iPhone14,2", "iPhone14,3", "iPhone14,5", "iPhone14,7", "iPhone14,8", "iPhone17,5", "iPhone18,5"]
+
+    static let here = models.contains(model)
+
+    /// The model's name, as "iPhone17,5". The Simulator says which phone it plays.
+    private static var model: String {
+        if let played = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return played }
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+}
+
+private struct WordBesideNotchKey: EnvironmentKey {
+    static let defaultValue = NotchRoom.here
+}
+
+extension EnvironmentValues {
+    /// CLA-455: this phone's notch leaves room for HOLD. A picture test gives its phone's own.
+    var wordBesideNotch: Bool {
+        get { self[WordBesideNotchKey.self] }
+        set { self[WordBesideNotchKey.self] = newValue }
     }
 }
