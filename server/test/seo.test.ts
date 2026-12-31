@@ -276,6 +276,13 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     expect(raw["../public/iphone/visit.js"]).toContain('sendSiteEvent(apiBase(location.hostname) + visitPath, { page: "iphone", link: from });');
   });
 
+  it("the next clip loads one step ahead, and its first picture stands behind it (CLA-458; the fade is checked in the browser, CSS files read as empty here)", () => {
+    const js = raw["../public/iphone/scene.js"];
+    expect(js).toContain('v.preload = "auto"; v.src = v.dataset.src');
+    expect(js).toContain('v.style.background = `url("${v.poster}") center/cover`');
+    for (const [path, html] of pages) expect(html, path).toMatch(/poster="\/iphone\/img\/flow-0\.jpg" data-src="\/iphone\/img\/flow\.mp4"/);
+  });
+
   it("every store button opens our app, and no page names the iPhone price (Jason 22:32 JST 12-30: it changes)", () => {
     for (const [path, html] of pages) {
       const links = [...html.matchAll(/href="(https:\/\/apps\.apple\.com[^"]*)"/g)].map((m) => m[1]);
