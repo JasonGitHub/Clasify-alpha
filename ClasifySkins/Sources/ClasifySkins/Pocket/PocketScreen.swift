@@ -690,6 +690,10 @@ struct PocketScreen: View {
             }
             .transition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.isOffline)
+            // CLA-455: the hold padlock, left of the play mark. The phone only.
+            if state.features.holdSwitch, state.hold {
+                HoldMark(touches: state.lockedTouches).padding(.trailing, HoldMark.gapFix)
+            }
             Group {
                 switch Labels.playMark(in: state) {
                 case .playing: TitleMark(icon: .play, label: "Playing")

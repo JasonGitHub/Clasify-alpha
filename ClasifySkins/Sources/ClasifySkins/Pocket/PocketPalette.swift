@@ -44,6 +44,8 @@ struct PocketPalette: Equatable, Sendable {
     /// The white light under the lower edge of the play mark and the offline mark: its color at
     /// 0.78 and at 1. (The dark shade over their upper edge is the same in all sets.)
     var markLightMiddle: Color, markLightEnd: Color
+    /// CLA-455: the hold padlock's bow and body.
+    var holdShackle: Fade, holdBody: Fade
     /// The white light under the battery, at 1.
     var batteryLight: Color
     var paneShadow: Color
@@ -173,6 +175,8 @@ extension PocketPalette {
         titleBar: Fade(Color(hex: 0xffffff), Color(hex: 0xc9d2db)),
         titleBarLine: Color(hex: 0x8f99a3),
         markLightMiddle: Color(hex: 0xffffff, opacity: 0.5), markLightEnd: Color(hex: 0xffffff, opacity: 0.95),
+        holdShackle: Fade(hex: [(0, 0x6a7284), (1, 0x4a5264)]),
+        holdBody: Fade(hex: [(0, 0x4d5567), (0.55, 0x363e50), (1, 0x1d2436)]),
         batteryLight: Color(hex: 0xffffff, opacity: 0.85),
         paneShadow: Color(hex: 0x000000, opacity: 0.4),
         rowLine: Color(hex: 0x000000, opacity: 0.02),
@@ -247,6 +251,8 @@ extension PocketPalette {
         titleBarLine: Color(hex: 0x3a4149),
         // The built light, 0.5 and 0.95, brought down so that it ends at 16 %.
         markLightMiddle: Color(hex: 0xffffff, opacity: 0.084), markLightEnd: Color(hex: 0xffffff, opacity: 0.16),
+        holdShackle: Fade(hex: [(0, 0xf4f5f7), (1, 0xd9dce2)]),
+        holdBody: Fade(hex: [(0, 0xe6e8ec), (1, 0xb4bac4)]),
         batteryLight: Color(hex: 0xffffff, opacity: 0.16),
         paneShadow: Color(hex: 0x000000, opacity: 0.7),
         rowLine: Color(hex: 0xffffff, opacity: 0.05),
