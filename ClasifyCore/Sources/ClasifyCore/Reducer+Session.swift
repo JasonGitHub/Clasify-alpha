@@ -359,7 +359,9 @@ extension ReducerRun {
         let writer = s.hasLibraryWriter  // #809: the app's library writer stays
         let shape = s.phoneScreen  // the window's shape, which a reset does not change
         let look = (s.systemDark, s.artistAlbumsOff, s.letterListsOff, s.bodyBuildOff, s.listFirstOff, s.bodyBuild, s.custom)  // the iPhone's look too
+        let hold = (s.hold, s.lockedTouches)  // CLA-455: the switch stays where the person put it
         s = AppState(platform: s.platform)  // CLA-202: the device stays
+        (s.hold, s.lockedTouches) = hold
         s.launchUse = use; s.hasLibraryWriter = writer; s.phoneScreen = shape; (s.systemDark, s.artistAlbumsOff, s.letterListsOff, s.bodyBuildOff, s.listFirstOff, s.bodyBuild, s.custom) = look  // before the settings below
         s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq, s.wholeCame) = nav; s.settings = settings
         s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words

@@ -148,7 +148,7 @@ extension PocketSnapshotTests {
         #expect(offline.isOffline)
         try storePhoneShot(offline, "now-offline")
         // 6. Now Playing with Screen On's dark look.
-        try storePhoneShot(open([.now], sel: 0) { $0.keepScreenOn = true; $0.backlightDark = true }, "now-screen-on-dark")
+        try storePhoneShot(open([.now], sel: 0) { $0.hold = true; $0.backlightDark = true }, "now-screen-on-dark")
     }
 
     /// 7. The first run: Hello at its end, and "Music" with the covers (the first-run tests' own

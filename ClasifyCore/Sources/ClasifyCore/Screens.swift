@@ -138,11 +138,11 @@ public enum Row: Equatable, Sendable {
     case audioQuality
     /// The iPhone's "Dark Mode" row, the first row of Settings › Screen: Auto, On or Off (`DarkMode`).
     case darkMode
-    /// CLA-360: the iPhone's "Brightness" row, after Screen, before Screen On. It opens `Screen.brightness`.
+    /// CLA-360: the iPhone's "Brightness" row, the last row of Settings › Screen. It opens `Screen.brightness`.
     case brightness
     /// The iPhone's wheel color row, "Color", the first row of Settings › Wheel (CLA-373): `WheelColor`.
     case wheelColor
-    /// The iPhone's "Haptics" row, the last of Settings › Wheel (Designer 3's haptics test build
+    /// The iPhone's "Haptics" row, in Settings › Wheel (Designer 3's haptics test build
     /// spec, Jason 12-19): `HapticsLevel`.
     case haptics
     /// CLA-373: the iPhone's group rows in Settings (Music, Screen, Wheel). Each opens
@@ -154,8 +154,8 @@ public enum Row: Equatable, Sendable {
     case build(BodyBuild)
     /// The rows of `Screen.customBody`: Shell, Wheel Color, Wheel Text (Auto or Custom), Text Color.
     case customShell, customWheel, customTextMode, customText
-    /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
-    case keepScreenOn
+    /// CLA-455: the iPhone's "Hold Switch" row, the last of Settings › Wheel: Show or Hide.
+    case holdSwitch
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
     case songsScope

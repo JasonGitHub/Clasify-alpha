@@ -147,7 +147,7 @@ extension PocketSnapshotTests {
                     }
                 }
                 var dark = emptyPhone(c.stack, error: c.error)
-                dark.keepScreenOn = true
+                dark.hold = true
                 dark.backlightDark = true
                 _ = try renderDark(dark, phone, "cla372-\(c.name)-stay-on", artwork: .none)
             }

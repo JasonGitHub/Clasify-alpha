@@ -12,9 +12,9 @@ import Testing
         return s
     }
 
-    @Test func onlyThePhoneHasTheRowLastInTheWheelGroup() {
+    @Test func onlyThePhoneHasTheRowAfterClickerInTheWheelGroup() {
         #expect(Features(.phone).haptics && !Features(.mac).haptics && !Features(.macStore).haptics)
-        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.clicker, .haptics])
+        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.clicker, .haptics, .holdSwitch])
         #expect(!phone().rows(for: Frame(screen: .settings)).contains(.haptics))
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.haptics))
     }

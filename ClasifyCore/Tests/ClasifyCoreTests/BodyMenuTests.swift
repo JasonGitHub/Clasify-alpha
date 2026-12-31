@@ -35,7 +35,7 @@ import Testing
         let at = rows.firstIndex(of: .bodies)
         #expect(at.map { rows[$0 + 1] } == .settingsGroup(.wheel))
         #expect(rows.count == phone(on: false).rows(for: Frame(screen: .settings)).count + 1)
-        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.clicker, .haptics])
+        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.clicker, .haptics, .holdSwitch])
     }
 
     @Test func withTheSwitchOffAndOnTheMacNothingChanges() {
@@ -44,7 +44,7 @@ import Testing
             s.stack.append(Frame(screen: .settings))
             #expect(!s.choosesBody && s.shownBuild == .invisible)
         }
-        #expect(phone(on: false).rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])
+        #expect(phone(on: false).rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics, .holdSwitch])
     }
 
     @Test func theListOpensOnTheCurrentBuild() {

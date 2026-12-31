@@ -79,8 +79,6 @@ public struct Features: Equatable, Sendable {
     /// by letter in Artists, Albums and Songs. The phone only. Tests turn it off with
     /// `AppState.letterListsOff`.
     public var letterLists: Bool
-    /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
-    public var keepScreenOn: Bool
     /// CLA-455: the hold switch on the body, and its Settings row. The phone only.
     public var holdSwitch: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
@@ -213,7 +211,6 @@ public struct Features: Equatable, Sendable {
         artistAlbums = !mac
         letterLists = !mac
         bodyBuild = !mac
-        keepScreenOn = !mac
         holdSwitch = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
