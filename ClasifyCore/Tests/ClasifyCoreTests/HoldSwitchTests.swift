@@ -175,24 +175,113 @@ import Testing
         #expect(!s.darkDue(at: 135.9) && s.darkDue(at: 136))
     }
 
-    /// The first touch on the dark screen only lights it, also on the switch: the phone lights at
-    /// the finger's down, and the switch sends at its lift, which `WakeGate` drops.
-    @Test func theWakingTouchOnTheSwitchDoesNotChangeHold() {
+    /// The phone shell's rules (`PhoneModel`) for one touch: UIKit's touch down, then the skin's inputs.
+    struct Shell {
+        var s: AppState, wake = WakeGate(), hold = HoldGate()
+        mutating func down(at now: Double) {
+            wake.touchBegan(dark: s.backlightDark)
+            hold.touchBegan()
+            if s.hold && !s.backlightDark { ClasifyCoreTests.send(&s, .touchDown, now: now) }
+        }
+        mutating func input(_ action: Action, at now: Double) {
+            if wake.drops(action, dark: s.backlightDark, at: now) { return }
+            switch hold.verdict(action, hold: s.hold) {
+            case .pass: ClasifyCoreTests.send(&s, action, now: now)
+            case .count: ClasifyCoreTests.send(&s, .lockedTouch, now: now)
+            case .drop: break
+            }
+        }
+        mutating func up(at now: Double) {
+            wake.lifted(at: now)
+            if s.hold && !s.backlightDark { ClasifyCoreTests.send(&s, .touchDown, now: now) }
+        }
+    }
+
+    /// CLA-461 (Jason "build" 22:11 JST 12-31): a touch on the switch in the dark lights the screen. A
+    /// tap leaves hold on, and it is dark again after 20 s; a slide in that touch turns hold off. The
+    /// switch's `.wake` and UIKit's touch down come in either order.
+    @Test(arguments: [true, false]) func theSwitchWorksInTheDark(uikitFirst: Bool) {
+        var dark = Shell(s: held())
+        send(&dark.s, .tick, now: 120)
+        #expect(dark.s.backlightDark)
+        if uikitFirst { dark.down(at: 121); dark.input(.wake, at: 121) } else { dark.input(.wake, at: 121); dark.down(at: 121) }
+        #expect(!dark.s.backlightDark && dark.s.hold)
+        var tap = dark
+        tap.up(at: 121.1)
+        #expect(tap.s.hold && !tap.s.backlightDark && tap.s.lockedTouches == 0)
+        #expect(!tap.s.darkDue(at: 141) && tap.s.darkDue(at: 141.1))
+        var slide = dark
+        slide.input(.setHold(false), at: 121.3)
+        #expect(!slide.s.hold && !slide.s.backlightDark)
+        slide.up(at: 121.4)
+        slide.down(at: 122)
+        slide.input(.menu, at: 122.1)
+        #expect(slide.s.stack.count == held().stack.count - 1)  // the next touch works
+    }
+
+    /// The wheel and the center in the dark: nothing at all, and no blink.
+    @Test func theWheelIsDeadInTheDark() {
+        var shell = Shell(s: held())
+        send(&shell.s, .tick, now: 120)
+        let dark = shell.s
+        for action in [Action.select, .menu, .play, .next, .prev, .wheel(1), .wheelFollow(turned: 40), .holdHome] {
+            shell.down(at: 125)
+            shell.input(action, at: 125.1)
+            shell.up(at: 125.2)
+            shell.input(action, at: 125.21)  // SwiftUI's late press
+            #expect(shell.s == dark, "\(action)")
+        }
+    }
+
+    /// CLA-461 (Jason's "go" 22:34 JST 12-31): with hold on a phone stays upright, lit or dark; when hold
+    /// goes off it may turn again. The Duo's two displays are as with hold off.
+    @Test func withHoldOnThePhoneStaysUpright() {
+        var off = InnerAlbumsTests.apple()
+        off.platform = .phone
+        #expect(off.sidewaysAllowed && !off.hold)
+        var on = off
+        send(&on, .setHold(true))
+        var dark = on
+        dark.backlightDark = true
+        for side in [375.0, 440, 744] {  // the SE, the Pro Max, an iPad with the iPhone app
+            #expect(PhoneScreen.turning(off, displayShortSide: side) == .any, "\(side)")
+            #expect(PhoneScreen.turning(on, displayShortSide: side) == .upright, "\(side)")
+            #expect(PhoneScreen.turning(dark, displayShortSide: side) == .upright, "\(side)")
+        }
+        for s in [off, on, dark] {
+            #expect(PhoneScreen.turning(s, displayShortSide: 669) == .wideOnly)  // the open Duo
+            #expect(PhoneScreen.turning(s, displayShortSide: 466) == .upright)  // its outer display
+        }
+        send(&on, .setHold(false))
+        #expect(PhoneScreen.turning(on, displayShortSide: 440) == .any)
+    }
+
+    /// `.setHold` with no touch seen first (VoiceOver's activate) changes hold and lights.
+    @Test func setHoldInTheDarkChangesHoldAndLights() {
         var s = held()
         send(&s, .tick, now: 120)
-        #expect(s.backlightDark)
-        var early = s
-        send(&early, .setHold(false), now: 121)  // with no touch seen first
-        #expect(early.hold && !early.backlightDark)
-        var gate = WakeGate()
-        let lights = gate.touchBegan(dark: s.backlightDark)
-        #expect(lights)
-        send(&s, .wake, now: 121)
-        gate.lifted(at: 121.1)
-        #expect(gate.verdict(userInput: Action.setHold(false).isUserInput, dark: s.backlightDark, at: 121.12) == .drop)
-        #expect(s.hold && !s.backlightDark)
-        _ = gate.touchBegan(dark: s.backlightDark)  // the next touch works
-        #expect(gate.verdict(userInput: true, dark: s.backlightDark, at: 121.5) == .pass)
+        send(&s, .setHold(false), now: 121)
+        #expect(!s.hold && !s.backlightDark && s.lastTouchAt == 121 && s.lastInputAt == 121)
+    }
+
+    /// With hold on, a press on the wheel or the center taps and clicks on the lit screen only; every
+    /// other input is silent. With hold off nothing is muted.
+    @Test func onlyAPressOnTheWheelSoundsWithHoldOn() {
+        let presses: [Action] = [.select, .menu, .play, .next, .prev]
+        let others: [Action] = [.wheel(1), .holdHome, .holdCenter, .nowCoverTap, .toggleShuffle, .cycleRepeat, .flowTap(index: 0), .transport(.next)]
+        let lit = held()
+        var dark = lit, off = lit
+        dark.backlightDark = true
+        off.hold = false
+        for action in presses {
+            #expect(!lit.holdMutes(action) && dark.holdMutes(action), "\(action)")
+            #expect(HapticFeel.inputEvent(action, in: lit, at: 101) == .press && HapticFeel.inputEvent(action, in: dark, at: 101) == nil, "\(action)")
+        }
+        for action in others {
+            #expect(lit.holdMutes(action) && dark.holdMutes(action), "\(action)")
+            #expect(HapticFeel.inputEvent(action, in: lit, at: 101) == nil, "\(action)")
+        }
+        #expect(!(presses + others).contains { off.holdMutes($0) })
     }
 
     @Test func aTouchCountsOnceHoweverManyInputsItSends() {
@@ -210,7 +299,7 @@ import Testing
     }
 
     /// One call per real change, so the phone makes one click and one tap; none for the same end,
-    /// a refused touch, the touch that lights the dark screen, or the Mac.
+    /// a refused touch, the light in the dark, or the Mac.
     @MainActor @Test func theStoreTellsEachChangeOfHoldOnce() {
         func store(_ state: AppState, _ platform: Platform) -> (Store, () -> Int) {
             let env = Dependencies(now: { 100 }, random: { _ in 0 })
@@ -232,8 +321,10 @@ import Testing
         var dark = held()
         dark.backlightDark = true
         let (sleeping, wakes) = store(dark, .phone)
+        sleeping.send(.wake)
+        #expect(wakes() == 0 && sleeping.state.hold && !sleeping.state.backlightDark)
         sleeping.send(.setHold(false))
-        #expect(wakes() == 0 && sleeping.state.hold)
+        #expect(wakes() == 1 && !sleeping.state.hold)
         let (mac, none) = store(mainMenu(), .mac)
         mac.send(.setHold(true))
         #expect(none() == 0 && !mac.state.hold)

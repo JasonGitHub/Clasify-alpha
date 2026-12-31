@@ -54,6 +54,14 @@ extension PhoneScreen {
         return SidewaysMask.allows(sidewaysAllowed, displayShortSide: side) ? .any : .upright
     }
 
+    /// CLA-461 (Jason's "go" 22:34 JST 12-31): which ways the app may turn in state `s`. With hold on it
+    /// does not turn on its side: the screen stays upright however the phone is held, lit or dark, so the
+    /// hold switch always shows. The open Duo's inner display, which always shows the album screen, is as before.
+    public static func turning(_ s: AppState, displayShortSide side: Double) -> PhoneTurns {
+        let turns = turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: side)
+        return s.hold && turns == .any ? .upright : turns
+    }
+
     /// #1267: every iPad display is at least this wide on its short side (744, the iPad mini). An
     /// iPad running the iPhone app keeps turning every way (CTO 12-24: Jason's OK is for the Duo).
     public static let iPadMinSide = 744.0

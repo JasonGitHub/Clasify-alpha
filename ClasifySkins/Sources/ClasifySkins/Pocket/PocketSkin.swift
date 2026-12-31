@@ -152,7 +152,9 @@ public struct PocketSkin: View {
     private var phoneBody: some View {
         let parts = BuildParts.of(state.shownBuild, custom: state.custom)  // CLA-408
         // CLA-455: straight to the store, not through `input`: its click and its tap are not made here.
-        let hold = state.features.holdSwitch && state.holdSwitchShown ? HoldSwitch.Setting(on: state.hold) { send(.setHold($0)) } : nil
+        // CLA-461: a touch on the switch lights the dark screen; on a lit one it starts the clocks again.
+        let hold = state.features.holdSwitch && state.holdSwitchShown
+            ? HoldSwitch.Setting(on: state.hold, touch: { send(.wake) }, send: { send(.setHold($0)) }) : nil
         return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts, hold: hold) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
@@ -170,11 +172,17 @@ public struct PocketSkin: View {
                 wheelSize: side, buttonRadius: button,
                 // Classic feel (Designer 2): the play mark's bottom stays 17 wheel units above the wheel's bottom.
                 labelSpots: ClickWheel.labelSpots(size: side).merging([.play: CGPoint(x: side / 2, y: (ClickWheel.size - 17 - 9.6 * ClickWheel.Flat.glyphScale / 2) * side / ClickWheel.size)]) { $1 },
-                flat: state.features.bodyBuild ? .phone(parts: parts) : .phone(color: state.wheelColor), pressAreas: .quarters, holdsCenter: state.centerHoldAdds,  // CLA-248; #809
-                centerLight: Self.centerLight(on: state.top.screen), locked: state.hold)
+                flat: state.features.bodyBuild ? .phone(parts: parts) : .phone(color: state.wheelColor), pressAreas: .quarters, lean: Self.lean(pressed, side: side), holdsCenter: state.centerHoldAdds,  // CLA-248; #809
+                centerLight: Self.centerLight(on: state.top.screen), held: state.hold, dark: state.backlightDark)
         }
         .environment(\.firstRunOpening, opening)
         .modifier(PhonePalette(state: state))
+    }
+
+    /// A picture's pressed key (`pressed`) leans the wheel as a finger on its label does.
+    private static func lean(_ pressed: ClickWheel.Zone?, side: CGFloat) -> ClickWheel.Lean {
+        guard let pressed, let spot = ClickWheel.labelSpots(size: side)[pressed] else { return .init() }
+        return .press(at: spot, size: side)
     }
 
     /// iPhone first run "Fade in": a launch on Hello opens with one line of light that draws the
@@ -388,8 +396,8 @@ public struct PocketSkin: View {
     /// (`Store.onFlowTick`).
     public static func clicksOnInput(_ action: Action, in state: AppState,
                                      at now: Double = Date.timeIntervalSinceReferenceDate) -> Bool {
-        // CLA-455: with hold on, a touch on a locked control is silent.
-        state.clicker && !state.hold && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
+        // CLA-461: with hold on, only a press on the wheel clicks.
+        state.clicker && !state.holdMutes(action) && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
     }
 
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,

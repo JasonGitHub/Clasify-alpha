@@ -2,8 +2,8 @@ import Testing
 @testable import ClasifyCore
 
 /// CLA-226 (Jason 21:31 JST 12-14): the dark state. CLA-455: hold does it now, in place of the Keep Screen On setting. With hold on, 20 s
-/// with no touch make the myPod screen dark; the first touch only lights it. Leaving the app
-/// lights it at once. The Mac never goes dark.
+/// with no touch make the myPod screen dark. CLA-461: only a touch on the hold switch lights it.
+/// Leaving the app lights it at once. The Mac never goes dark.
 @Suite struct BacklightTests {
     /// Focus track 2 plays on the phone; MENU went back to the Focus list at `at`. Hold on.
     func phoneOn(at: Double = 100) -> AppState {
@@ -104,16 +104,42 @@ import Testing
         #expect(!s.darkDue(at: 144.9) && s.darkDue(at: 145))
     }
 
-    @Test func anInputOnTheDarkScreenIsTakenAsTheWake() {
-        for input in [Action.select, .menu, .wheel(1), .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap, .setHold(false)] {
+    /// CLA-461 (Jason "build" 22:11 JST 12-31): in the dark a touch on the wheel, the center or the
+    /// screen does nothing: no light, no count (the padlock's blink), and no clock starts again.
+    @Test func anInputInTheDarkDoesNothing() {
+        for input in [Action.select, .menu, .wheel(1), .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap, .toggleShuffle,
+                      .flowTap(index: 0), .wheelFollow(turned: 30), .lockedTouch] {
             var s = phoneOn()
             send(&s, .tick, now: 110)
             send(&s, .tick, now: 120)
             let dark = s
+            #expect(dark.backlightDark)
             #expect(send(&s, input, now: 125).isEmpty, "\(input)")
-            #expect(!s.backlightDark && s.stack == dark.stack && s.top == dark.top && s.nowMode == dark.nowMode, "\(input)")
-            #expect(s.isPlaying == dark.isPlaying && s.current == dark.current && s.t == dark.t, "\(input)")
-            #expect(s.lastTouchAt == 125 && s.hold && s.lockedTouches == 0, "\(input)")  // CLA-455: also on the switch
+            #expect(s == dark, "\(input)")
+        }
+    }
+
+    /// The lock card, the headphones and the volume work in the dark, and it stays dark.
+    @Test func theLockCardWorksInTheDark() {
+        var s = phoneOn()
+        send(&s, .tick, now: 120)
+        send(&s, .transport(.playPause), now: 125)
+        #expect(s.backlightDark && !s.isPlaying)
+    }
+
+    /// No dark screen with hold off: hold goes off only with a light.
+    @Test func thereIsNoDarkWithHoldOff() {
+        var s = phoneOn()
+        send(&s, .tick, now: 120)
+        #expect(s.backlightDark)
+        var reset = s
+        send(&reset, .reset, now: 121)
+        #expect(!reset.backlightDark || reset.hold)
+        send(&s, .setHold(false), now: 125)
+        #expect(!s.backlightDark && !s.hold && s.lastTouchAt == 125)
+        for at in [145.0, 500, 5_000] {
+            send(&s, .tick, now: at)
+            #expect(!s.backlightDark)
         }
     }
 

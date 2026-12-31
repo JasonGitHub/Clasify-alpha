@@ -105,18 +105,17 @@ import Testing
     }
 
     /// CTO point 5: Keep Screen On's dark look and its wake do not touch the level. The dark
-    /// look is drawn from the dimmed screen; the first touch lights it at the same level.
+    /// look is drawn from the dimmed screen; the hold switch lights it at the same level (CLA-461).
     @Test func screenOnsDarkAndWakeKeepTheLevel() {
         var s = open()
         send(&s, .wheel(-10))
         s.hold = true
         s.backlightDark = true
         #expect(s.brightness == 50)
-        send(&s, .wheel(1))  // the first touch only lights the screen
-        #expect(!s.backlightDark && s.brightness == 50 && s.screenDim == 0.7)
-        s.backlightDark = true
+        send(&s, .wheel(1))  // the wheel is dead in the dark
+        #expect(s.backlightDark && s.brightness == 50 && s.screenDim == 0.7)
         send(&s, .wake)
-        #expect(!s.backlightDark && s.brightness == 50)
+        #expect(!s.backlightDark && s.brightness == 50 && s.screenDim == 0.7)
     }
 
     /// CTO on #968: Center does nothing on the Brightness screen (not a list, no row); Play,

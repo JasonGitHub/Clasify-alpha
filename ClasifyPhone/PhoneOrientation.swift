@@ -41,8 +41,8 @@ import UIKit
     static func turning(_ scene: UIWindowScene?) -> PhoneTurns {
         guard let store else { return .upright }
         // #1265: also wide only for the inner display's welcome and Access Is Off looks.
-        return PhoneScreen.turning(sidewaysAllowed: store.state.sidewaysAllowed, holdsWide: store.state.innerHoldsWide,
-                                   displayShortSide: displayShortSide(scene))
+        // CLA-461: with hold on a phone stays upright.
+        return PhoneScreen.turning(store.state, displayShortSide: displayShortSide(scene))
     }
 
     static func mask(_ scene: UIWindowScene?) -> PhoneMask {

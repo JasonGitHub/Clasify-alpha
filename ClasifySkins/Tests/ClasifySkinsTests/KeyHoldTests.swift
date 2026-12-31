@@ -17,6 +17,7 @@ import Testing
         #expect(ClickWheel.keyHoldTime == 0.8)
         #expect(Self.menuOnly == [.menu] && Self.both == [.menu, .center])
         #expect(ClickWheel.Zone.menu.holdAction == .holdHome && ClickWheel.Zone.center.holdAction == .holdCenter)
+        #expect(ClickWheel.holdKeys(center: true, held: true).isEmpty)  // CLA-461: the hold switch is on
         #expect(ClickWheel.Zone.play.holdAction == nil && ClickWheel.Zone.next.holdAction == nil && ClickWheel.Zone.prev.holdAction == nil)
     }
 

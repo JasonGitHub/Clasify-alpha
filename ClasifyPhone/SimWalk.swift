@@ -487,6 +487,17 @@ actor SimWalkCovers {
         await shot("side-k-turned-back")
         step("side end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
         await wait(1)
+        // CLA-461: with hold on the same request does not turn the app; after hold off it does.
+        send(.setHold(true))
+        await wait(0.5)
+        let turned = await turn(.landscapeRight, within: 2) { self.s.phoneScreen == .wide }
+        step("side hold stays upright", s.hold && !turned && !s.innerShows)
+        await shot("side-l-hold")
+        send(.setHold(false))
+        await wait(0.5)
+        step("side hold off turns", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
+        step("side hold end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
+        await wait(1)
         step("side back to main", await backToMain())
         send(.play)  // the walk below starts its own songs
         await wait(0.5)
@@ -606,9 +617,9 @@ actor SimWalkCovers {
     }
 
     /// Turns the app's scene to `orientations` (the same request a rotation lock change makes:
-    /// iOS asks the app's orientation mask) and waits up to 5 s for `done`. Any error iOS gives is
+    /// iOS asks the app's orientation mask) and waits up to `limit` seconds for `done`. Any error iOS gives is
     /// logged (fixed words and its code only).
-    private func turn(_ orientations: UIInterfaceOrientationMask, _ done: @escaping () -> Bool) async -> Bool {
+    private func turn(_ orientations: UIInterfaceOrientationMask, within limit: Double = 5, _ done: @escaping () -> Bool) async -> Bool {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
             PlayLog.shared.add("simwalk turn: no scene")
             return false
@@ -617,7 +628,7 @@ actor SimWalkCovers {
             let code = (error as NSError).code
             Task { @MainActor in PlayLog.shared.add("simwalk turn: refused, code \(code)") }
         }
-        let ok = await until(5, done)
+        let ok = await until(limit, done)
         PlayLog.shared.add("simwalk turn: \(orientations == .portrait ? "upright" : "on its side") "
                            + (ok ? "done" : "not done") + ", screen \(s.phoneScreen)")
         return ok

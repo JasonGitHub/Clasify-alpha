@@ -133,5 +133,9 @@ import Testing
         #expect(taps(start: nil).isEmpty)
         #expect(!ClickWheel.upAtLift(felt: false, given: false))
         #expect(!ClickWheel.upAtLift(felt: true, given: true))  // once per touch
+        // CLA-461: with hold on a press gives it, a turn does not.
+        #expect(ClickWheel.upAtLift(felt: true, given: false, held: true))
+        #expect(!ClickWheel.upAtLift(felt: true, given: false, held: true, turned: true))
+        #expect(ClickWheel.upAtLift(felt: true, given: false, turned: true))
     }
 }

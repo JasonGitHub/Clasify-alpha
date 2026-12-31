@@ -15,11 +15,21 @@ extension InnerSoundTests {
         #expect(p.finger([.setHold(true), .setHold(false)]) == Sound(clicks: 2, taps: 2))  // there and back in one touch
     }
 
-    @Test func aLockedControlMakesNoSound() {
+    /// CLA-461: with hold on a press on the wheel clicks and taps once, as with hold off, and does
+    /// nothing. A turn, a tap on the screen and, in the dark, every input are silent.
+    @Test func withHoldOnOnlyAPressOnTheLitWheelSounds() {
+        let presses: [Action] = [.select, .menu, .play, .next, .prev]
         let p = Phone(PocketSnapshotTests().phoneLibrary())
         _ = p.finger(.setHold(true))
-        #expect(p.finger([.select, .menu, .play, .next, .prev, .wheel(1), .wheel(1), .nowCoverTap, .toggleShuffle]) == Sound())
-        #expect(p.state.stack.count == 1)
+        let still = p.state
+        for press in presses { #expect(p.finger(press) == Sound(clicks: 1, taps: 1), "\(press)") }
+        #expect(p.finger([.wheel(1), .wheel(1), .wheelFollow(turned: 40), .nowCoverTap, .toggleShuffle, .cycleRepeat]) == Sound())
+        #expect(p.state.stack == still.stack && p.state.isPlaying == still.isPlaying && p.state.shuffle == still.shuffle)
+        var dark = still
+        dark.backlightDark = true
+        let asleep = Phone(dark)
+        #expect(asleep.finger(presses + [.wheel(1), .nowCoverTap]) == Sound())
+        #expect(asleep.state.backlightDark && asleep.state.hold)
     }
 
     @Test func theSwitchFollowsClickerAndHaptics() {

@@ -1,6 +1,6 @@
 /// CLA-226 (Jason 21:31 JST 12-14): the iPhone only; CLA-455: hold does it now, in place of the
 /// Stay On setting. With hold on, the myPod screen goes dark after `darkAfter` seconds with no touch, while the phone stays awake
-/// (`keepAwake(at:)`) and the app is in front. The first touch only lights it (`.wake`).
+/// (`keepAwake(at:)`) and the app is in front. CLA-461: only a touch on the hold switch lights it (`.wake`).
 extension AppState {
     /// Seconds with no touch before the screen goes dark.
     public static let darkAfter = 20.0

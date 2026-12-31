@@ -10,6 +10,19 @@ extension Action {
     }
 }
 
+extension AppState {
+    /// CLA-461: with hold on, `action` makes no click and no tap. A press on the wheel or the center
+    /// on the lit screen sounds and feels as with hold off, and does nothing. The album screen has no
+    /// wheel: a press there comes from the screen.
+    public func holdMutes(_ action: Action) -> Bool {
+        guard hold else { return false }
+        switch action {
+        case .select, .menu, .play, .next, .prev: return backlightDark || innerShows
+        default: return true
+        }
+    }
+}
+
 /// CLA-455: hold on the iPhone. A touch on a locked control does nothing and counts once, also
 /// when it is a long turn, a hold, or a press that SwiftUI sends after the lift. The phone shell
 /// (`PhoneModel`) asks the gate for each input of the skin.
