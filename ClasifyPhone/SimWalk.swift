@@ -39,6 +39,48 @@ enum SimWalk {
     }
 }
 
+/// The CPU time that the Mac and this app have used so far (a Simulator app is a process of the Mac).
+struct SimWalkCPU {
+    private let at = ContinuousClock.now
+    /// Ticks of all cores: user, system, idle, nice. Nil when the system gives none.
+    private let mac = Self.ticks()
+    private let app = Self.appSeconds()
+
+    /// The use since this was made, both in percent of all cores.
+    var since: String {
+        let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
+        let wall = (ContinuousClock.now - at) / .seconds(1)
+        var load = [0.0, 0, 0]
+        getloadavg(&load, 3)
+        var busy = "not known"
+        if let old = mac, let new = Self.ticks() {
+            let used = zip(new, old).map { Double($0 &- $1) }  // the counters can wrap
+            let all = used.reduce(0, +)
+            if all > 0 { busy = "\(Int(100 * (all - used[2]) / all)) %" }
+        }
+        let own = Int(100 * (Self.appSeconds() - app) / (wall * cores))
+        return "; CPU since then, of \(Int(cores)) cores: Mac \(busy), this app \(own) %, load \(Int(load[0]))"
+    }
+
+    private static let host = mach_host_self()  // asked for once: each call adds a reference to the port
+
+    private static func ticks() -> [UInt32]? {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count) }
+        }
+        let t = info.cpu_ticks
+        return result == KERN_SUCCESS ? [t.0, t.1, t.2, t.3] : nil
+    }
+
+    private static func appSeconds() -> Double {
+        var use = rusage()
+        getrusage(RUSAGE_SELF, &use)
+        return [use.ru_utime, use.ru_stime].reduce(0) { $0 + Double($1.tv_sec) + Double($1.tv_usec) / 1e6 }
+    }
+}
+
 /// JPEG bytes for a cover address: the size in its last part ("1200x1200bb.jpg"), a noise
 /// picture tinted per album, so the bytes are near a real cover's (hundreds of KB at 1200).
 actor SimWalkCovers {
@@ -621,22 +663,24 @@ actor SimWalkCovers {
 
     /// #1495 (report only): the quiet reads are utility tasks. On #1490 (run 52466645252, attempt 2)
     /// none of them ended for 64 s, and no line said why. Every 0.5 s this starts an empty utility
-    /// task. One that has not run after 2 s gives a line, then one every 10 s, and a line when it runs.
+    /// task. One that has not run after 2 s gives a line, then one after 5 s and every 10 s, and a line
+    /// when it runs. From 5 s on the line says who used the Mac's CPU since the task started (CLA-421).
     private func watchUtility() {
         Task { @MainActor in
             for n in 1... {
-                let asked = Date()
+                let asked = Date(), cpu = SimWalkCPU()
                 var next = 2.0
                 Task.detached(priority: .utility) { Self.utilityRan.store(n, ordering: .relaxed) }
                 while Self.utilityRan.load(ordering: .relaxed) < n {
                     await wait(0.1)
                     let late = Date().timeIntervalSince(asked)
                     if late >= next {
-                        PlayLog.shared.add("simwalk utility: a task has not run for \(Int(late)) s")
-                        next = late + 10
+                        PlayLog.shared.add("simwalk utility: a task has not run for \(Int(late)) s\(late < 5 ? "" : cpu.since)")
+                        next = late < 5 ? 5 : late + 10
                     }
                 }
-                if next > 2 { PlayLog.shared.add("simwalk utility: the task ran after \(Int(Date().timeIntervalSince(asked) * 1000)) ms") }
+                let took = Date().timeIntervalSince(asked)
+                if next > 2 { PlayLog.shared.add("simwalk utility: the task ran after \(Int(took * 1000)) ms\(took < 5 ? "" : cpu.since)") }
                 await wait(0.5)
             }
         }
