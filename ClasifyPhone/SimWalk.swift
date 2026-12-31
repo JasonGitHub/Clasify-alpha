@@ -65,10 +65,11 @@ actor SimWalkCovers {
         let tileSide = 128
         var pixels = [UInt8](repeating: 255, count: tileSide * tileSide * 4)
         var seed = UInt32(truncatingIfNeeded: 2_654_435_761 &* (tint + 1))
-        let base = SimWalkMoves.tint(tint) ?? (UInt8(truncatingIfNeeded: tint * 47), UInt8(truncatingIfNeeded: tint * 91), UInt8(truncatingIfNeeded: tint * 13))
+        let flat = SimWalkMoves.tint(tint), shift: UInt32 = flat == nil ? 26 : 27  // asked once, not for each pixel
+        let base = flat ?? (UInt8(truncatingIfNeeded: tint * 47), UInt8(truncatingIfNeeded: tint * 91), UInt8(truncatingIfNeeded: tint * 13))
         for i in stride(from: 0, to: pixels.count, by: 4) {
             seed = seed &* 1_664_525 &+ 1_013_904_223
-            let n = UInt8(truncatingIfNeeded: seed >> (SimWalkMoves.tint(tint) == nil ? 26 : 27))  // 0...63, or 0...31
+            let n = UInt8(truncatingIfNeeded: seed >> shift)  // 0...63, or 0...31
             pixels[i] = base.0 &+ n; pixels[i + 1] = base.1 &+ n; pixels[i + 2] = base.2 &+ n
         }
         let space = CGColorSpaceCreateDeviceRGB()
@@ -81,7 +82,7 @@ actor SimWalkCovers {
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)
         else { return nil }
         context.draw(tile, in: CGRect(x: 0, y: 0, width: tileSide, height: tileSide), byTiling: true)
-        if SimWalkMoves.tint(tint) != nil {  // a white line down the middle: the film shows where the pan is
+        if flat != nil {  // a white line down the middle: the film shows where the pan is
             context.setFillColor(CGColor(gray: 1, alpha: 1))
             context.fill(CGRect(x: side / 2 - side / 80, y: 0, width: side / 40, height: side))
         }
