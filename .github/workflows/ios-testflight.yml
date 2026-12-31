@@ -35,10 +35,10 @@ jobs:
       ARCHIVE: myPod.xcarchive
       BUILD_NUMBER: ${{ github.run_number }}
       # The App Store has version 0.1 (build 86, released 2026-12-16), so new uploads need a higher
-      # version. Jason picked 0.5 (2026-12-28 21:06 JST); 0.5 is frozen as release/0.5 and main was 0.6 (his OK 19:11 JST 2026-12-29); main is 1.0 since 2026-12-31 (his card 18:58 JST), so new builds show first in TestFlight. The target says 1.0. Keep it the same as
+      # version. Jason picked 0.5 (2026-12-28 21:06 JST); 0.5 is frozen as release/0.5 and main was 0.6 (his OK 19:11 JST 2026-12-29); main is 1.0 since 2026-12-31 (his card 18:58 JST), so new builds show first in TestFlight; 1.0 (build 216, release/1.0) went to App Review 22:05 JST 2026-12-31, so main is 1.1 (his word 22:11 JST). The target says 1.0. Keep it the same as
       # APP_VERSION in ios-beta-review.yml. A branch release/<version> must say its own version here,
       # and main must say a higher one after a freeze (the step "Check the lane" tests the branch).
-      APP_VERSION: "1.0"
+      APP_VERSION: "1.1"
       TEAM_ID: 6GDHV9227A
       # The store build's compile flag: empty for a normal build (the Click lab stays in).
       STORE_FLAG: ${{ inputs.store && 'PHONE_STORE' || '' }}
