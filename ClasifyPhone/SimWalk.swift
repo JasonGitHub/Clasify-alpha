@@ -482,20 +482,28 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk side: upright screen \(s.phoneScreen), top \(s.top.screen)")
         await wait(1)
         await shot("side-j-upright")
-        step("side turn back", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerLook == .albums })
+        await sounds("turn on the side", clicks: 0, taps: 1) {  // CLA-462: the light tap, no click
+            self.step("side turn back", await self.turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerLook == .albums })
+        }
         await wait(1)
         await shot("side-k-turned-back")
-        step("side end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
+        await sounds("turn upright", clicks: 0, taps: 1) {
+            self.step("side end upright", await self.turn(.portrait) { self.s.phoneScreen != .wide })
+        }
         await wait(1)
         // CLA-461: with hold on the same request does not turn the app; after hold off it does.
         send(.setHold(true))
         await wait(0.5)
-        let turned = await turn(.landscapeRight, within: 2) { self.s.phoneScreen == .wide }
-        step("side hold stays upright", s.hold && !turned && !s.innerShows)
+        await sounds("turn with hold on", clicks: 0, taps: 0) {
+            let turned = await self.turn(.landscapeRight, within: 2) { self.s.phoneScreen == .wide }
+            self.step("side hold stays upright", self.s.hold && !turned && !self.s.innerShows)
+        }
         await shot("side-l-hold")
         send(.setHold(false))
         await wait(0.5)
-        step("side hold off turns", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
+        await sounds("turn after hold off", clicks: 0, taps: 1) {
+            self.step("side hold off turns", await self.turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
+        }
         step("side hold end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
         await wait(1)
         step("side back to main", await backToMain())
