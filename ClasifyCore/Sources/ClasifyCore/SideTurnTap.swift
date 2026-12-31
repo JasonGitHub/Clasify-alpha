@@ -10,6 +10,8 @@ public struct SideTurnTap: Sendable, Equatable {
     private var allowed = false
     /// When the app last came to the front or was last allowed to turn, the later one.
     private var since = 0.0
+    /// The side the app was last turned to, as iOS names it; `.none` when upright or not known.
+    private var way: InnerTurn = .none
 
     public init() {}
 
@@ -30,7 +32,20 @@ public struct SideTurnTap: Sendable, Equatable {
     public func taps(from old: PhoneScreen, in state: AppState, display: DisplayKind, at now: Double) -> Bool {
         guard display == .phone, (old == .wide) != (state.phoneScreen == .wide) else { return false }
         guard state.phoneScreen != .wide || state.innerShows else { return false }
-        return front && allowed && !state.hold && now >= since + Self.settle
+        return settled(state, at: now)
+    }
+
+    /// CLA-463: the app is turned to `new` now (`.left`, `.right`, or `.none` for upright). Whether that
+    /// is a flip from one side to the other that taps: the window keeps its shape, so `taps` never sees it.
+    public mutating func flips(to new: InnerTurn, in state: AppState, display: DisplayKind, at now: Double) -> Bool {
+        let old = way
+        way = new
+        guard display == .phone, old != .none, new != .none, old != new, state.innerShows else { return false }
+        return settled(state, at: now)
+    }
+
+    private func settled(_ state: AppState, at now: Double) -> Bool {
+        front && allowed && !state.hold && now >= since + Self.settle
     }
 
     /// The turn has ended: the tap still comes only with the app in front.

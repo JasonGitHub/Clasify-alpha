@@ -487,6 +487,15 @@ actor SimWalkCovers {
         }
         await wait(1)
         await shot("side-k-turned-back")
+        // CLA-463: from one side to the other: the window's size stays, one light tap.
+        await sounds("flip side to side", clicks: 0, taps: 1) {
+            self.step("side flip", await self.turn(.landscapeLeft) { self.way == .landscapeLeft && self.s.phoneScreen == .wide })
+        }
+        await wait(1)
+        await sounds("flip back", clicks: 0, taps: 1) {
+            self.step("side flip back", await self.turn(.landscapeRight) { self.way == .landscapeRight && self.s.phoneScreen == .wide })
+        }
+        await wait(1)
         await sounds("turn upright", clicks: 0, taps: 1) {
             self.step("side end upright", await self.turn(.portrait) { self.s.phoneScreen != .wide })
         }
@@ -622,6 +631,11 @@ actor SimWalkCovers {
     /// The strip at rest with album `index` in the middle.
     private func innerAtRest(_ index: Int) -> Bool {
         s.innerIndex == index && s.inner.drag == nil && s.inner.glide.map { abs($0.pos(at: Date().timeIntervalSinceReferenceDate) - $0.target) < 0.01 } ?? true
+    }
+
+    /// The way iOS shows the app's scene now.
+    private var way: UIInterfaceOrientation? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.effectiveGeometry.interfaceOrientation
     }
 
     /// Turns the app's scene to `orientations` (the same request a rotation lock change makes:
