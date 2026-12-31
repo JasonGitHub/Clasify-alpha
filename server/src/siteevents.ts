@@ -30,14 +30,19 @@ export const posthogHost = "https://us.i.posthog.com/batch/";
 /** The longest a send may take. It runs after the answer, so no page waits for it. */
 export const sendTimeout = 3_000;
 
+/** An empty user agent, or one that names a tool, a headless browser, a crawler or a monitor. */
+export function toolAgent(ua: string | null): boolean {
+  const text = (ua ?? "").trim();
+  return !text || /curl|wget|python|go-http|headless|bot|crawl|spider|preview|scanner|watch|monitor|\(compatible;/i.test(text);
+}
+
 /**
  * Step 1 of the fixed bot test (memory "bot-test", Jason 11-25): a user agent that is empty, a tool,
  * headless, a crawler or monitor, a "(compatible; ...)" tool, or a very old Apple OS.
  */
 export function badAgent(ua: string | null): boolean {
   const text = (ua ?? "").trim();
-  if (!text) return true;
-  if (/curl|wget|python|go-http|headless|bot|crawl|spider|preview|scanner|watch|monitor|\(compatible;/i.test(text)) return true;
+  if (toolAgent(text)) return true;
   if (/iPhone OS 1[0-5]_/.test(text)) return true;
   if (/Mac OS X 10_1[0-4](_|\))/.test(text)) return true;
   return false;
