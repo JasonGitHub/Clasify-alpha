@@ -83,6 +83,13 @@ enum MovesTest {
         expect("the menu comes in from grey", checkStart(start { mix([210, 210, 210], red, $0 / 0.1) }), ok: true)
         expect("iOS brings the app in slowly", checkStart(start { mix([0, 0, 0], red, 0.7 + $0) }), ok: true)
         expect("no cover for a while", checkStart(start { mix([210, 210, 210], red, $0 / 1.4) }), ok: false, says: "no cover shows until")
+        // A grey box that holds, with no white line, is no cover (Codex on #1517).
+        expect("a grey box for a second", checkStart(start { mix([210, 210, 210], red, ($0 - 1) / 0.6) }.map { shot in
+            var shot = shot; if shot.t < 1 { shot.line = nil }; return shot
+        }), ok: false, says: "no cover shows until")
+        expect("a grey box for a moment", checkStart(start { mix([210, 210, 210], red, ($0 - 0.3) / 0.6) }.map { shot in
+            var shot = shot; if shot.t < 0.3 { shot.line = nil }; return shot
+        }), ok: true)
         expect("few frames", checkStart(start({ _ in red }, every: 0.5)), ok: false, says: "NOT CHECKED")
 
         let good = songs().enumerated().map { i, s in var s = s; s.n = i; return s }

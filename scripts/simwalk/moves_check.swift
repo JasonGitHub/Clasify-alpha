@@ -126,6 +126,11 @@ func checkStart(_ all: [Shot]) -> Report {
         }
         if bare.t - first.t > Limit.bare { r.fault("no cover shows until \(f(bare.t - first.t)) s", bare) }
     }
+    // Each cover of the walk has a white line, so a color that holds with none is an empty box.
+    // Under half of the frames: the start of the fade can still count as the box's color.
+    if let one = covers.first, shots[one.from...one.to].filter({ $0.line != nil }).count * 2 < one.to - one.from + 1, shots[one.to].t - first.t > Limit.bare {
+        r.fault("no cover shows until \(f(shots[one.to].t - first.t)) s, only a color with no line", shots[one.to])
+    }
     for (k, (p, q)) in zip(covers, covers.dropFirst()).enumerated() {
         let way = shots[p.to...q.from], at = f(shots[p.to].t - first.t), length = distance(p.color, q.color)
         if length < Limit.color * 1.5 {
