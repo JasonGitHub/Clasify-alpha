@@ -59,6 +59,10 @@ public enum Action: Equatable, Sendable {
     /// CLA-226: a finger came down anywhere on the lit phone screen, on a control or not. It
     /// starts the 20 s to dark again and does nothing else.
     case touchDown
+    /// CLA-455: the hold switch on the iPhone's body reached On (true) or Off (false). The phone only.
+    case setHold(Bool)
+    /// CLA-455: a touch came on a control while hold is on (`HoldGate`): it only counts.
+    case lockedTouch
     /// CLA-226: the app left the front (Control Center, a call, the app switcher, the lock) and
     /// came back. Leaving lights the screen; coming back starts the 20 s again.
     case appInactive, appActive

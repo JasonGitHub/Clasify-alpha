@@ -139,9 +139,7 @@ enum Labels {
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
         case .darkMode: return RowText(label: "Dark Mode", value: state.darkMode.rawValue)
-        // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off. CLA-373: "Stay On" in the Screen group.
-        case .keepScreenOn:
-            return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
+        case .holdSwitch: return RowText(label: "Hold Switch", value: state.holdSwitchShown ? "Show" : "Hide")  // CLA-455
         case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
         case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
         case .bodies: return RowText(label: "Body", value: state.bodyBuild.title, opens: true)  // CLA-408, the phone only

@@ -30,7 +30,7 @@ import Testing
     }
 
     @Test func darkModeIsTheFirstScreenRowAndColorIsGone() {
-        #expect(rows(phone()) == [.darkMode, .brightness, .keepScreenOn])
+        #expect(rows(phone()) == [.darkMode, .brightness])
     }
 
     @Test func centerGoesAutoOnOffAndBack() {

@@ -107,7 +107,7 @@ extension PocketSnapshotTests {
     func theDarkLookStaysOnTheScreen(name: String) throws {
         let phone = try #require(Self.buildPhones.first { $0.name == name })
         var lit = darkModePhone(sel: 1)
-        lit.keepScreenOn = true
+        lit.hold = true
         var dark = lit
         dark.backlightDark = true
         for build in BodyBuild.allCases {

@@ -42,6 +42,9 @@ struct ClickWheel: View {
     /// CLA-248: which part of the ring each key presses. The iPhone passes `.quarters`; the Mac
     /// keeps the mockup's label rectangles.
     var pressAreas = PressAreas.labels
+    /// CLA-455: hold is on: the iPhone's wheel stays flat under a finger, with no shade, no lean and
+    /// no smaller center. Hold that comes on under a finger takes the look away as a lift does.
+    var locked = false
 
     /// CLA-248 (Jason 13:57 JST 12-13, iPhone only): the label rectangles of the mockup, or the
     /// whole ring in 4 quarters around the labels. A value the phone sets, so the press math has
@@ -159,8 +162,9 @@ struct ClickWheel: View {
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
         flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean(), holdsCenter: Bool = false,
-        centerLight: Bool = false
+        centerLight: Bool = false, locked: Bool = false
     ) {
+        self.locked = locked
         self.centerLight = centerLight
         self.holdsCenter = holdsCenter
         self.flat = flat
@@ -373,11 +377,15 @@ struct ClickWheel: View {
     /// The wheel, its labels, the lights and the center. CLA-229: the iPhone's leans as one piece.
     @ViewBuilder private var face: some View {
         if flat != nil {
-            parts.modifier(WheelTilt(lean: lean, perspective: Flat.perspective * wheelSize / Flat.mockWheel))
+            parts.modifier(WheelTilt(lean: shownLean, perspective: Flat.perspective * wheelSize / Flat.mockWheel))
+                .animation(locked ? Flat.release : Flat.down, value: locked)
         } else {
             parts
         }
     }
+
+    /// The lean as drawn: at rest while hold is on.
+    private var shownLean: Lean { locked ? lean.rest : lean }
 
     private var parts: some View {
         ZStack(alignment: .topLeading) {
@@ -404,8 +412,8 @@ struct ClickWheel: View {
             if let flat {
                 // CLA-239 (Jason 00:22 JST 12-13): over the labels, so MENU and the icons darken
                 // with the ring; under the finger dot and the center.
-                WheelShade(wheel: flat.top, center: lean.pressSpot, size: wheelSize, strength: lean.press)
-                WheelShade(wheel: flat.top, turn: true, center: lean.turnSpot, size: wheelSize, strength: lean.turn)
+                WheelShade(wheel: flat.top, center: shownLean.pressSpot, size: wheelSize, strength: shownLean.press)
+                WheelShade(wheel: flat.top, turn: true, center: shownLean.turnSpot, size: wheelSize, strength: shownLean.turn)
             }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
@@ -457,7 +465,7 @@ struct ClickWheel: View {
     /// Card BL's flat center, its thin ring and its top line. CLA-202: the iPhone's is one color.
     @ViewBuilder private var center: some View {
         if let flat {
-            FlatCenter(flat: flat, wheelSize: wheelSize, radius: buttonRadius, down: pressed == .center,
+            FlatCenter(flat: flat, wheelSize: wheelSize, radius: buttonRadius, down: pressed == .center && !locked,
                        glowFrom: glowFrom, centerLight: centerLight)
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
         } else {

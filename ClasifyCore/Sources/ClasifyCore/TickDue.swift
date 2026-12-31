@@ -35,7 +35,7 @@ extension AppState {
         let holdDone = coverFlowHoldEnd.map { now >= $0 } ?? false  // CLA-335: 3 s for the All list
         // The iPhone's idle jump to Now Playing.
         let idleDone = idleNowDue(at: now)
-        // CLA-226: Keep Screen On goes dark, or lights when it may no longer stay dark.
+        // CLA-226: with hold on the screen goes dark, or lights when it may no longer stay dark.
         let darkDone = darkDue(at: now) || litDue(at: now)
         // CLA-338: an early Play waited its longest for the last run's song.
         let resumeDone = resumePlayDue(at: now)

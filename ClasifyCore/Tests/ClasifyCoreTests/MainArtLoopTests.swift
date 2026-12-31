@@ -98,11 +98,11 @@ import Testing
     @Test func theSetStaysWhileTheScreenIsDark() {
         var s = appleMenu(albums: 12)
         s.platform = .phone
-        s.keepScreenOn = true
+        s.hold = true
         s.backlightDark = true
         let first = covers(s.mainArt), start = s.artSetAt, due = s.artLoopUntil
         tick(&s, at: due + 0.1)
-        #expect(s.backlightDark)  // still dark: the setting is On and the app in front
+        #expect(s.backlightDark)  // still dark: hold is on and the app in front
         #expect(covers(s.mainArt) == first && s.artSetAt == start)
         #expect(abs(s.artLoopUntil - (due + Self.period)) < 1e-6)  // checked again a loop later
         s.backlightDark = false  // lit

@@ -151,7 +151,9 @@ public struct PocketSkin: View {
     /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
     private var phoneBody: some View {
         let parts = BuildParts.of(state.shownBuild, custom: state.custom)  // CLA-408
-        return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts) {
+        // CLA-455: straight to the store, not through `input`: its click and its tap are not made here.
+        let hold = state.features.holdSwitch && state.holdSwitchShown ? HoldSwitch.Setting(on: state.hold) { send(.setHold($0)) } : nil
+        return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts, hold: hold) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
             // so Screen On's dark copy is drawn from the dimmed screen.
@@ -169,7 +171,7 @@ public struct PocketSkin: View {
                 // Classic feel (Designer 2): the play mark's bottom stays 17 wheel units above the wheel's bottom.
                 labelSpots: ClickWheel.labelSpots(size: side).merging([.play: CGPoint(x: side / 2, y: (ClickWheel.size - 17 - 9.6 * ClickWheel.Flat.glyphScale / 2) * side / ClickWheel.size)]) { $1 },
                 flat: state.features.bodyBuild ? .phone(parts: parts) : .phone(color: state.wheelColor), pressAreas: .quarters, holdsCenter: state.centerHoldAdds,  // CLA-248; #809
-                centerLight: Self.centerLight(on: state.top.screen))
+                centerLight: Self.centerLight(on: state.top.screen), locked: state.hold)
         }
         .environment(\.firstRunOpening, opening)
         .modifier(PhonePalette(state: state))
@@ -340,6 +342,12 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
+    /// CLA-455: the hold switch. Its one click comes with its tap when hold really changed
+    /// (`Store.onHoldChange`), so never here too.
+    static func isHold(_ action: Action) -> Bool {
+        if case .setHold = action { return true }
+        return false
+    }
     /// CLA-306 (Jason 11:16 and 12:08 JST 12-15): a Cover Flow finger move or lift. It makes no
     /// click sound; the click and tap per cover come from the store (`onFlowTick`).
     static func fingerMoves(_ action: Action) -> Bool {
@@ -360,7 +368,7 @@ public struct PocketSkin: View {
     /// that repeats, an input count (CLA-97), a cover tap's second step (CLA-257) and a Cover
     /// Flow finger move (CLA-306) do not. A tap on a cover (`.flowTap`) is a press and clicks.
     static func clicks(_ action: Action) -> Bool {
-        !repeats(action) && !counts(action) && !followsTap(action) && !fingerMoves(action)
+        !repeats(action) && !counts(action) && !followsTap(action) && !fingerMoves(action) && !isHold(action)
     }
 
     /// CLA-336 (Jason "Ok" 15:43 JST 12-15): a tap on a side Cover Flow cover does not click
@@ -380,7 +388,8 @@ public struct PocketSkin: View {
     /// (`Store.onFlowTick`).
     public static func clicksOnInput(_ action: Action, in state: AppState,
                                      at now: Double = Date.timeIntervalSinceReferenceDate) -> Bool {
-        state.clicker && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
+        // CLA-455: with hold on, a touch on a locked control is silent.
+        state.clicker && !state.hold && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
     }
 
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
