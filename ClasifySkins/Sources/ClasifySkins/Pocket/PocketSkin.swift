@@ -151,7 +151,9 @@ public struct PocketSkin: View {
     /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
     private var phoneBody: some View {
         let parts = BuildParts.of(state.shownBuild, custom: state.custom)  // CLA-408
-        return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts) {
+        // CLA-455: straight to the store, not through `input`: its click and its tap are not made here.
+        let hold = state.features.holdSwitch && state.holdSwitchShown ? HoldSwitch.Setting(on: state.hold) { send(.setHold($0)) } : nil
+        return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts, hold: hold) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
             // so Screen On's dark copy is drawn from the dimmed screen.
