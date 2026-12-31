@@ -268,6 +268,14 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     expect(raw["../public/iphone/scene.js"]).not.toContain('style="');  // the CSP blocks it, also from innerHTML
   });
 
+  it("the iPhone page, not the guide, sends its visit to the API, and the CSP lets it", () => {
+    const block = headers.split(/\n(?=\S)/).find((b) => b.startsWith("/iphone/*\n"));
+    expect(block).toMatch(/connect-src 'self' https:\/\/api\.getmypod\.app /);
+    const tag = '<script type="module" src="/iphone/visit.js"></script>';
+    expect(pages.filter(([, html]) => html.includes(tag)).map(([path]) => path)).toEqual(["/iphone/"]);
+    expect(raw["../public/iphone/visit.js"]).toContain('sendSiteEvent(apiBase(location.hostname) + visitPath, { page: "iphone", link: from });');
+  });
+
   it("every store button opens our app, and no page names the iPhone price (Jason 22:32 JST 12-30: it changes)", () => {
     for (const [path, html] of pages) {
       const links = [...html.matchAll(/href="(https:\/\/apps\.apple\.com[^"]*)"/g)].map((m) => m[1]);

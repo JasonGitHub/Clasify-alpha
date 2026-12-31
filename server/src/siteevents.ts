@@ -14,7 +14,7 @@ import { network } from "./vote";
 export type SiteEventName = "site_visit" | "link_open" | "download_pressed" | "join_page_opened" | "stripe_opened" | "buy_pressed";
 
 /** The pages that send `site_visit`. */
-export const sitePages = ["beta", "home", "activate", "launch"] as const;
+export const sitePages = ["beta", "home", "activate", "launch", "iphone"] as const;
 
 /** Events per network per kind per UTC day. Past it, the event is dropped. */
 export const perNetworkDay: Record<SiteEventName, number> = {

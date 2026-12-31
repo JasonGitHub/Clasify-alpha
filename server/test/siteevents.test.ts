@@ -171,18 +171,18 @@ describe("sendSiteEvent", () => {
 });
 
 describe("site_visit", () => {
-  it("takes only the four pages, and a link only when it was opened today's way", async () => {
+  it("takes only the five pages, and a link only when it was opened today's way", async () => {
     expect(await siteVisit(on, ask(), { page: "admin" }, deps())).toBe("bad");
     expect(await siteVisit(on, ask(), {}, deps())).toBe("bad");
     expect(sent).toHaveLength(0);
     await countLinkOpen(env.DB, "hn", "192.0.2.50", clock, sha256, token);
-    for (const page of ["beta", "home", "activate", "launch"]) expect(await siteVisit(on, ask(), { page, link: "hn" }, deps())).toBe("sent");
+    for (const page of ["beta", "home", "activate", "launch", "iphone"]) expect(await siteVisit(on, ask(), { page, link: "hn" }, deps())).toBe("sent");
     expect(await siteVisit(on, ask(iphone, "198.51.100.9", "US"), { page: "beta", link: "r/neveropened" }, deps())).toBe("sent");
     expect(await siteVisit(on, ask(windows, "198.51.100.10", "DE"), { page: "beta", link: "<script>" }, deps())).toBe("sent");
     const all = props().map(({ distinct_id: _, ...p }) => p);
     expect(all[0]).toEqual({ $process_person_profile: false, $geoip_disable: true, page: "beta", link: "hn", device: "mac", country: "JP" });
-    expect(all.map((p) => p.page)).toEqual(["beta", "home", "activate", "launch", "beta", "beta"]);
-    expect(all.slice(4).map((p) => [p.link, p.device, p.country])).toEqual([["direct", "phone", "US"], ["direct", "other", "DE"]]);
+    expect(all.map((p) => p.page)).toEqual(["beta", "home", "activate", "launch", "iphone", "beta", "beta"]);
+    expect(all.slice(5).map((p) => [p.link, p.device, p.country])).toEqual([["direct", "phone", "US"], ["direct", "other", "DE"]]);
   });
 });
 
