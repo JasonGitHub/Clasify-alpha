@@ -65,7 +65,7 @@ import Testing
     @Test func eachBuildsWheelReadsItsParts() {
         let flats = Self.finished.map { ClickWheel.Flat.phone(parts: .of($0)) }
         #expect(flats.map(\.flush) == [false, false, true, true, true])
-        #expect(flats.map(\.metal) == [nil, nil, .black, .silver, .silver])
+        #expect(flats.map(\.centerPart) == [.built, .built, .graphite, .silver, .silver])
         #expect(flats.map(\.hint) == [.white, .white, .white, .blue, .white], "only the white wheel has blue hints")
         for color in WheelColor.allCases {  // today's wheels keep today's drawing
             let flat = ClickWheel.Flat.phone(color: color)
