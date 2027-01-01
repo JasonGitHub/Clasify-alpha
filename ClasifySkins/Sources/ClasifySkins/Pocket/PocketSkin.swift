@@ -351,8 +351,8 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
-    /// CLA-455: the hold switch. Its one click comes with its tap when hold really changed
-    /// (`Store.onHoldChange`), so never here too.
+    /// CLA-455: the hold switch. It never clicks (CLA-468); its tap comes when hold really changed
+    /// (`Store.onHoldChange`).
     static func isHold(_ action: Action) -> Bool {
         if case .setHold = action { return true }
         return false

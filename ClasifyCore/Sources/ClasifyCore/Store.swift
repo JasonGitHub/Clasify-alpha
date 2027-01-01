@@ -240,8 +240,8 @@ public final class Store {
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
-    /// CLA-455: the hold switch reached On or Off, once per change. The phone makes one click and
-    /// one press tap here; the skin does not click it (`PocketSkin.clicks`).
+    /// CLA-455: the hold switch reached On or Off, once per change. The phone makes one
+    /// press tap here and no click (CLA-468); the skin does not click it (`PocketSkin.clicks`).
     @ObservationIgnored public var onHoldChange: (@MainActor () -> Void)?
     /// CLA-306: the running coast's steps (`.flowSteps`), and when the last finger step ticked.
     /// CLA-306: called on each move of the middle cover by a finger or a coast step (no cap),

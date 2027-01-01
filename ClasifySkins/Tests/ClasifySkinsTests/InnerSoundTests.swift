@@ -42,9 +42,8 @@ import Testing
             // As `PhoneHaptics.flowTick` and `step`: the click with the Clicker on, the tap at Light.
             store.onFlowTick = { [unowned self] in step() }
             store.onWheelStep = { [unowned self] in step() }
-            // CLA-455, as `PhoneModel.holdChanged`: one click by the Clicker, one press tap by Haptics.
+            // CLA-455, as `PhoneModel.holdChanged`: one press tap by Haptics, no click (CLA-468).
             store.onHoldChange = { [unowned self] in
-                if store.state.clicker { sound.clicks += 1 }
                 if HapticFeel.feel(.press, at: store.state.haptics) != nil { sound.taps += 1 }
             }
         }
