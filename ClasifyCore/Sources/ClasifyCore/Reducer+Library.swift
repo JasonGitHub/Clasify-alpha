@@ -323,8 +323,7 @@ extension ReducerRun {
             // Card BM, change 258: back from System Settings, Access is off checks again. With
             // access, setup goes on as after Allow; still none, the screen stays as it is.
             if top.screen == .accessOff && !s.restoring {
-                s.authAttempt += 1; s.restoring = true
-                fx.append(.restoreSession(token: s.authAttempt))
+                restore()
                 return
             }
             refreshShown()
