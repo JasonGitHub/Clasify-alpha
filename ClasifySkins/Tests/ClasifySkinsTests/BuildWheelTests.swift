@@ -65,11 +65,11 @@ import Testing
     @Test func eachBuildsWheelReadsItsParts() {
         let flats = Self.finished.map { ClickWheel.Flat.phone(parts: .of($0)) }
         #expect(flats.map(\.flush) == [false, false, true, true, true])
-        #expect(flats.map(\.metal) == [nil, nil, .black, .silver, .silver])
+        #expect(flats.map(\.centerPart) == [.built, .built, .graphite, .silver, .silver])
         #expect(flats.map(\.hint) == [.white, .white, .white, .blue, .white], "only the white wheel has blue hints")
         for color in WheelColor.allCases {  // today's wheels keep today's drawing
             let flat = ClickWheel.Flat.phone(color: color)
-            #expect(!flat.flush && flat.metal == nil && flat.hint == .white, "\(color)")
+            #expect(!flat.flush && flat.centerPart == .built && flat.hint == .white, "\(color)")
         }
         #expect(flats.map(\.top) == [0x242424, 0xa11d1a, 0x202123, 0xffffff, 0x202123])  // CLA-444: the shade's color
         // The two sides of luminance 0.6: grey 202 is 0.599, grey 203 is 0.606.
@@ -268,7 +268,7 @@ import Testing
         ]
         for (parts, top, bottom, marks) in builds {
             let flat = ClickWheel.Flat.phone(parts: parts), name = String(top, radix: 16)
-            #expect(flat.label == Color(hex: marks) && flat.metal == nil && parts.shell == .black && parts.border == .built, "\(name)")
+            #expect(flat.label == Color(hex: marks) && flat.centerPart == .built && parts.shell == .black && parts.border == .built, "\(name)")
             #expect(try draw(FlatRing(flat: flat, size: Self.side)).bytes == draw(OldRing(colors: [Color(hex: top), Color(hex: bottom)])).bytes, "\(name)")
             for down in [false, true] {
                 let center = FlatCenter(flat: flat, wheelSize: Self.side, radius: Self.button, down: down, glowFrom: nil, centerLight: true)
