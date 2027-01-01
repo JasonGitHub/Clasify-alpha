@@ -106,7 +106,7 @@ extension PocketSnapshotTests {
         try saveBuildPicture(now, phone, .white, "now-dark", system: .dark)
         try saveBuildPicture(main, phone, .white, "press-center", pressed: .center)
         let parts = BuildParts.of(.white)
-        let menu = leaningPhone(with(.white, main), phone, parts: parts, flat: .phone(parts: parts), pressed: .menu) { self.leanPress(.menu, $0) }
+        let menu = leaningPhone(with(.white, main), phone, parts: parts, flat: .phone(parts: parts), pressed: .menu, hold: true) { self.leanPress(.menu, $0) }
         try checkAndSave(buildPicture(menu, phone, scale: 3), phone, .white, "press-menu")
         try saveBuildPicture(bodyMenu(.white, [.bodies], on: .build(.white)), phone, .white, "body-list")
     }

@@ -55,12 +55,13 @@ extension PocketSnapshotTests {
     }
 
     /// The phone with its wheel leaning, as under a finger: `PocketSkin` draws a lean from touches
-    /// only, so this puts the same parts together, with the main menu.
+    /// only, so this puts the same parts together, with the main menu. With `hold`, the hold switch too.
     func leaningPhone(_ state: AppState, _ phone: Phone, parts: BuildParts, flat: ClickWheel.Flat, pressed: ClickWheel.Zone?,
-                      lean: @escaping (_ side: CGFloat) -> ClickWheel.Lean) -> some View {
+                      hold: Bool = false, lean: @escaping (_ side: CGFloat) -> ClickWheel.Lean) -> some View {
         let s = shaped(state, phone), short = phone.name == Self.duoOuter.name
         let measures = short ? PocketMeasures.phone43 : .phone
-        return PhoneBody(screenHeight: measures.screenHeight, short: short, parts: parts) {
+        let setting = HoldSwitch.Setting(on: s.hold, touch: {}, tap: {}, slide: {}, send: { _ in })
+        return PhoneBody(screenHeight: measures.screenHeight, short: short, parts: parts, hold: hold ? setting : nil) {
             PocketScreen(state: s, bezel: false)
         } wheel: { side, button in
             // The play mark's place is `PocketSkin.phoneBody`'s.
