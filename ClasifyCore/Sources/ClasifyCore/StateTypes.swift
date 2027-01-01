@@ -171,6 +171,7 @@ public enum SongsScope: String, CaseIterable, Sendable {
 
 /// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18, Designer 2's spec
 /// settings-groups-build-spec.md): the iPhone's Settings groups, in the top list's order.
+/// `wheel` is shown as "Controls" since CLA-464; older comments call the group "Wheel".
 public enum SettingsGroup: String, CaseIterable, Codable, Sendable {
     case music, screen, wheel
 }

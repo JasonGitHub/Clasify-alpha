@@ -625,7 +625,7 @@ extension SettingsGroup {
         switch self {
         case .music: "Music"
         case .screen: "Screen"
-        case .wheel: "Wheel"
+        case .wheel: "Controls"  // CLA-464 (Jason "ok" 13:51 JST 01-01): Clicker, Haptics, Hold Switch
         }
     }
 }
