@@ -16,7 +16,8 @@ extension PocketSnapshotTests {
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
         #expect(s.rows(for: s.top).map { Labels.row($0, on: .settings, in: s).label }
-            == ["Shuffle", "Repeat", "Offline Mode", "Music", "Screen", "Body", "Wheel", "Lock Screen", "About"])
+            == ["Shuffle", "Repeat", "Offline Mode", "Music", "Screen", "Body", "Controls", "Lock Screen", "About"])
+        #expect(Labels.title(.settingsGroup(.wheel), in: s) == "Controls")  // CLA-464
         for group in SettingsGroup.allCases {
             #expect(Labels.row(.settingsGroup(group), on: .settings, in: s) == Labels.RowText(label: group.title, opens: true))
             #expect(Labels.title(.settingsGroup(group), in: s) == group.title)
@@ -63,6 +64,20 @@ extension PocketSnapshotTests {
                 _ = try save(top + [.settingsGroup(.screen)], sel: brightnessRow, "screen-brightness-row")
                 _ = try save(top + [.settingsGroup(.screen), .brightness], sel: 0, "screen-brightness")
             }
+        }
+    }
+
+    /// CLA-464: the group's new name, on Settings and on its own screen, Light and Dark, for the
+    /// designer: `phone-pro-max-cla464-<settings|controls>-<glass>.png`.
+    @Test func theControlsNamePicturesForTheDesignCheck() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        for glass in [ScreenGlass.white, .dark] {
+            var s = holdPhone(glass, hold: false)
+            s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+            s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .settingsGroup(.wheel)))
+            try renderDark(s, phone, "cla464-settings-\(glass.rawValue.lowercased())", artwork: .none)
+            s.stack.append(Frame(screen: .settingsGroup(.wheel)))
+            try renderDark(s, phone, "cla464-controls-\(glass.rawValue.lowercased())", artwork: .none)
         }
     }
 

@@ -7,7 +7,7 @@ import Testing
 
 /// CLA-455 (Jason "Build it" 15:03 JST 12-31, spec hold-switch/spec.md): the title bar's padlock
 /// while the iPhone's hold switch is on. Pictures for Designer 3's MATCH:
-/// `phone-<phone>-cla455-<case>-<glass>-s<scale>.png`, and Settings > Wheel with the Hold Switch
+/// `phone-<phone>-cla455-<case>-<glass>-s<scale>.png`, and Settings > Controls with the Hold Switch
 /// row on Show and on Hide (`row-show`, `row-hide`).
 extension PocketSnapshotTests {
     func holdPhone(_ glass: ScreenGlass, hold: Bool = true, playing: Bool = true, offline: Bool = false) -> AppState {
@@ -21,7 +21,7 @@ extension PocketSnapshotTests {
         return s
     }
 
-    /// Settings > Wheel with the Hold Switch row selected, hold off.
+    /// Settings > Controls with the Hold Switch row selected, hold off.
     func holdRow(_ glass: ScreenGlass, shown: Bool) throws -> AppState {
         var s = holdPhone(glass, hold: false)
         s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
