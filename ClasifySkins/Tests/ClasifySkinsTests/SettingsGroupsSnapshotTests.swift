@@ -75,9 +75,9 @@ extension PocketSnapshotTests {
             var s = holdPhone(glass, hold: false)
             s.stack = [Frame(screen: .main), Frame(screen: .settings)]
             s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .settingsGroup(.wheel)))
-            try renderDark(s, phone, "cla464-settings-\(glass.rawValue.lowercased())", artwork: .none)
+            _ = try renderDark(s, phone, "cla464-settings-\(glass.rawValue.lowercased())", artwork: .none)
             s.stack.append(Frame(screen: .settingsGroup(.wheel)))
-            try renderDark(s, phone, "cla464-controls-\(glass.rawValue.lowercased())", artwork: .none)
+            _ = try renderDark(s, phone, "cla464-controls-\(glass.rawValue.lowercased())", artwork: .none)
         }
     }
 
