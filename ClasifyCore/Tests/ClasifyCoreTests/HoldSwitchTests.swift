@@ -298,7 +298,7 @@ import Testing
         #expect(gate.verdict(.barPlay, hold: true) == .drop)
     }
 
-    /// One call per real change, so the phone makes one click and one tap; none for the same end,
+    /// One call per real change, so the phone makes one tap; none for the same end,
     /// a refused touch, the light in the dark, or the Mac.
     @MainActor @Test func theStoreTellsEachChangeOfHoldOnce() {
         func store(_ state: AppState, _ platform: Platform) -> (Store, () -> Int) {

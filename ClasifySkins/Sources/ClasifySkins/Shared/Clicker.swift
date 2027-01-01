@@ -4,6 +4,7 @@ import AppKit
 import AVFoundation
 #endif
 import Foundation
+import Synchronization
 
 /// The click that the wheel and the buttons make when the Clicker setting is on.
 /// Both platforms synthesize Classic once and reuse its mono PCM samples.
@@ -20,9 +21,14 @@ public final class Clicker: Sendable {
 
     private let queue = DispatchQueue(label: "Clicker", qos: .userInitiated)
     private let output = Output()
+    private let count = Mutex(0)
+
+    /// How many clicks were asked for here. CLA-468: the Simulator walk checks that hold asks for none.
+    public var asked: Int { count.withLock { $0 } }
 
     /// Asks for one click and returns at once. It never waits for the sound output.
     public func click() {
+        count.withLock { $0 += 1 }
         let asked = ContinuousClock.now
         queue.async { [output] in output.play(asked: asked) }
     }
