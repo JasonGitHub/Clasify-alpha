@@ -98,6 +98,8 @@ import Testing
             own.text = BodyColor(code: 0x202020)
             #expect(own.look.marks == 0x202020, "the person's own color stays")
         }
+        body.shell = .white  // CLA-467: White draws the wheel as Invisible
+        #expect(body.look == WheelLook(top: top, bottom: bottom, marks: marks, flush: false) && body.shownText.code == marks)
     }
 
     @Test func autoTextTurnsDarkAboveALuminanceOf02() {
@@ -142,7 +144,7 @@ import Testing
             for shell in BodyShell.allCases {
                 var body = CustomBody(shell: shell)
                 body.pickReady(place)
-                #expect(body.look == (shell == .invisible ? WheelLook(top: top, bottom: bottom, marks: marks, flush: false)
+                #expect(body.look == (shell == .invisible || shell == .white ? WheelLook(top: top, bottom: bottom, marks: marks, flush: false)
                                         : WheelLook(top: metal, bottom: metal, marks: metalMarks, flush: true)), "\(name) \(shell)")
                 #expect(body.readyPlace == place && body.wheel.code == CustomLook.readyWheels[place].code(on: shell))
             }

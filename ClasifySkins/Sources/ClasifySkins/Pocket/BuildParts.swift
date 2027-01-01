@@ -47,11 +47,12 @@ struct BuildParts: Equatable, Sendable {
     private static func of(_ custom: CustomBody) -> BuildParts {
         var parts: BuildParts = switch custom.shell {
         case .invisible: .invisible
+        case .white: of(BodyBuild.white)
         case .graphite: of(BodyBuild.graphite)
         case .silver: of(BodyBuild.silver)
         }
         let look = custom.look
-        parts.wheel = Wheel(top: look.top, bottom: look.bottom, flush: look.flush)
+        parts.wheel = Wheel(top: look.top, bottom: look.bottom, flush: look.flush, whiteEdge: parts.wheel.whiteEdge)
         parts.marks = look.marks
         return parts
     }

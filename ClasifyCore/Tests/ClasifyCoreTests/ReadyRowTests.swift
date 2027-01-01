@@ -21,7 +21,7 @@ import Testing
     }
 
     /// Custom's color before the person mixes one.
-    static let defaults: [(BodyShell, UInt32)] = [(.invisible, 0x242424), (.graphite, 0x202123), (.silver, 0xffffff)]
+    static let defaults: [(BodyShell, UInt32)] = [(.invisible, 0x242424), (.white, 0x242424), (.graphite, 0x202123), (.silver, 0xffffff)]
 
     @Test func itOpensOnTheWheelsColor() {
         for (shell, custom) in Self.defaults {

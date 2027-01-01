@@ -25,11 +25,11 @@ extension PocketSnapshotTests {
 
     /// Custom is its shell's finished build with its own wheel and marks; the other parts never differ.
     @Test func aCustomBuildTakesItsShellsParts() {
-        for (shell, build) in [(BodyShell.invisible, BodyBuild.invisible), (.graphite, .graphite), (.silver, .silver)] {
+        for (shell, build) in [(BodyShell.invisible, BodyBuild.invisible), (.white, .white), (.graphite, .graphite), (.silver, .silver)] {
             let custom = CustomBody(shell: shell, wheel: BodyColor(code: 0x808080), text: BodyColor(code: 0x202020))
             var parts = BuildParts.of(.custom, custom: custom)
             let look = custom.look, own = BuildParts.of(build)
-            #expect(parts.wheel == BuildParts.Wheel(top: look.top, bottom: look.bottom, flush: shell != .invisible) && parts.marks == look.marks)
+            #expect(parts.wheel == BuildParts.Wheel(top: look.top, bottom: look.bottom, flush: shell.isMetal, whiteEdge: shell == .white) && parts.marks == look.marks)
             (parts.wheel, parts.marks) = (own.wheel, own.marks)
             #expect(parts == own, "\(shell)")
         }

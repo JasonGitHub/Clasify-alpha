@@ -110,4 +110,26 @@ extension PocketSnapshotTests {
         try checkAndSave(buildPicture(menu, phone, scale: 3), phone, .white, "press-menu")
         try saveBuildPicture(bodyMenu(.white, [.bodies], on: .build(.white)), phone, .white, "body-list")
     }
+
+    /// Custom on a White shell: the White device, with the wheel that the same color has on Invisible.
+    @Test(arguments: ["pro-max", "duo-outer"])
+    func aCustomWheelOnAWhiteShell(name: String) throws {
+        let phone = try #require(Self.buildPhones.first { $0.name == name }), wheel = buildLook(phone).wheel
+        for (color, code) in [("black", 0x242424), ("white", 0xffffff), ("red", 0xa11d1a)] as [(String, UInt32)] {
+            func state(_ shell: BodyShell) throws -> AppState {
+                try bodyMenu(.custom, custom: CustomBody(shell: shell, wheel: BodyColor(code: code)), [.bodies, .customBody], on: .customShell)
+            }
+            let onWhite = try buildShot(state(.white), phone, scale: 3)
+            try checkAndSave(onWhite, phone, .white, "custom-\(color)-wheel")
+            let (a, b) = (try pixels(onWhite, 3), try pixels(buildShot(state(.invisible), phone, scale: 3), 3))
+            for dy in [0.1, 0.25, 0.9] {  // on the ring, on its middle line, and clear of the marks' ends
+                let y = wheel.minY + wheel.height * dy, x = wheel.midX + wheel.width * 0.2
+                #expect(a.at(x, y) == b.at(x, y), "\(name) \(color) at \(dy): \(a.at(x, y)), not \(b.at(x, y))")
+            }
+            #expect(near(a.at(wheel.midX, wheel.midY), 0xf8f9fa) && a.at(3, phone.size.height / 2) == [0xf8, 0xf8, 0xf9])
+            // For the report: the edge of the wheel at its top, from the body inward.
+            let edge = stride(from: -1.0, through: 2.0, by: 1.0 / 3).map { a.at(wheel.midX, wheel.minY + $0 + 0.1)[0] }
+            print("white shell, \(color) wheel, \(name), top edge: \(edge)")
+        }
+    }
 }

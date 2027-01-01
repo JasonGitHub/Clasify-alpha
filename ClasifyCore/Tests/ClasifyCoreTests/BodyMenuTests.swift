@@ -50,7 +50,7 @@ import Testing
     @Test func theListOpensOnTheCurrentBuild() {
         #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "White", "Graphite", "Silver", "Silver Black", "Custom"])  // the saved values
         #expect(BodyBuild.allCases.map(\.title) == ["Invisible", "Invisible Red", "White", "Black", "Silver", "Silver Black", "Custom"])
-        #expect(BodyShell.allCases.map(\.title) == ["Invisible", "Black", "Silver"])
+        #expect(BodyShell.allCases.map(\.title) == ["Invisible", "White", "Black", "Silver"])
         for (i, build) in BodyBuild.allCases.enumerated() {
             var s = onRow(build)
             send(&s, .select)
@@ -103,11 +103,11 @@ import Testing
         #expect(s.top.screen == .settings && s.shownBuild == .custom)
     }
 
-    @Test func shellGoesThroughTheThree() {
+    @Test func shellGoesThroughTheFour() {
         var s = onCustom()
         var seen: [BodyShell] = []
-        for _ in 0..<3 { send(&s, .select); seen.append(s.custom.shell) }
-        #expect(seen == [.graphite, .silver, .invisible] && s.top.screen == .customBody)
+        for _ in 0..<4 { send(&s, .select); seen.append(s.custom.shell) }
+        #expect(seen == [.white, .graphite, .silver, .invisible] && s.top.screen == .customBody)
     }
 
     /// CLA-448: Black is the shell's own black. Every other color, also one mixed near it, stays.
@@ -116,17 +116,17 @@ import Testing
             var s = onCustom()
             s.custom = CustomBody(wheel: BodyColor(code: 0x242424), text: own)
             var seen: [UInt32] = []
-            for _ in 0..<3 {
+            for _ in 0..<4 {
                 send(&s, .select)
                 seen.append(s.custom.wheel.code)
                 #expect(s.custom.readyPlace == 2 && s.custom.text == own)
             }
-            #expect(seen == [0x202123, 0x202123, 0x242424])
+            #expect(seen == [0x242424, 0x202123, 0x202123, 0x242424])
         }
         for color in [BodyColor.start, BodyColor(code: 0xffffff), BodyColor(code: 0xa11d1a), BodyColor(hue: 210, strength: 8, brightness: 14)] {
             var s = onCustom()
             s.custom.wheel = color
-            for _ in 0..<3 { send(&s, .select); #expect(s.custom.wheel == color) }
+            for _ in 0..<4 { send(&s, .select); #expect(s.custom.wheel == color) }
         }
     }
 
