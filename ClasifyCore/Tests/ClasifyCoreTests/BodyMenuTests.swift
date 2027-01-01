@@ -48,8 +48,8 @@ import Testing
     }
 
     @Test func theListOpensOnTheCurrentBuild() {
-        #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "Graphite", "Silver", "Silver Black", "Custom"])  // the saved values
-        #expect(BodyBuild.allCases.map(\.title) == ["Invisible", "Invisible Red", "Black", "Silver", "Silver Black", "Custom"])
+        #expect(BodyBuild.allCases.map(\.rawValue) == ["Invisible", "Invisible Red", "White", "Graphite", "Silver", "Silver Black", "Custom"])  // the saved values
+        #expect(BodyBuild.allCases.map(\.title) == ["Invisible", "Invisible Red", "White", "Black", "Silver", "Silver Black", "Custom"])
         #expect(BodyShell.allCases.map(\.title) == ["Invisible", "Black", "Silver"])
         for (i, build) in BodyBuild.allCases.enumerated() {
             var s = onRow(build)
@@ -98,7 +98,7 @@ import Testing
         send(&s, .menu)
         #expect(s.top.screen == .customBody && s.top.sel == 1)
         send(&s, .menu)
-        #expect(s.top.screen == .bodies && s.top.sel == 5)
+        #expect(s.top.screen == .bodies && s.top.sel == 6)
         send(&s, .menu)
         #expect(s.top.screen == .settings && s.shownBuild == .custom)
     }

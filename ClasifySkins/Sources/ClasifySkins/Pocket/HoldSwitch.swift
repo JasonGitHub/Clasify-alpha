@@ -115,18 +115,20 @@ struct HoldSwitch: View {
 
     /// The switch's material: the shell's.
     enum Look: String, CaseIterable, Sendable {
-        case invisible, black, silver
+        case invisible, black, silver, white
 
         init(_ shell: BuildParts.Shell) {
             self = switch shell {
             case .black: .invisible
+            case .white: .white
             case .graphite: .black
             case .silver: .silver
             }
         }
 
-        /// The name of its orange picture. Silver has its own (CLA-465, Jason "Build" 15:07 JST 01-01).
-        var orange: String { self == .silver ? "orange-silver" : "orange" }
+        /// The name of its orange picture. Silver has its own (CLA-465, Jason "Build" 15:07 JST 01-01), and White
+        /// takes it (CLA-467).
+        var orange: String { self == .silver || self == .white ? "orange-silver" : "orange" }
 
         /// The color of the word HOLD.
         var word: UInt32 {
@@ -134,6 +136,7 @@ struct HoldSwitch: View {
             case .invisible: 0x77777b
             case .black: 0xa9aaae
             case .silver: 0xa5a5a5
+            case .white: 0xb4b6b8
             }
         }
     }

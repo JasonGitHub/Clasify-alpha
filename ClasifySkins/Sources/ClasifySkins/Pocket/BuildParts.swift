@@ -5,13 +5,16 @@ import ClasifyCore
 /// name, so a new build is one more set of parts. The values are Designer 2's body-build-spec.md,
 /// and CLA-445's mac-bodies/spec.md for the metal ones: the Mac's black and silver bodies.
 struct BuildParts: Equatable, Sendable {
-    /// `black` is the built body; the metal ones have the spec's light.
-    enum Shell: Sendable { case black, graphite, silver }
+    /// `black` is the built body and `white` its twin, both one flat color (CLA-467); the metal ones
+    /// have the spec's light.
+    enum Shell: Sendable { case black, white, graphite, silver }
     /// The same material as the shell; `graphite` is the Mac's black. `built` is today's button.
-    enum Center: Sendable { case built, graphite, silver }
-    /// The ring's colors, top to bottom. `flush`: the Mac's wheel in the color `top`.
+    /// `white` is flat, with a fine line around it.
+    enum Center: Sendable { case built, white, graphite, silver }
+    /// The ring's colors, top to bottom. `flush`: the Mac's wheel in the color `top`. `whiteEdge`:
+    /// the edge line of the White wheel.
     struct Wheel: Equatable, Sendable {
-        var top: UInt32, bottom: UInt32, flush = false
+        var top: UInt32, bottom: UInt32, flush = false, whiteEdge = false
     }
     /// `built` is today's thin frame; `black` is 5 points of pure black outside the screen.
     enum Border: Sendable { case built, black }
@@ -33,6 +36,7 @@ struct BuildParts: Equatable, Sendable {
         return switch build {
         case .invisible: .invisible
         case .invisibleRed: BuildParts(wheel: Wheel(top: 0xa11d1a, bottom: 0x820d0e), marks: 0xf3e4e2)
+        case .white: BuildParts(shell: .white, center: .white, wheel: Wheel(top: 0xe2e6e8, bottom: 0xd9dee2, whiteEdge: true), marks: 0xffffff)
         case .graphite: BuildParts(shell: .graphite, center: .graphite, wheel: blackWheel, marks: BL.label(black: true), border: .black)
         case .silver: BuildParts(shell: .silver, center: .silver, wheel: whiteWheel, marks: BL.label(black: false), border: .black)
         case .silverBlack: BuildParts(shell: .silver, center: .silver, wheel: blackWheel, marks: BL.label(black: true), border: .black)

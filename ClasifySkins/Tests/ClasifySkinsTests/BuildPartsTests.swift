@@ -13,13 +13,14 @@ extension PocketSnapshotTests {
         let parts = Dictionary(uniqueKeysWithValues: builds.map { ($0, BuildParts.of($0)) })
         #expect(parts[.invisible] == BuildParts.invisible)
         #expect(ClickWheel.Flat.phone(parts: .invisible) == ClickWheel.Flat.phone, "Invisible is today's Black wheel")
-        #expect(builds.map { parts[$0]!.shell } == [.black, .black, .graphite, .silver, .silver])
-        #expect(builds.map { parts[$0]!.center } == [.built, .built, .graphite, .silver, .silver])
-        #expect(builds.map { parts[$0]!.wheel.top } == [0x242424, 0xa11d1a, 0x202123, 0xffffff, 0x202123])
-        #expect(builds.map { parts[$0]!.wheel.bottom } == [0x181818, 0x820d0e, 0x202123, 0xffffff, 0x202123])
-        #expect(builds.map { parts[$0]!.wheel.flush } == [false, false, true, true, true])
-        #expect(builds.map { parts[$0]!.marks } == [0x999999, 0xf3e4e2, 0xededed, 0x8d939a, 0xededed])
-        #expect(builds.map { parts[$0]!.border } == [.built, .built, .black, .black, .black])
+        #expect(builds.map { parts[$0]!.shell } == [.black, .black, .white, .graphite, .silver, .silver])
+        #expect(builds.map { parts[$0]!.center } == [.built, .built, .white, .graphite, .silver, .silver])
+        #expect(builds.map { parts[$0]!.wheel.top } == [0x242424, 0xa11d1a, 0xe2e6e8, 0x202123, 0xffffff, 0x202123])
+        #expect(builds.map { parts[$0]!.wheel.bottom } == [0x181818, 0x820d0e, 0xd9dee2, 0x202123, 0xffffff, 0x202123])
+        #expect(builds.map { parts[$0]!.wheel.flush } == [false, false, false, true, true, true])
+        #expect(builds.map { parts[$0]!.wheel.whiteEdge } == [false, false, true, false, false, false])
+        #expect(builds.map { parts[$0]!.marks } == [0x999999, 0xf3e4e2, 0xffffff, 0xededed, 0x8d939a, 0xededed])
+        #expect(builds.map { parts[$0]!.border } == [.built, .built, .built, .black, .black, .black])
     }
 
     /// Custom is its shell's finished build with its own wheel and marks; the other parts never differ.
@@ -39,7 +40,7 @@ extension PocketSnapshotTests {
         (s.bodyBuild, s.custom.shell) = (.silverBlack, .graphite)
         func text(_ row: Row) -> Labels.RowText { Labels.row(row, on: .settings, in: s) }
         #expect(text(.bodies) == .init(label: "Body", value: "Silver Black", opens: true))
-        #expect(BodyBuild.allCases.map { text(.build($0)).opens } == [false, false, false, false, false, true])
+        #expect(BodyBuild.allCases.map { text(.build($0)).opens } == [false, false, false, false, false, false, true])
         #expect(text(.customShell) == .init(label: "Shell", value: "Black"))
         #expect(text(.customWheel) == .init(label: "Wheel Color", opens: true, swatch: s.custom.wheel.code))
         #expect(text(.customTextMode) == .init(label: "Wheel Text", value: "Auto"))

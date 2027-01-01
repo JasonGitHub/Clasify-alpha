@@ -3,7 +3,10 @@
 /// set of parts (`BuildParts` in the skins). Nothing on the screen changes. Invisible is today's
 /// device with the Black wheel. Not the Mac's `DeviceBody`.
 public enum BodyBuild: String, CaseIterable, Sendable {
-    case invisible = "Invisible", invisibleRed = "Invisible Red", graphite = "Graphite"
+    case invisible = "Invisible", invisibleRed = "Invisible Red"
+    /// CLA-467 (Jason 18:40 JST 01-01): Invisible's twin in white.
+    case white = "White"
+    case graphite = "Graphite"
     case silver = "Silver", silverBlack = "Silver Black"
     /// The person's own: `AppState.custom`.
     case custom = "Custom"

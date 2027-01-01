@@ -469,7 +469,10 @@ struct OpeningPart: ViewModifier {
         /// in the same time, a border that faded in would first let the metal through.
         case blackBorder
 
-        static func frame(_ border: BuildParts.Border) -> Part { border == .black ? .blackBorder : .screen }
+        /// CLA-467: White's thin frame is there from the start too, under the one black of its shell.
+        static func frame(_ border: BuildParts.Border, on shell: BuildParts.Shell = .black) -> Part {
+            border == .black || shell == .white ? .blackBorder : .screen
+        }
     }
     let part: Part
     @Environment(\.firstRunOpening) private var opening
@@ -511,12 +514,13 @@ struct OpeningDark: View {
 }
 
 /// CLA-408: a metal shell is black while the line of light draws the device, then comes on with
-/// the screen, under the same black (`OpeningDark`). The black shell is drawn as it is.
+/// the screen, under the same black (`OpeningDark`). The black shell is drawn as it is;
+/// White and its frame share one `OpeningDark` in `PhoneBody` (CLA-467).
 struct OpeningShell: ViewModifier {
     let shell: BuildParts.Shell
 
     func body(content: Content) -> some View {
-        content.overlay { if shell != .black { OpeningDark() } }
+        content.overlay { if shell.metal != nil { OpeningDark() } }
     }
 }
 

@@ -107,7 +107,7 @@ import Testing
         try AppState.$firstRunFadeOn.withValue(true) {
             let tests = FirstHelloSnapshotTests()
             var s = tests.hello()
-            for build in [BodyBuild.graphite, .silver, .silverBlack] {
+            for build in [BodyBuild.white, .graphite, .silver, .silverBlack] {
                 s.bodyBuild = build
                 #expect(s.shownBuild == build && s.helloOpens)
                 for t in [0.05, 0.6, 1.2, 1.5, 1.7, 1.85, 2.0, 2.2, 5.4] {

@@ -2,7 +2,7 @@ import ClasifyCore
 import SwiftUI
 
 /// CLA-408: the iPhone body's shell, behind the screen and the wheel, filling the phone. Black
-/// is today's body. A metal one is a still picture at the phone's own pixels (`ShellLight`).
+/// is today's body and White its twin (CLA-467), each one flat color. A metal one is a still picture at the phone's own pixels (`ShellLight`).
 struct PhoneShell: View {
     let shell: BuildParts.Shell
     @Environment(\.displayScale) private var displayScale
@@ -24,7 +24,7 @@ struct PhoneShell: View {
                 }
             }
         } else {
-            Color.black
+            shell == .white ? Color(hex: 0xf8f8f9) : .black
         }
     }
 }
@@ -44,7 +44,7 @@ extension EnvironmentValues {
 extension BuildParts.Shell {
     var metal: ShellMetal? {
         switch self {
-        case .black: nil
+        case .black, .white: nil
         case .graphite: .graphite
         case .silver: .silver
         }
