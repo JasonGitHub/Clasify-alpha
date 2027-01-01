@@ -176,7 +176,8 @@ extension PocketSnapshotTests {
         #expect(HoldSwitch.Look(.black) == .invisible)
         #expect(HoldSwitch.Look(.graphite) == .black)
         #expect(HoldSwitch.Look(.silver) == .silver)
-        #expect(HoldSwitch.pictures.count == 7)
+        #expect(HoldSwitch.Look.allCases.map(\.orange) == ["orange", "orange", "orange-silver"])  // CLA-465
+        #expect(HoldSwitch.pictures.count == 8)
     }
 }
 
