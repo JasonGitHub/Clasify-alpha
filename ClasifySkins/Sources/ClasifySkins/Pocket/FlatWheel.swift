@@ -7,10 +7,10 @@ extension ClickWheel {
         var ring: [Color], center: [Color], label: Color
         /// CLA-408, CLA-445: the wheel of a metal shell, drawn as the Mac's (`BLRing`) in `top`.
         var flush = false
-        /// CLA-408: a center button of the shell's metal. Nil: the built black one (`center`).
-        var metal: Metal?
-        /// CLA-467: the White body's center button and edge line, in place of the built ones.
-        var whiteCenter = false, whiteEdge = false
+        /// CLA-408: the center button of the build. `built` is the black one, in the colors `center`.
+        var centerPart = BuildParts.Center.built
+        /// CLA-467: the White body's edge line, in place of the built one.
+        var whiteEdge = false
         /// CLA-408: the color of the center hint light and the tour hints.
         var hint = FirstRunLight.Hint.white
         /// CLA-444: the wheel's top color, which the press and turn shades come from (`PressShade`).
@@ -23,8 +23,6 @@ extension ClickWheel {
             return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0) > 0.6
         }
 
-        /// CLA-445: the center button of the Mac's black or silver body (`BLCenter`).
-        enum Metal: Sendable { case black, silver }
         /// The iPhone body (E5) with idea 3 (Jason 15:36 JST 12-12, Designer 2's values): ring
         /// #242424 to #181818, center #030303 to #0b0b0b, labels #999.
         static let phone = Flat(
@@ -50,15 +48,9 @@ extension ClickWheel {
         }
         /// CLA-408: the wheel, marks and center button of a Body build.
         static func phone(parts: BuildParts) -> Flat {
-            let metal: Metal? = switch parts.center {
-            case .built, .white: nil
-            case .graphite: .black
-            case .silver: .silver
-            }
             let light = isLight(parts.wheel.top)
             return Flat(ring: [Color(hex: parts.wheel.top), Color(hex: parts.wheel.bottom)], center: Self.phone.center,
-                        label: Color(hex: parts.marks), flush: parts.wheel.flush, metal: metal,
-                        whiteCenter: parts.center == .white, whiteEdge: parts.wheel.whiteEdge,
+                        label: Color(hex: parts.marks), flush: parts.wheel.flush, centerPart: parts.center, whiteEdge: parts.wheel.whiteEdge,
                         hint: light ? .blue : .white, top: parts.wheel.top)
         }
         /// "Classic feel" (Jason 19:30 JST 12-12, Designer 2's values), in wheel units (225),
@@ -164,11 +156,12 @@ struct FlatCenter: View {
         // (Jason 11:10 JST 12-13, as CLA-221).
         let u = wheelSize / ClickWheel.Flat.mockWheel
         return Group {
-            if let metal = flat.metal {
-                BLCenter(black: metal == .black, radius: radius, down: down)
-            } else if flat.whiteCenter {
+            switch flat.centerPart {
+            case .graphite, .silver:  // CLA-445: the Mac's black or silver one
+                BLCenter(black: flat.centerPart == .graphite, radius: radius, down: down)
+            case .white:
                 WhiteCenter(down: down)
-            } else {
+            case .built:
                 Circle()
                     .fill(LinearGradient(colors: down ? ClickWheel.Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
                         .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
