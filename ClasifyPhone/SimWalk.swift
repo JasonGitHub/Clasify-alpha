@@ -3,6 +3,7 @@
 #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
 import ClasifyCore
 import ClasifyShell
+import ClasifySkins
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -501,14 +502,14 @@ actor SimWalkCovers {
         }
         await wait(1)
         // CLA-461: with hold on the same request does not turn the app; after hold off it does.
-        send(.setHold(true))
+        await hold(true)
         await wait(0.5)
         await sounds("turn with hold on", clicks: 0, taps: 0) {
             let turned = await self.turn(.landscapeRight, within: 2) { self.s.phoneScreen == .wide }
             self.step("side hold stays upright", self.s.hold && !turned && !self.s.innerShows)
         }
         await shot("side-l-hold")
-        send(.setHold(false))
+        await hold(false)
         await wait(0.5)
         await sounds("turn after hold off", clicks: 0, taps: 1) {
             self.step("side hold off turns", await self.turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
@@ -626,6 +627,14 @@ actor SimWalkCovers {
         await wait(0.1)
         let c = SimWalkSound.clicks - c0, t = SimWalkSound.taps - t0
         step("side sound \(name) (\(c) clicks, \(t) taps; want \(clicks), \(taps))", c == clicks && t == taps)
+    }
+
+    /// CLA-468: the hold switch moves with the Clicker on: one tap, and no click from any place.
+    private func hold(_ on: Bool) async {
+        let name = on ? "hold on" : "hold off", clicks = Clicker.shared.asked
+        await sounds(name, clicks: 0, taps: 1) { self.send(.setHold(on)) }
+        let more = Clicker.shared.asked - clicks
+        step("\(name) makes no click (\(more) asked, Clicker \(s.clicker ? "on" : "off"))", s.hold == on && s.clicker && more == 0)
     }
 
     /// The strip at rest with album `index` in the middle.
