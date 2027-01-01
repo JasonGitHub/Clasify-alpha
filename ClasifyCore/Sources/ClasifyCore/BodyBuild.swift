@@ -3,7 +3,10 @@
 /// set of parts (`BuildParts` in the skins). Nothing on the screen changes. Invisible is today's
 /// device with the Black wheel. Not the Mac's `DeviceBody`.
 public enum BodyBuild: String, CaseIterable, Sendable {
-    case invisible = "Invisible", invisibleRed = "Invisible Red", graphite = "Graphite"
+    case invisible = "Invisible", invisibleRed = "Invisible Red"
+    /// CLA-467 (Jason 18:40 JST 01-01): Invisible's twin in white.
+    case white = "White"
+    case graphite = "Graphite"
     case silver = "Silver", silverBlack = "Silver Black"
     /// The person's own: `AppState.custom`.
     case custom = "Custom"
@@ -16,14 +19,19 @@ public enum BodyBuild: String, CaseIterable, Sendable {
 /// CLA-408: the shell of a custom build. The center button, the screen border and the shell's
 /// light go with it, as in the finished builds.
 public enum BodyShell: String, CaseIterable, Sendable {
-    case invisible = "Invisible", graphite = "Graphite", silver = "Silver"
+    /// CLA-467 (Jason 18:48 JST 01-01): White is flat, with the wheel drawn by Invisible's rules.
+    case invisible = "Invisible", white = "White", graphite = "Graphite", silver = "Silver"
 
     /// The name that the person sees (`BodyBuild.title`).
     public var title: String { self == .graphite ? "Black" : rawValue }
 
+    /// Black and Silver: they have the Mac's wheel, in one color with no edge line.
+    public var isMetal: Bool { self == .graphite || self == .silver }
+
     public var next: BodyShell {
         switch self {
-        case .invisible: .graphite
+        case .invisible: .white
+        case .white: .graphite
         case .graphite: .silver
         case .silver: .invisible
         }

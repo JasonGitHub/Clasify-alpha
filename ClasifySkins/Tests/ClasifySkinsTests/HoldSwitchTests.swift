@@ -33,7 +33,7 @@ extension PocketSnapshotTests {
             .environment(\.colorScheme, .light).environment(\.wordBesideNotch, phone.name == "16e").environment(\.holdNudgeTime, nudge), phone, scale: scale)
     }
 
-    @Test(arguments: [BodyBuild.invisible, .graphite, .silver])
+    @Test(arguments: [BodyBuild.invisible, .white, .graphite, .silver])
     func holdPicturesOnOffAndHidden(build: BodyBuild) throws {
         for phone in Self.holdPhones + Self.otherHoldPhones {
             let scale: CGFloat = phone.name == "se" ? 2 : 3, place = holdPlace(phone)
@@ -244,10 +244,11 @@ extension PocketSnapshotTests {
 
     @Test func theSwitchIsMadeOfTheShellsMaterial() {
         #expect(HoldSwitch.Look(.black) == .invisible)
+        #expect(HoldSwitch.Look(.white) == .white)
         #expect(HoldSwitch.Look(.graphite) == .black)
         #expect(HoldSwitch.Look(.silver) == .silver)
-        #expect(HoldSwitch.Look.allCases.map(\.orange) == ["orange", "orange", "orange-silver"])  // CLA-465
-        #expect(HoldSwitch.pictures.count == 8)
+        #expect(HoldSwitch.Look.allCases.map(\.orange) == ["orange", "orange", "orange-silver", "orange-silver"])  // CLA-465
+        #expect(HoldSwitch.pictures.count == 10)
     }
 }
 

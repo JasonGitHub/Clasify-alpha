@@ -156,7 +156,7 @@ extension PocketSnapshotTests {
         let green = BodyColor(hue: 120, strength: 70, brightness: 66)
         for phone in [Self.phones[0], Self.phones[2], Self.duoOuter] {
             var shots: [(String, ColorScheme, AppState)] = []
-            for (shell, name) in [(BodyShell.invisible, "invisible"), (.graphite, "black"), (.silver, "silver")] {
+            for (shell, name) in [(BodyShell.invisible, "invisible"), (.white, "white"), (.graphite, "black"), (.silver, "silver")] {
                 for (system, look) in [(ColorScheme.light, "light"), (.dark, "dark")] {
                     var s = readyScreen(0xa75a26, shell: shell)
                     shots.append(("\(name)-\(look)-cosmic-orange", system, s))

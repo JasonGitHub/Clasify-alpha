@@ -50,7 +50,7 @@ extension PocketSnapshotTests {
         let phone = Self.phones[2], s = darkModePhone(sel: 1)
         for build in Self.metalBuilds {
             let parts = BuildParts.of(build)
-            let menu = leaningPhone(with(build, s), phone, parts: parts, flat: .phone(parts: parts), pressed: .menu) { self.leanPress(.menu, $0) }
+            let menu = leaningPhone(with(build, s), phone, parts: parts, flat: .phone(parts: parts), pressed: .menu, hold: true) { self.leanPress(.menu, $0) }
             try checkAndSave(buildPicture(menu, phone, scale: 3), phone, build, "press-menu")
             try saveBuildPicture(s, phone, build, "press-center", pressed: .center)
         }

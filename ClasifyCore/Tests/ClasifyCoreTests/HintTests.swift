@@ -29,6 +29,20 @@ import Testing
         #expect(s.top.screen == .playlists && s.hint == nil)
     }
 
+    /// CLA-467: the iPhone's body does not change when a hint shows.
+    @Test(arguments: BodyBuild.allCases)
+    func theBodyDoesNotChangeTheHints(body: BodyBuild) {
+        for (screen, hint) in [(Screen.main, nil), (.now, .playPause), (.bodies, .menu), (.customBody, .menu)] as [(Screen, Hint?)] {
+            var s = fresh()
+            s.platform = .phone; s.bodyBuild = body
+            if screen != .main { s.stack.append(Frame(screen: screen)) }
+            s.library = [focus]; s.current = TrackRef(playlist: "focus", track: focus.tracks[0].id)
+            s.isPlaying = true; s.t = 61
+            send(&s, .screenShape(.short), now: 100)
+            #expect(s.hint == hint && s.hintAt == (hint == nil ? 0 : 100), "\(screen): \(String(describing: s.hint))")
+        }
+    }
+
     /// Change 139: going deeper, the hint starts again on the next list. MENU ends it for good.
     @Test func theMenuHintMovesDeeperAndAMenuPressEndsIt() {
         var s = fresh()

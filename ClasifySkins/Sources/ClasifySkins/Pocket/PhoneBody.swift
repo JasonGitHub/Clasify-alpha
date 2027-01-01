@@ -110,7 +110,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             ZStack(alignment: .topLeading) {
                 PhoneShell(shell: parts.shell).modifier(OpeningShell(shell: parts.shell))
                 PhoneBezel(screen: look.screen, border: parts.border)
-                    .modifier(OpeningPart(part: .frame(parts.border)))  // first run: the opening draws the device
+                    .modifier(OpeningPart(part: .frame(parts.border, on: parts.shell)))  // first run: the opening draws the device
+                if parts.shell == .white { OpeningDark() }  // CLA-467: White and its frame come on together
                 screen()
                     // The screens ask for covers by the pixels they take after this scale.
                     .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }

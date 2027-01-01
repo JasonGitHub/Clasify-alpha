@@ -9,6 +9,8 @@ extension ClickWheel {
         var flush = false
         /// CLA-408: a center button of the shell's metal. Nil: the built black one (`center`).
         var metal: Metal?
+        /// CLA-467: the White body's center button and edge line, in place of the built ones.
+        var whiteCenter = false, whiteEdge = false
         /// CLA-408: the color of the center hint light and the tour hints.
         var hint = FirstRunLight.Hint.white
         /// CLA-444: the wheel's top color, which the press and turn shades come from (`PressShade`).
@@ -49,13 +51,14 @@ extension ClickWheel {
         /// CLA-408: the wheel, marks and center button of a Body build.
         static func phone(parts: BuildParts) -> Flat {
             let metal: Metal? = switch parts.center {
-            case .built: nil
+            case .built, .white: nil
             case .graphite: .black
             case .silver: .silver
             }
             let light = isLight(parts.wheel.top)
             return Flat(ring: [Color(hex: parts.wheel.top), Color(hex: parts.wheel.bottom)], center: Self.phone.center,
                         label: Color(hex: parts.marks), flush: parts.wheel.flush, metal: metal,
+                        whiteCenter: parts.center == .white, whiteEdge: parts.wheel.whiteEdge,
                         hint: light ? .blue : .white, top: parts.wheel.top)
         }
         /// "Classic feel" (Jason 19:30 JST 12-12, Designer 2's values), in wheel units (225),
@@ -102,6 +105,8 @@ extension ClickWheel {
                 ],
                 startPoint: .top, endPoint: .bottom)
         }
+        /// CLA-467: the White wheel's: black 5 % at the top to 12 % at the bottom.
+        static let whiteRingEdge = LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.12)], startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -116,7 +121,7 @@ struct FlatRing: View {
             BLRing(black: !CustomLook.isLight(flat.top), size: size, color: flat.top == 0xffffff ? nil : Color(hex: flat.top))
         } else {
             Circle().fill(LinearGradient(colors: flat.ring, startPoint: .top, endPoint: .bottom))
-                .overlay { Circle().strokeBorder(ClickWheel.Flat.ringEdge, lineWidth: 1) }
+                .overlay { Circle().strokeBorder(flat.whiteEdge ? ClickWheel.Flat.whiteRingEdge : ClickWheel.Flat.ringEdge, lineWidth: 1) }
                 .frame(width: size, height: size)
         }
     }
@@ -161,6 +166,8 @@ struct FlatCenter: View {
         return Group {
             if let metal = flat.metal {
                 BLCenter(black: metal == .black, radius: radius, down: down)
+            } else if flat.whiteCenter {
+                WhiteCenter(down: down)
             } else {
                 Circle()
                     .fill(LinearGradient(colors: down ? ClickWheel.Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
@@ -180,5 +187,18 @@ struct FlatCenter: View {
                     if centerLight { CenterLight(from: glowFrom, radius: radius, hint: flat.hint) } else { CenterGlow(from: glowFrom, radius: radius) }
                 }
             }
+    }
+}
+
+/// CLA-467: the White body's center button: flat, with a line of black 9 %, 0.4 points wide, around it.
+/// Pressed, its color is 6 % darker, as Silver's (`BL.center`).
+struct WhiteCenter: View {
+    static let line: CGFloat = 0.4
+    let down: Bool
+
+    var body: some View {
+        let k = down ? 0.94 : 1
+        Circle().fill(Color(.sRGB, red: 248 / 255 * k, green: 249 / 255 * k, blue: 250 / 255 * k))
+            .background { Circle().fill(Color.black.opacity(0.09)).padding(-Self.line) }
     }
 }

@@ -20,7 +20,7 @@ resources += pictures("logo-", ["spotify", "apple-music", "local"])
 // #1159: Dolby's own Dolby Atmos logo (665 x 95, black on clear), drawn tinted on Now Playing.
 resources += pictures("", ["dolby-atmos"])
 // CLA-455: the iPhone's hold switch, Designer 3's rendered parts (6 px per point).
-resources += pictures("hold-", ["slot-invisible", "slot-black", "slot-silver", "slider-invisible", "slider-black", "slider-silver", "orange", "orange-silver"])
+resources += pictures("hold-", ["slot-invisible", "slot-black", "slot-silver", "slot-white", "slider-invisible", "slider-black", "slider-silver", "slider-white", "orange", "orange-silver"])
 
 let package = Package(
     name: "ClasifySkins",

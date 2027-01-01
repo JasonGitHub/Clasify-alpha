@@ -81,11 +81,11 @@ public enum CustomLook {
     }
 
     /// CLA-448 (Jason "build" 21:00 JST 12-30, Designer 2's ready-colors/spec.md): a wheel color
-    /// that a person picks as it is. `code` is its color on Invisible, `metal` on the other shells.
+    /// that a person picks as it is. `code` is its color on Invisible and White, `metal` on the metal shells.
     public struct ReadyWheel: Equatable, Sendable {
         public let name: String, code: UInt32, metal: UInt32
 
-        public func code(on shell: BodyShell) -> UInt32 { shell == .invisible ? code : metal }
+        public func code(on shell: BodyShell) -> UInt32 { shell.isMetal ? metal : code }
     }
     /// Every wheel color that shipped, light to dark to warm. The old Red is "Dark Red" here only,
     /// next to Invisible Red's. Black in a metal shell is the wheel of Black and Silver Black.
@@ -98,7 +98,8 @@ public enum CustomLook {
         ReadyWheel(name: name, code: code, metal: metal ?? code)
     }
 
-    /// The wheel of the finished build with this shell: Invisible, Black or Silver.
+    /// The wheel of the finished build with this shell: Invisible, Black or Silver. White starts with
+    /// Invisible's black one.
     static func shellWheel(_ shell: BodyShell) -> UInt32 { shell == .silver ? 0xffffff : readyWheels[2].code(on: shell) }
 
     /// The bottom color and the marks of a wheel that shipped: the seven old ones, and Invisible Red's.
@@ -133,9 +134,9 @@ extension CustomBody {
         self.init(wheel: top.map(BodyColor.init(code:)) ?? .start)
     }
 
-    /// The wheel's color, on Invisible with its darker bottom, and the marks.
+    /// The wheel's color, on Invisible and White with its darker bottom, and the marks.
     public var look: WheelLook {
-        let top = wheel.code, flush = shell != .invisible
+        let top = wheel.code, flush = shell.isMetal
         let bottom = flush ? top : CustomLook.shipped(top)?.bottom ?? top.mixed(to: 0, by: 0.14)
         return WheelLook(top: top, bottom: bottom, marks: text?.code ?? CustomLook.autoText(on: top, metal: flush), flush: flush)
     }
@@ -157,7 +158,7 @@ extension CustomBody {
     }
 
     /// The person's text color, or the one that Auto shows. Wheel Text > Custom starts from it.
-    public var shownText: BodyColor { text ?? BodyColor(code: CustomLook.autoText(on: wheel.code, metal: shell != .invisible)) }
+    public var shownText: BodyColor { text ?? BodyColor(code: CustomLook.autoText(on: wheel.code, metal: shell.isMetal)) }
 }
 
 extension UInt32 {

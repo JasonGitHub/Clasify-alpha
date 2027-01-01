@@ -119,7 +119,7 @@ extension PocketSnapshotTests {
     @Test func aCustomBuildKeepsItsShell() {
         var s = phoneLibrary()
         s.bodyBuild = .custom
-        for (shell, metal) in [(BodyShell.invisible, ShellMetal?.none), (.graphite, .graphite), (.silver, .silver)] {
+        for (shell, metal) in [(BodyShell.invisible, ShellMetal?.none), (.white, nil), (.graphite, .graphite), (.silver, .silver)] {
             s.custom.shell = shell
             #expect(ShellImages.metal(in: s) == metal)
         }
