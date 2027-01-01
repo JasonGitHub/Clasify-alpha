@@ -54,7 +54,7 @@ extension Action {
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
-            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .lockedTouch, .appInactive, .appActive, .appFirstGot, .flowStep, .lineCancel,
+            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .lockedTouch, .holdTap, .holdSlide, .appInactive, .appActive, .appFirstGot, .flowStep, .lineCancel,
             .wheelThumb:  // it comes with the turn's own action
             return false
         }

@@ -6,14 +6,17 @@ import SwiftUI
 /// (Jason 22:11 JST 12-31): only a slide changes it, never a tap. A touch on it lights the dark
 /// screen, and a slide in that same touch turns hold off. In a drag, hold changes when the slider
 /// reaches an end, with the finger still down, and changes back at the other end; let go part way,
-/// the slider goes to the nearer end. All its numbers are here, in points at 100 % from the slot's
-/// top left. The pictures are Designer 3's parts, 6 px per point.
+/// the slider goes to the nearer end. CLA-466: a tap moves it a little and back (`Nudge`). All its
+/// numbers are here, in points at 100 % from the slot's top left. The pictures are Designer 3's parts, 6 px per point.
 struct HoldSwitch: View {
     /// What the body needs to draw it. Nil in `PhoneBody`: no switch, and nothing else moves.
     struct Setting {
         var on: Bool
         /// A finger came down on it: once for each touch, before its first `send`.
         var touch: @MainActor () -> Void
+        /// CLA-466: the finger lifted and had not moved, or it began to move: one of them for each touch.
+        var tap: @MainActor () -> Void
+        var slide: @MainActor () -> Void
         /// The person moved it to the other end: once for each change.
         var send: @MainActor (Bool) -> Void
     }
@@ -35,15 +38,22 @@ struct HoldSwitch: View {
     @State private var drag: Drag?
     /// Goes back to false on a lift and on a touch that iOS takes away, which has no `onEnded`.
     @GestureState private var touching = false
+    /// One more for each tap: each starts the slider's small move again.
+    @State private var taps = 0
+    /// The last touch was a tap: a slide ends the move.
+    @State private var nudges = false
+    @Environment(\.holdNudgeTime) private var fixedNudge
 
     var body: some View {
         let t = drag?.t ?? (setting.on ? 1 : 0)
         ZStack(alignment: .topLeading) {
-            Parts(t: t, look: look, word: place.word)
-                .animation(drag?.moved == true ? nil : .timingCurve(0.3, 0.7, 0.4, 1, duration: 0.13), value: t)
-                .scaleEffect(place.scale, anchor: .topLeading)
-                .offset(x: place.slot.minX, y: place.slot.minY)
-                .allowsHitTesting(false)
+            NudgeClock(taps: taps) { time in
+                Parts(t: t, nudge: nudge(at: time), look: look, word: place.word)
+                    .animation(drag?.moved == true ? nil : .timingCurve(0.3, 0.7, 0.4, 1, duration: 0.13), value: t)
+            }
+            .scaleEffect(place.scale, anchor: .topLeading)
+            .offset(x: place.slot.minX, y: place.slot.minY)
+            .allowsHitTesting(false)
             Color.clear
                 .contentShape(Rectangle())
                 .frame(width: place.touch.width, height: place.touch.height)
@@ -53,6 +63,11 @@ struct HoldSwitch: View {
         .onChange(of: touching) { _, touching in
             if !touching { drag = nil }
         }
+    }
+
+    private func nudge(at time: Double) -> CGFloat? {
+        if let fixedNudge { return Nudge.shift(at: fixedNudge, on: setting.on) }
+        return nudges ? Nudge.shift(at: time, on: setting.on) : nil
     }
 
     private var gesture: some Gesture {
@@ -66,6 +81,11 @@ struct HoldSwitch: View {
                 var last = move(value)
                 let change = last.lift()
                 drag = nil
+                if !last.moved {
+                    nudges = true
+                    taps += 1
+                    setting.tap()
+                }
                 if let change { setting.send(change) }
             }
     }
@@ -74,6 +94,10 @@ struct HoldSwitch: View {
     @discardableResult private func move(_ value: DragGesture.Value) -> Drag {
         var next = drag ?? Drag(from: setting.on)
         let change = next.move(to: value.translation.width / place.scale)
+        if next.moved && drag?.moved != true {
+            nudges = false
+            setting.slide()
+        }
         drag = next
         if let change { setting.send(change) }
         return next
@@ -110,6 +134,47 @@ struct HoldSwitch: View {
             guard end != on else { return nil }
             on = end
             return end
+        }
+    }
+
+    /// CLA-466 (Designer 3's tap-hint.md): a tap moves the slider toward the other end and back, with one
+    /// small bounce. Hold does not change.
+    enum Nudge {
+        static let out = 0.14, back = 0.2, bounce = 0.12
+        static let length = out + back + bounce
+
+        /// How far the slider is from its end `time` seconds after the lift, in points at 100 %.
+        static func place(at time: Double) -> CGFloat {
+            if time <= 0 || time >= length { return 0 }
+            if time < out { return 4.5 * (1 - pow(1 - time / out, 2.4)) }
+            if time < out + back { return 4.5 * (1 - pow((time - out) / back, 2.2)) }
+            let u = (time - out - back) / bounce
+            return 0.3 * 4 * u * (1 - u)
+        }
+
+        /// The same, to the right (off) or to the left (on). Nil: no move, the switch is drawn as at rest.
+        static func shift(at time: Double, on: Bool) -> CGFloat? {
+            time < 0 || time > length - 0.001 ? nil : on ? -place(at: time) : place(at: time)
+        }
+
+        /// Where the floor of the hole covers the orange, from the slot's left, with the slider `x` from
+        /// it: orange shows only where the slider has left, not above, below or at its round end.
+        static func cover(slider x: CGFloat) -> CGFloat { min(x + 2.1, max(0, (x - 0.4) * 2.2)) }
+    }
+
+    /// Gives its content the time since the last tap, frame by frame, and then stays at the move's end.
+    /// Each tap starts it again at 0.
+    struct NudgeClock<Content: View>: View {
+        let taps: Int
+        @ViewBuilder let content: (Double) -> Content
+
+        var body: some View {
+            KeyframeAnimator(initialValue: Nudge.length, trigger: taps, content: content) { _ in
+                KeyframeTrack {
+                    MoveKeyframe(0.0)
+                    LinearKeyframe(Nudge.length, duration: Nudge.length)
+                }
+            }
         }
     }
 
@@ -184,9 +249,10 @@ struct HoldSwitch: View {
         }
     }
 
-    /// The parts at 100 %, with the slider at `t`.
+    /// The parts at 100 %, with the slider at `t`, moved by `nudge` points during a tap's move.
     struct Parts: View, Animatable {
         var t: CGFloat
+        var nudge: CGFloat?
         let look: Look
         let word: Place.Word?
 
@@ -201,10 +267,9 @@ struct HoldSwitch: View {
             ZStack(alignment: .topLeading) {
                 Picture(name: "slot-\(look.rawValue)", size: CGSize(width: 76, height: 28)).offset(x: -4, y: -4)
                 ZStack(alignment: .topLeading) {
-                    Picture(name: look.orange, size: CGSize(width: 76, height: 28)).offset(x: -4, y: -4)
-                        .opacity(min(1, t * 6))
+                    orange
                     Picture(name: "slider-\(look.rawValue)", size: CGSize(width: 64, height: 27))
-                        .offset(x: -3.5 + HoldSwitch.travel * t, y: -3.5)
+                        .offset(x: -3.5 + HoldSwitch.travel * t + (nudge ?? 0), y: -3.5)
                 }
                 .frame(width: HoldSwitch.slot.width, height: HoldSwitch.slot.height, alignment: .topLeading)
                 .clipShape(Capsule())
@@ -216,6 +281,30 @@ struct HoldSwitch: View {
                 }
             }
             .frame(width: HoldSwitch.slot.width, height: HoldSwitch.slot.height, alignment: .topLeading)
+        }
+
+        @ViewBuilder private var orange: some View {
+            let picture = Picture(name: look.orange, size: CGSize(width: 76, height: 28)).offset(x: -4, y: -4)
+            if let nudge {
+                let cover = Nudge.cover(slider: HoldSwitch.travel * t + nudge)
+                picture
+                    .frame(width: HoldSwitch.slot.width, height: HoldSwitch.slot.height, alignment: .topLeading)
+                    .mask { Uncovered(from: cover).fill(style: FillStyle(eoFill: true)) }
+                    .opacity(cover > 0 ? 1 : 0)
+            } else {
+                picture.opacity(min(1, t * 6))
+            }
+        }
+    }
+
+    /// The slot without a slot-sized capsule that starts at `from`.
+    private struct Uncovered: Shape {
+        let from: CGFloat
+
+        nonisolated func path(in rect: CGRect) -> Path {
+            var path = Path(rect)
+            path.addPath(Capsule().path(in: rect.offsetBy(dx: from, dy: 0)).intersection(Path(rect)))
+            return path
         }
     }
 
@@ -280,11 +369,20 @@ enum NotchRoom {
     }
 }
 
+private struct HoldNudgeTimeKey: EnvironmentKey {
+    static let defaultValue: Double? = nil
+}
+
 private struct WordBesideNotchKey: EnvironmentKey {
     static let defaultValue = NotchRoom.here
 }
 
 extension EnvironmentValues {
+    /// CLA-466, for picture tests: the tap's move stands still at this time.
+    var holdNudgeTime: Double? {
+        get { self[HoldNudgeTimeKey.self] }
+        set { self[HoldNudgeTimeKey.self] = newValue }
+    }
     /// CLA-455: this phone's notch leaves room for HOLD. A picture test gives its phone's own.
     var wordBesideNotch: Bool {
         get { self[WordBesideNotchKey.self] }

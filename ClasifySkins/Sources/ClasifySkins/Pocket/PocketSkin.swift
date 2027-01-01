@@ -154,7 +154,8 @@ public struct PocketSkin: View {
         // CLA-455: straight to the store, not through `input`: its click and its tap are not made here.
         // CLA-461: a touch on the switch lights the dark screen; on a lit one it starts the clocks again.
         let hold = state.features.holdSwitch && state.holdSwitchShown
-            ? HoldSwitch.Setting(on: state.hold, touch: { send(.wake) }, send: { send(.setHold($0)) }) : nil
+            ? HoldSwitch.Setting(on: state.hold, touch: { send(.wake) }, tap: { send(.holdTap) }, slide: { send(.holdSlide) },
+                                 send: { send(.setHold($0)) }) : nil
         return PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43, parts: parts, hold: hold) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
