@@ -61,6 +61,8 @@ public enum Action: Equatable, Sendable {
     case touchDown
     /// CLA-455: the hold switch on the iPhone's body reached On (true) or Off (false). The phone only.
     case setHold(Bool)
+    /// CLA-466: a tap on the hold switch ended (`HoldTap`), and a slide on it began, once for each touch.
+    case holdTap, holdSlide
     /// CLA-455: a touch came on a control while hold is on (`HoldGate`): it only counts.
     case lockedTouch
     /// CLA-226: the app left the front (Control Center, a call, the app switcher, the lock) and

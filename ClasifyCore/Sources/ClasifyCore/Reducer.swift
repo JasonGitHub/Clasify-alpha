@@ -472,6 +472,8 @@ extension ReducerRun {
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .wheelThumb(let touch): applyWheelThumb(touch)  // #1491
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
+        case .holdTap: applyHoldTap()  // CLA-466
+        case .holdSlide: applyHoldSlide()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
         case .wake, .touchDown, .appInactive, .appActive, .appFirstGot, .setHold, .lockedTouch: break  // CLA-226, #1360, CLA-455: `reduce` takes them
         case .holdCenter:
