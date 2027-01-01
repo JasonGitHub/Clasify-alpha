@@ -125,6 +125,9 @@ struct HoldSwitch: View {
             }
         }
 
+        /// The name of its orange picture. Silver has its own (CLA-465, Jason "Build" 15:07 JST 01-01).
+        var orange: String { self == .silver ? "orange-silver" : "orange" }
+
         /// The color of the word HOLD.
         var word: UInt32 {
             switch self {
@@ -195,7 +198,7 @@ struct HoldSwitch: View {
             ZStack(alignment: .topLeading) {
                 Picture(name: "slot-\(look.rawValue)", size: CGSize(width: 76, height: 28)).offset(x: -4, y: -4)
                 ZStack(alignment: .topLeading) {
-                    Picture(name: "orange", size: CGSize(width: 76, height: 28)).offset(x: -4, y: -4)
+                    Picture(name: look.orange, size: CGSize(width: 76, height: 28)).offset(x: -4, y: -4)
                         .opacity(min(1, t * 6))
                     Picture(name: "slider-\(look.rawValue)", size: CGSize(width: 64, height: 27))
                         .offset(x: -3.5 + HoldSwitch.travel * t, y: -3.5)
@@ -227,7 +230,7 @@ struct HoldSwitch: View {
 
     /// Read once. A picture is missing only if the package was built without it.
     @MainActor static let pictures: [String: PlatformImage] = {
-        let names = ["orange"] + Look.allCases.flatMap { ["slot-\($0.rawValue)", "slider-\($0.rawValue)"] }
+        let names = Set(Look.allCases.flatMap { ["slot-\($0.rawValue)", "slider-\($0.rawValue)", $0.orange] })
         return names.reduce(into: [:]) { all, name in
             all[name] = Bundle.module.url(forResource: "hold-\(name)", withExtension: "png").flatMap { PlatformImage.png(at: $0) }
         }
