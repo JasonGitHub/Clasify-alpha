@@ -203,12 +203,20 @@ extension PocketSnapshotTests {
         let (w, h) = (shot.pixelsWide, shot.pixelsHigh)
         let image = try #require(shot.cgImage)
         let bytes = try #require(K3DRimTests.rgba(image, w, h))
-        return (Int(place.slot.minX * scale)..<Int(place.slot.maxX * scale)).filter { x in
-            (Int(place.slot.minY * scale)..<Int(place.slot.maxY * scale)).contains { y in
+        let columns = Int(place.slot.minX * scale)..<Int(place.slot.maxX * scale)
+        let rows = Int(place.slot.minY * scale)..<Int(place.slot.maxY * scale)
+        var found: [CGFloat] = []
+        for x in columns {
+            for y in rows {
                 let p = (y * w + x) * 4
-                return bytes[p] > 150 && Int(bytes[p]) - Int(bytes[p + 2]) > 90
+                let red = Int(bytes[p]), blue = Int(bytes[p + 2])
+                guard red > 150, red - blue > 90 else { continue }
+                let point = CGFloat(x) / scale - place.slot.minX
+                found.append(point / place.scale)
+                break
             }
-        }.map { (CGFloat($0) / scale - place.slot.minX) / place.scale }
+        }
+        return found
     }
 
     @Test func holdWordsPictures() throws {
