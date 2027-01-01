@@ -351,8 +351,7 @@ extension ReducerRun {
             // with the stored login. Still no Premium: nothing else changes.
             s.premiumAt = now
             guard !s.restoring else { return }
-            s.authAttempt += 1; s.restoring = true
-            fx.append(.restoreSession(token: s.authAttempt))
+            restore()
         case .getPremium: fx.append(.getPremium)
         case .premiumLogOut: leavePremium()
         case .openBrowser, .tryAgain:
@@ -457,7 +456,7 @@ extension ReducerRun {
                 // still stored goes on with no browser: "Signing in…" first. In the first
                 // setup, the launch already tried the stored login.
                 s.stack.append(Frame(screen: .login))
-                if s.setupDone { s.authAttempt += 1; s.restoring = true; fx.append(.restoreSession(token: s.authAttempt)) }
+                if s.setupDone { restore() }
             } else {
                 // Change 258: the macOS prompt shows over this screen. Its answer comes
                 // back with this screen's token.
