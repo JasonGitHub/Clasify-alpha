@@ -36,7 +36,7 @@ const scene = (i) => {
   }
   dark();
 };
-const dark = () => bar.classList.toggle("dark", sheet ? sheet.getBoundingClientRect().top < 40 : now >= 4);
+const dark = () => bar.classList.toggle("dark", sheet ? sheet.getBoundingClientRect().top < 40 : now >= 5);
 
 // One push of the wheel, one swipe or one key moves one step. The stage is pinned, so the scroll position only follows along.
 const last = () => (N - 1) * unit, inside = () => scrollY <= last() + unit * .11;
@@ -117,7 +117,7 @@ const BLUE = [.52, .178, 261], ORANGE = [.585, .152, 45], RED = [.53, .198, 28];
 const L = [[BLUE, 0], [ORANGE, 0], [ORANGE, 1], [RED, 1], [RED, 2], [BLUE, 2]];
 let since = 0, look = 0, from = BLUE, c = BLUE, t0 = 0;
 if (!still) requestAnimationFrame(function turn(t) {
-  if (now !== 6) since = 0; else if (!since) { since = t; hop(900); }
+  if (now !== 7) since = 0; else if (!since) { since = t; hop(900); }
   const i = since ? Math.floor((t - since) / 2800) % L.length : 0;
   if (i !== look) { if (since && L[i][0] !== L[look][0]) hop(); look = i; from = c; t0 = t; stage.dataset.b = L[i][1]; }
   const to = L[look][0];
