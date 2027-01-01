@@ -664,10 +664,9 @@ final class PhoneModel {
         if verdict == .count { store.send(.lockedTouch) }
     }
 
-    /// CLA-455: the hold switch reached On or Off (`Store.onHoldChange`): one wheel click by the
-    /// Clicker setting, and one press tap by the Haptics setting.
+    /// CLA-455: the hold switch reached On or Off (`Store.onHoldChange`): one press tap by the Haptics
+    /// setting. No click (CLA-468, Jason 19:42 JST 01-01).
     private func holdChanged() {
-        if store.state.clicker { Clicker.shared.click() }
         haptics?.press()
         PlayLog.shared.add("hold: " + (store.state.hold ? "on" : "off"))
     }

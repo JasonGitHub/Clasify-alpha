@@ -6,13 +6,14 @@ import Testing
 /// CLA-455: the hold switch's sounds, and the "Hold Switch" row's pictures, the SE and the Pro Max:
 /// `phone-<phone>-cla455-row-<show|hide>.png`.
 extension InnerSoundTests {
-    /// Each change is one click and one tap, never two: the skin and `HapticFeel` add none.
-    @Test func theHoldSwitchClicksAndTapsOncePerChange() {
+    /// Each change is one tap, never two, and no click (CLA-468): the skin and `HapticFeel` add none.
+    @Test func theHoldSwitchTapsOncePerChangeAndNeverClicks() {
         let p = Phone(PocketSnapshotTests().phoneLibrary())
-        #expect(p.finger(.setHold(true)) == Sound(clicks: 1, taps: 1) && p.state.hold)
+        #expect(p.state.clicker)
+        #expect(p.finger(.setHold(true)) == Sound(clicks: 0, taps: 1) && p.state.hold)
         #expect(p.finger(.setHold(true)) == Sound())  // the same end
-        #expect(p.finger(.setHold(false)) == Sound(clicks: 1, taps: 1) && !p.state.hold)
-        #expect(p.finger([.setHold(true), .setHold(false)]) == Sound(clicks: 2, taps: 2))  // there and back in one touch
+        #expect(p.finger(.setHold(false)) == Sound(clicks: 0, taps: 1) && !p.state.hold)
+        #expect(p.finger([.setHold(true), .setHold(false)]) == Sound(clicks: 0, taps: 2))  // there and back in one touch
     }
 
     /// CLA-461: with hold on a press on the wheel clicks and taps once, as with hold off, and does
@@ -32,13 +33,13 @@ extension InnerSoundTests {
         #expect(asleep.state.backlightDark && asleep.state.hold)
     }
 
-    @Test func theSwitchFollowsClickerAndHaptics() {
+    @Test func theSwitchsTapFollowsHaptics() {
         var s = PocketSnapshotTests().phoneLibrary()
         s.clicker = false
         #expect(Phone(s).finger(.setHold(true)) == Sound(clicks: 0, taps: 1))
         s.clicker = true
         s.haptics = .off
-        #expect(Phone(s).finger(.setHold(true)) == Sound(clicks: 1, taps: 0))
+        #expect(Phone(s).finger(.setHold(true)) == Sound())
     }
 }
 
