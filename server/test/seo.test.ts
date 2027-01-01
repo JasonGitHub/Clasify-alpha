@@ -283,16 +283,16 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     for (const [path, html] of pages) expect(html, path).toMatch(/poster="\/iphone\/img\/flow-0\.jpg" data-src="\/iphone\/img\/flow\.mp4"/);
   });
 
-  it("the page knows the step it comes from: the iPhone changes its screen off the page at the Duo, step 5 (CLA-459)", () => {
+  it("the page knows the step it comes from: the iPhone changes its screen off the page at the Duo, step 6 (CLA-459)", () => {
     expect(raw["../public/iphone/scene.js"]).toContain("stage.dataset.f = now; now = i; stage.dataset.s = i;");
     const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
-    expect(html.match(/<video[^>]*data-v="5"[^>]*>/)?.[0]).toContain('data-src="/iphone/img/duo.mp4"');
+    expect(html.match(/<video[^>]*data-v="6"[^>]*>/)?.[0]).toContain('data-src="/iphone/img/duo.mp4"');
   });
 
   it("the iPhone page has one clip or picture for each step, the iPhone Duo between the CD and the colors", () => {
     const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
     const steps = [...html.matchAll(/<section class="t[ "][\s\S]*?<h[12]>(.*?)<\/h[12]>/g)].map((m) => m[1].replace("<br>", " "));
-    expect(steps).toEqual(["Your iPod is back. On your iPhone.", "One wheel does it all.", "Every album, right there.", "Turn it sideways.", "Just like a CD.", "Now open it.", "Pick your colors.", "Yours to keep."]);
+    expect(steps).toEqual(["Your iPod is back. On your iPhone.", "One wheel does it all.", "Slide to hold.", "Every album, right there.", "Turn it sideways.", "Just like a CD.", "Now open it.", "Pick your colors.", "Yours to keep."]);
     const shown = [...html.matchAll(/data-v="([\d ]+)"/g)].flatMap((m) => m[1].split(" ").map(Number)).sort((x, y) => x - y);
     expect(shown).toEqual(steps.map((_, i) => i));
   });
