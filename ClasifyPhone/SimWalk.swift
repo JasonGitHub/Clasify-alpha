@@ -108,10 +108,11 @@ actor SimWalkCovers {
         let tileSide = 128
         var pixels = [UInt8](repeating: 255, count: tileSide * tileSide * 4)
         var seed = UInt32(truncatingIfNeeded: 2_654_435_761 &* (tint + 1))
-        let base = (UInt8(truncatingIfNeeded: tint * 47), UInt8(truncatingIfNeeded: tint * 91), UInt8(truncatingIfNeeded: tint * 13))
+        let flat = SimWalkMoves.tint(tint), shift: UInt32 = flat == nil ? 26 : 27  // asked once, not for each pixel
+        let base = flat ?? (UInt8(truncatingIfNeeded: tint * 47), UInt8(truncatingIfNeeded: tint * 91), UInt8(truncatingIfNeeded: tint * 13))
         for i in stride(from: 0, to: pixels.count, by: 4) {
             seed = seed &* 1_664_525 &+ 1_013_904_223
-            let n = UInt8(truncatingIfNeeded: seed >> 26)  // 0...63
+            let n = UInt8(truncatingIfNeeded: seed >> shift)  // 0...63, or 0...31
             pixels[i] = base.0 &+ n; pixels[i + 1] = base.1 &+ n; pixels[i + 2] = base.2 &+ n
         }
         let space = CGColorSpaceCreateDeviceRGB()
@@ -124,6 +125,10 @@ actor SimWalkCovers {
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)
         else { return nil }
         context.draw(tile, in: CGRect(x: 0, y: 0, width: tileSide, height: tileSide), byTiling: true)
+        if flat != nil {  // a white line down the middle: the film shows where the pan is
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: side / 2 - side / 80, y: 0, width: side / 40, height: side))
+        }
         guard let image = context.makeImage(),
               let out = CGImageDestinationCreateWithData(data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
@@ -155,15 +160,18 @@ actor SimWalkCovers {
     /// #1425: the walk's large library in place of this one (`SimWalkRun.large`).
     static var large: SimWalkLarge?
     /// #1453: the songs of the walk's own files in place of this one (`SimWalkRun.own`).
-    static var own: [Track]?
+    /// Also the songs of the moving-screen check (`SimWalkMoves`).
+    static var own: [Track]? = SimWalkMoves.songs
 
     let words = LibraryWords.appleMusic
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 
-    func playlists() async -> [Playlist]? { await read(); return Self.large?.playlists() ?? (Self.own == nil ? Self.lists : []) }
+    func playlists() async -> [Playlist]? { await read(nil); return Self.large?.playlists() ?? (Self.own == nil ? Self.lists : []) }
     func rereadPlaylists() async -> [Playlist]? { await playlists() }
     func reread(_ playlist: String) async -> [Track]? { await tracks(of: playlist) }
-    func track(_ id: String) async -> Track? { Self.songs.first { $0.id == id } }
+    func track(_ id: String) async -> Track? { (Self.own ?? Self.songs).first { $0.id == id } }
+    /// As the app's library: the one song, before any list.
+    func resumeSong(_ id: String, in list: String) async -> [Track]? { await track(id).map { [$0] } }
     func prefetch() async -> LibraryCount { LibraryCount(playlists: Self.lists, songs: Self.songs) }
     func logIn(page: String?) async -> LoginResult { .ok }
     func cancelLogIn() async {}
@@ -171,7 +179,7 @@ actor SimWalkCovers {
     func logOut() { Self.large?.logOut() }
 
     func tracks(of playlist: String) async -> [Track]? {
-        await read()
+        await read(playlist)
         if let large = Self.large { return await large.tracks(of: playlist) }
         let songs: [Track]
         if let own = Self.own {
@@ -195,7 +203,9 @@ actor SimWalkCovers {
     }
 
     /// A read takes a moment, as MusicKit's.
-    private func read() async { try? await Task.sleep(for: .milliseconds(150)) }
+    private func read(_ list: String?) async {
+        try? await Task.sleep(for: .milliseconds(SimWalkMoves.mode == nil ? 150 : SimWalkMoves.delay(of: list)))
+    }
 }
 
 /// Plays nothing. A load reports the song as playing, then a time each second.
@@ -286,6 +296,9 @@ actor SimWalkCovers {
 
     private func walk() async {
         PlayLog.shared.add("simwalk start")
+        // With Reduce Motion on, the covers and slides stand still and a motion check proves nothing.
+        PlayLog.shared.add("simwalk reduce motion: \(UIAccessibility.isReduceMotionEnabled ? "on" : "off")")
+        if let mode = SimWalkMoves.mode { return await moves(mode) }
         await probe()
         watchUtility()
         step("main", await reachMain())
@@ -818,7 +831,7 @@ actor SimWalkCovers {
 
     /// The main menu, signed in with the fake library. A first launch may show Hello and its
     /// steps first: a Center press every 2 s moves them on.
-    private func reachMain() async -> Bool {
+    func reachMain() async -> Bool {
         for _ in 0..<30 {
             if s.top.screen == .main, s.stack.count == 1, s.playlistsLoaded { return true }
             if s.top.screen != .main { send(.select) }
