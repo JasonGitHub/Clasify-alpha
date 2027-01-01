@@ -150,7 +150,7 @@ the next ones follow around the rainbow, so the whole word changes in the same m
 
 /* 5: the iPhone Duo. The iPhone leaves at the left, the closed Duo comes in at the right and opens while it still moves: one motion, its right half goes straight to its place. --d is one point of its screen
 (scene.js); the right half stands still and the left half (.dl) turns around the hinge, the front screen on its back */
-#stage.rich[data-s="6"]{--x:-50vw}[data-s="6"] video[data-v="4"]{opacity:1}/* its screen stays on while it leaves */
+#stage.rich[data-s="6"]{--x:-50vw}[data-s="6"] video[data-v="5"]{opacity:1}/* its screen stays on while it leaves */
 #stage[data-f="6"] .scr>[data-v]{transition:none}/* and it comes back with the new one: no fade on the way in */
 .duo{position:absolute;left:0;top:0;transform:translate3d(calc(50vw + 100vw),57svh,0);transition:transform var(--t) var(--ease);--ot:0s linear 1.2s;will-change:transform}
 [data-s="6"] .duo{transform:translate3d(50vw,57svh,0);--ot:1.2s cubic-bezier(.45,0,.15,1) .42s}

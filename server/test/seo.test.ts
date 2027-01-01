@@ -289,6 +289,17 @@ describe("myPod for iPhone (/iphone/ and /iphone/own-music/)", () => {
     expect(html.match(/<video[^>]*data-v="6"[^>]*>/)?.[0]).toContain('data-src="/iphone/img/duo.mp4"');
   });
 
+  it("the iPhone that leaves at the Duo keeps the clip of the step before it, and each step number in the style sheet is a step of the page", () => {
+    const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "", css = (env as unknown as { IPHONE_CSS: string }).IPHONE_CSS;
+    const clip = (name: string) => Number(html.match(new RegExp(`<video[^>]*data-v="(\\d)"[^>]*/iphone/img/${name}\\.mp4"`))?.[1]);
+    const duo = clip("duo");
+    expect(clip("cd")).toBe(duo - 1);
+    expect([...css.matchAll(/\[data-s="(\d)"\] video\[data-v="(\d)"\]\{opacity:1\}/g)].map((m) => [Number(m[1]), Number(m[2])])).toEqual([[duo, clip("cd")]]);
+    expect([...css.matchAll(/data-f="(\d)"/g)].map((m) => Number(m[1]))).toEqual([duo]);
+    const last = html.match(/<section class="t[ "]/g)!.length - 1;
+    expect(Math.max(...[...css.matchAll(/data-s="(\d)"/g)].map((m) => Number(m[1])))).toBe(last);
+  });
+
   it("the iPhone page has one clip or picture for each step, the iPhone Duo between the CD and the colors", () => {
     const html = pages.find(([path]) => path === "/iphone/")?.[1] ?? "";
     const steps = [...html.matchAll(/<section class="t[ "][\s\S]*?<h[12]>(.*?)<\/h[12]>/g)].map((m) => m[1].replace("<br>", " "));
