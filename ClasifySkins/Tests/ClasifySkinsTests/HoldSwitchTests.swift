@@ -28,9 +28,9 @@ extension PocketSnapshotTests {
         return s
     }
 
-    private func holdShot(_ state: AppState, _ phone: Phone, scale: CGFloat) throws -> NSBitmapImageRep {
+    private func holdShot(_ state: AppState, _ phone: Phone, scale: CGFloat, nudge: Double? = nil) throws -> NSBitmapImageRep {
         try buildPicture(PocketSkin(state: shaped(state, phone), interactive: false, phone: true)
-            .environment(\.colorScheme, .light).environment(\.wordBesideNotch, phone.name == "16e"), phone, scale: scale)
+            .environment(\.colorScheme, .light).environment(\.wordBesideNotch, phone.name == "16e").environment(\.holdNudgeTime, nudge), phone, scale: scale)
     }
 
     @Test(arguments: [BodyBuild.invisible, .graphite, .silver])
@@ -164,6 +164,68 @@ extension PocketSnapshotTests {
         #expect(places == [0.5, 1, 1, 0])
     }
 
+    /// CLA-466, tap-hint.md: out 4.5 points in 0.14 s, back by 0.34 s, one bounce of 0.3 by 0.46 s.
+    @Test func aTapMovesTheSliderALittleAndBack() {
+        typealias Nudge = HoldSwitch.Nudge
+        let table: [(time: Double, place: Double)] = [
+            (-1, 0), (0, 0), (0.04, 2.4933), (0.14, 4.5), (0.24, 3.5206), (0.34, 0), (0.37, 0.225), (0.4, 0.3), (0.46, 0), (2, 0),
+        ]
+        for row in table { #expect(abs(Double(Nudge.place(at: row.time)) - row.place) < 0.001, "\(row.time): \(Nudge.place(at: row.time))") }
+        #expect(abs(Nudge.length - 0.46) < 1e-9)
+        #expect(Nudge.shift(at: 0.14, on: false) == 4.5 && Nudge.shift(at: 0.14, on: true) == -4.5)  // toward the other end
+        #expect(Nudge.shift(at: Nudge.length, on: false) == nil && Nudge.shift(at: -1, on: true) == nil)
+    }
+
+    /// For Designer 3's check, `build-hold-tap-<body>-<on or off>-<time>.png` and
+    /// `build-hold-words-<phone>-<list or now>-<on or off>.png`. In the move, orange shows only where the
+    /// slider has left.
+    @Test(arguments: [BodyBuild.invisible, .graphite, .silver])
+    func holdTapPictures(build: BodyBuild) throws {
+        let phone = Self.phones[2], place = holdPlace(phone)
+        for on in [false, true] {
+            let state = holdState(build, on: on), rest = try holdShot(state, phone, scale: 3)
+            #expect(try differing(rest, holdShot(state, phone, scale: 3, nudge: HoldSwitch.Nudge.length), scale: 3) == 0)
+            for time in [0.04, 0.14, 0.24, 0.4] {
+                let name = "\(Self.buildName(build))-\(on ? "on" : "off")-\(String(format: "%.2f", time))"
+                let shot = try holdShot(state, phone, scale: 3, nudge: time)
+                try saveBuild(shot, "hold-tap-" + name)
+                #expect(try differing(rest, shot, scale: 3) > 0, "\(name): no move")
+                let shift = try #require(HoldSwitch.Nudge.shift(at: time, on: on)), slider = (on ? 11 : 0) + shift
+                let orange = try orangeColumns(shot, place, scale: 3)
+                #expect((orange.max() ?? 0) < slider + 13, "\(name): orange to \(orange.max() ?? 0)")
+                #expect(orange.isEmpty == (slider < 1), "\(name)")
+            }
+        }
+    }
+
+    /// Where orange shows in the slot, in points from its left.
+    private func orangeColumns(_ shot: NSBitmapImageRep, _ place: HoldSwitch.Place, scale: CGFloat) throws -> [CGFloat] {
+        let (w, h) = (shot.pixelsWide, shot.pixelsHigh)
+        let image = try #require(shot.cgImage)
+        let bytes = try #require(K3DRimTests.rgba(image, w, h))
+        return (Int(place.slot.minX * scale)..<Int(place.slot.maxX * scale)).filter { x in
+            (Int(place.slot.minY * scale)..<Int(place.slot.maxY * scale)).contains { y in
+                let p = (y * w + x) * 4
+                return bytes[p] > 150 && Int(bytes[p]) - Int(bytes[p + 2]) > 90
+            }
+        }.map { (CGFloat($0) / scale - place.slot.minX) / place.scale }
+    }
+
+    @Test func holdWordsPictures() throws {
+        for phone in [Self.phones[2], Self.duoOuter] {
+            for (screen, stack) in [("list", [Screen.playlists]), ("now", [.now])] {
+                for on in [false, true] {
+                    var s = with(.silver, darkModePhone(stack))
+                    s.hold = on
+                    s.hintsDone = Set(Hint.allCases)  // a toast waits for a hint
+                    for _ in 0..<2 { _ = reduce(&s, .holdTap, Dependencies(now: { 100 }, random: { _ in 0 })) }
+                    #expect(s.toast == "Slide the Hold switch to \(on ? "enable" : "disable") controls")
+                    try saveBuild(holdShot(s, phone, scale: 3), "hold-words-\(phone.name)-\(screen)-\(on ? "on" : "off")")
+                }
+            }
+        }
+    }
+
     @Test func onlyPhonesWithARoomyNotchHaveTheWord() {
         #expect(NotchRoom.models.contains("iPhone17,5"))  // 16e
         // XS, XR, 11, 11 Pro, 12, 12 Pro Max, 13 mini, and a name that nobody knows.
@@ -228,7 +290,7 @@ extension PocketSnapshotTests {
         try await rig.pointer(.leftMouseDown)
         #expect(rig.sent == [.wake])  // at the touch, not at the lift
         try await rig.pointer(.leftMouseUp)
-        #expect(rig.sent == [.wake])
+        #expect(rig.sent == [.wake, .holdTap])
         #expect(rig.state.hold && !rig.state.backlightDark)
     }
 
@@ -239,9 +301,9 @@ extension PocketSnapshotTests {
         try await rig.pointer(.leftMouseDown)
         try await rig.pointer(.leftMouseDragged, -6)
         try await rig.pointer(.leftMouseDragged, -14)
-        #expect(rig.sent == [.wake, .setHold(false)])  // with the finger still down
+        #expect(rig.sent == [.wake, .holdSlide, .setHold(false)])  // with the finger still down; one slide
         try await rig.pointer(.leftMouseUp, -14)
-        #expect(rig.sent == [.wake, .setHold(false)])
+        #expect(rig.sent == [.wake, .holdSlide, .setHold(false)])
         #expect(!rig.state.hold && !rig.state.backlightDark)
     }
 
@@ -251,11 +313,60 @@ extension PocketSnapshotTests {
         try await BrightnessFadeTests.wait(1)
         try await rig.pointer(.leftMouseDown)
         try await rig.pointer(.leftMouseUp)
-        #expect(rig.sent == [.wake] && rig.state.hold == hold)
+        #expect(rig.sent == [.wake, .holdTap] && rig.state.hold == hold)
         let end: CGFloat = hold ? -14 : 14
         try await rig.pointer(.leftMouseDown)
         try await rig.pointer(.leftMouseDragged, end)
         try await rig.pointer(.leftMouseUp, end)
-        #expect(rig.sent == [.wake, .wake, .setHold(!hold)] && rig.state.hold == !hold)  // one wake for each touch
+        #expect(rig.sent == [.wake, .holdTap, .wake, .holdSlide, .setHold(!hold)] && rig.state.hold == !hold)  // one wake for each touch
+    }
+
+    /// CLA-466: two taps show the words, and a slide takes them away before hold changes.
+    @Test func twoTapsShowTheWordsAndASlideTakesThemAway() async throws {
+        let rig = Rig(hold: false, dark: false)
+        defer { rig.close() }
+        try await BrightnessFadeTests.wait(1)
+        for words in ["", "Slide the Hold switch to disable controls"] {
+            try await rig.pointer(.leftMouseDown)
+            try await rig.pointer(.leftMouseUp)
+            #expect(rig.state.toast == words && !rig.state.hold)
+        }
+        try await rig.pointer(.leftMouseDown)
+        try await rig.pointer(.leftMouseDragged, 5)
+        #expect(rig.state.toast.isEmpty && !rig.state.hold)
+        try await rig.pointer(.leftMouseUp, 5)
+        #expect(!rig.state.hold)
+    }
+
+    @MainActor final class Clock: ObservableObject {
+        @Published var taps = 0
+        var times: [Double] = []
+
+        struct Scene: View {
+            @ObservedObject var clock: Clock
+            var body: some View {
+                HoldSwitch.NudgeClock(taps: clock.taps) { time in
+                    let _ = clock.times.append(time)
+                    Color.red.opacity(0.5 + time).frame(width: 20, height: 20)
+                }
+            }
+        }
+    }
+
+    /// CLA-466: each tap runs the move's time from 0 to its end, also when the last one has not ended.
+    @Test func eachTapStartsTheMoveAgain() async throws {
+        let clock = Clock(), length = HoldSwitch.Nudge.length
+        let window = TestWindow.open(size: CGSize(width: 40, height: 40), Clock.Scene(clock: clock).motionOn())
+        defer { window.orderOut(nil); window.close() }
+        try await BrightnessFadeTests.wait(1)
+        #expect(!clock.times.isEmpty && clock.times.allSatisfy { $0 == length })  // no move before a tap
+        clock.times = []
+        clock.taps += 1
+        try await BrightnessFadeTests.wait(0.2)
+        clock.taps += 1
+        try await BrightnessFadeTests.wait(1.5)
+        let times = clock.times
+        #expect(times.contains { $0 > 0 && $0 < length }, "no frame of the move: \(times)")
+        #expect(times.allSatisfy { $0 >= 0 && $0 <= length + 0.0001 } && abs((times.last ?? 0) - length) < 0.001, "\(times)")
     }
 }

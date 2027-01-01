@@ -405,6 +405,8 @@ public struct AppState: Equatable, Sendable {
     public var holdSwitchShown = true
     /// CLA-455: one more for each touch that hold refused, so the padlock blinks once. Memory only.
     public var lockedTouches = 0
+    /// CLA-466: when the first of two taps in a row on the switch came (`HoldTap`). Memory only.
+    var holdTapAt: Double?
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
     /// phone may lock again (`keepAwake(at:)`). Memory only.
     public var playStoppedAt: Double?

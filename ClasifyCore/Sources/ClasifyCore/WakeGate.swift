@@ -45,7 +45,7 @@ public struct WakeGate: Sendable, Equatable {
     /// window's shape, which iOS can change while the switch's finger is still down.
     public func drops(_ action: Action, dark: Bool, at now: Double) -> Bool {
         switch action {
-        case .wake, .setHold, .screenShape: return false
+        case .wake, .setHold, .holdTap, .holdSlide, .screenShape: return false
         default: return holds(at: now) || (dark && action.isUserInput)
         }
     }
