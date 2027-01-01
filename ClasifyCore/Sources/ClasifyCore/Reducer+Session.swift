@@ -110,8 +110,7 @@ extension ReducerRun {
         s.controlLostAt = nil  // CLA-97: the old service's loss ends with no control_back; the new one counts its own
         use(service)
         fx.append(.setService(service))
-        s.authAttempt += 1; s.restoring = true
-        fx.append(.restoreSession(token: s.authAttempt))
+        restore()
     }
     @inline(never) mutating func applySession() {
         switch action {
@@ -247,8 +246,7 @@ extension ReducerRun {
             // CLA-120: the main menu shows while the login is checked, and `.restored` reads
             // the new account's library (`.prefetch`). No access or no login: their screens.
             s.stack = [Frame(screen: .main)]
-            s.authAttempt += 1; s.restoring = true
-            fx.append(.restoreSession(token: s.authAttempt, ask: false))
+            restore(ask: false)
 
         case .menuBarClick(let shown):
             // 348: the first setup always shows in the window, so the icon does not hide it.
