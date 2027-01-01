@@ -3,7 +3,8 @@
 Reads the frames that film_tool.m writes (stdin) of a start with the Simulator in Dark
 Mode. A pixel is light when it is near white or light grey: the light launch color #e3e5e8, the
 White screen #ffffff to #f0f1f3 and its title bar. Text and marks are light too, but small. A
-frame with more than LIMIT light pixels is a light frame.
+frame with more than LIMIT light pixels is a light frame. The walk's drawn covers are colored
+noise, and a pale one has many light pixels: squares with that noise do not count (CLA-422).
 
 It prints numbers only: also, for the first light frame and the first frame after the light part,
 the box that the light area fills (#1474). With a file name as its argument it writes these two
@@ -23,6 +24,8 @@ GREY = 0x20  # the most its channels differ; the walk's drawn covers differ more
 STEP = 16  # film pixels between two pixels that film_tool.m keeps
 CELL = 4  # `box` looks at squares of 4 x 4 kept pixels
 DENSE = 5  # so many light pixels of a square's 16 make it a light square: text has fewer
+PALE = 0x80  # the darkest channel of a pale pixel; the blue of the selected row and of values is darker
+NOISE = 4  # so many pale pixels of a square's 16 with a color (over GREY) make it a pale cover's noise
 
 
 def frames(data):
@@ -47,19 +50,37 @@ def is_light(r, g, b):
     return low >= LIGHT and max(r, g, b) - low <= GREY
 
 
-def light(rgb):
+def is_pale_color(r, g, b):
+    low = min(r, g, b)
+    return low >= PALE and max(r, g, b) - low > GREY
+
+
+def squares(flags, width):
+    """How many flagged pixels each square of CELL x CELL has, by (column, row)."""
+    count = {}
+    for i, flag in enumerate(flags):
+        if flag:
+            at = (i % width // CELL, i // width // CELL)
+            count[at] = count.get(at, 0) + 1
+    return count
+
+
+def light_squares(rgb, width):
+    """How many light pixels each square has, without the squares that show a pale cover's noise. A
+    light screen is flat and near grey, so it has no such square."""
+    noise = squares(map(is_pale_color, rgb[0::3], rgb[1::3], rgb[2::3]), width)
+    count = squares(map(is_light, rgb[0::3], rgb[1::3], rgb[2::3]), width)
+    return {at: n for at, n in count.items() if noise.get(at, 0) < NOISE}
+
+
+def light(rgb, width):
     """The part of the frame that is light, 0 to 1."""
-    return sum(map(is_light, rgb[0::3], rgb[1::3], rgb[2::3])) / (len(rgb) // 3)
+    return sum(light_squares(rgb, width).values()) / (len(rgb) // 3)
 
 
 def box(rgb, width):
     """Where the light area is, in film pixels: the box around the squares with many light pixels."""
-    count = {}
-    for i, lit in enumerate(map(is_light, rgb[0::3], rgb[1::3], rgb[2::3])):
-        if lit:
-            at = (i % width // CELL, i // width // CELL)
-            count[at] = count.get(at, 0) + 1
-    dense = [at for at, n in count.items() if n >= DENSE]
+    dense = [at for at, n in light_squares(rgb, width).items() if n >= DENSE]
     if not dense:
         return "no light area"
     side = CELL * STEP
@@ -72,7 +93,7 @@ def box(rgb, width):
 
 def proof(film):
     """[(frame number, name)]: the first light frame, and the first frame after it that is not."""
-    lit = [light(f[1]) > LIMIT for f in film]
+    lit = [light(f[1], f[2]) > LIMIT for f in film]
     if True not in lit:
         return []
     first = lit.index(True)
@@ -89,8 +110,8 @@ def check(film):
     if film[0][1] == film[-1][1]:
         return ["dark start: FAIL, the app does not show in the film"], False
     out, last, bad = [], None, []
-    for t, rgb, _ in film:
-        part = light(rgb)
+    for t, rgb, width in film:
+        part = light(rgb, width)
         if part > LIMIT:
             bad.append(t)
         if last is None or abs(part - last) >= 0.01:  # one line at each change
@@ -99,7 +120,7 @@ def check(film):
     if bad:
         for number, name in proof(film):
             t, rgb, width = film[number]
-            out.append("dark start: %s: %.3f s, light %.1f %%, %s" % (name, t, light(rgb) * 100, box(rgb, width)))
+            out.append("dark start: %s: %.3f s, light %.1f %%, %s" % (name, t, light(rgb, width) * 100, box(rgb, width)))
         out.append("dark start: FAIL, %d of %d frames are light, the first at %.3f s" % (len(bad), len(film), bad[0]))
     else:
         out.append("dark start: ok, no light frame in %d frames" % len(film))
