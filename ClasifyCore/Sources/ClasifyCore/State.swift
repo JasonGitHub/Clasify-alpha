@@ -297,6 +297,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-303: the next set and its seed, picked when a set starts, so its covers load early.
     public var nextArt: [Track] = []
     public var nextArtSeed = 0
+    /// The iPhone: the covers that the main menu opens with when the person comes back to it, picked
+    /// when it closes (`pickMenuArt`). The first one stays loaded (`coversInUse`). Empty on the menu.
+    public var menuArt: [Track] = []
     /// CLA-315 (Codex on #869): the size of `artPool` that `nextArt` was picked from, or -1 when
     /// the pool may have changed while a set stays (`refreshArt`). Then `armArtLoop` picks the
     /// next set again, with the same seed, from the whole pool.

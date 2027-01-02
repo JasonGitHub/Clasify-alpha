@@ -20,6 +20,9 @@ extension AppState {
             // CLA-303: and the next set, so its covers are loaded and kept when it takes over.
             ids.formUnion((mainArt + nextArt).flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 })
         }
+        // The cover that the main menu opens with, so MENU does not show the grey note square. The
+        // rest of its set loads when the menu opens: the next cover shows `mainArtSlot` later.
+        if let first = menuArt.first { ids.formUnion([first.coverID, first.largeCoverID].compactMap { $0 }) }
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel, and (plan 3 PR 3, the 153 loop) under Now Playing reached by the
         // cover's flight, where the strip stays built for the flight back (`coverFlowHeldFrame`).
