@@ -13,7 +13,7 @@ const invite = inviteID(new URLSearchParams(location.search).get("invite"));
 const { from, kept: keptFrom } = takeFrom(location, history, () => localStorage, Date.now());
 
 // PostHog `site_visit` (this page ran its script), and `download_pressed` for "Try it first".
-sendSiteEvent(api + visitPath, { page: location.pathname === "/" ? "home" : "launch", link: from });
+sendSiteEvent(api + visitPath, { page: location.pathname === "/" || location.pathname === "/mac" ? "home" : "launch", link: from });
 document.addEventListener("click", (e) => {
   const a = e.target instanceof Element ? e.target.closest(downloadMark) : null;
   const href = a?.getAttribute("href");

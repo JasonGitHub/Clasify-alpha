@@ -1,6 +1,6 @@
 import { handle, sha256, token } from "./activation";
 import { countOpen, dropOldInviteMails, inviteOf } from "./invitelinks";
-import { launchRoute, workerFirst } from "./launch";
+import { launchRoute, macPath, workerFirst } from "./launch";
 import { countDirectOpen, countLinkOpen, dropOldLinkMails, linkOf, linkRedirect } from "./links";
 import { linkMailer, noMail, noReports, reportMailer, resend } from "./mailer";
 import { noPageMail, pageMailer, type PageMailer } from "./pagemail";
@@ -63,7 +63,7 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
   }
   const launch = await launchRoute(request, env, env.ASSETS, fetch, later);
   if (launch) {
-    if (path === "/" && launch.ok && request.method === "GET") countInvite(request, env, later);  // CLA-175: invite links on "/" too
+    if ((path === "/" || path === macPath) && launch.ok && request.method === "GET") countInvite(request, env, later);  // CLA-175: invite links on "/" too
     return launch;
   }
   const moved = betaRedirect(request);

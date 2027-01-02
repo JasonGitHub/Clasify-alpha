@@ -28,8 +28,11 @@ export function workerFirst(path: string): boolean {
 
 /** The iPhone page (public/iphone/). */
 export const phonePath = "/iphone/";
-/** The iPhone page's links to the Mac page: "/" with this query always shows the Mac page. */
-export const macLink = "/?for=mac";
+/**
+ * The Mac page's own address, on every device (Jason 13:24 JST 01-02). No slash at the end: the page asks
+ * for its files next to itself. Search engines keep "/" (the page's canonical link). "/?for=mac" still works.
+ */
+export const macPath = "/mac";
 
 /**
  * "/" opens the page that fits the device: a Mac gets the Mac page; an iPhone, Android, Windows or Linux
@@ -47,7 +50,7 @@ export const homeVary = "User-Agent, Sec-Fetch-Site";
 
 /** Not from our own site, not asked for the Mac page by name, not an invite link. */
 function isFreshVisit(request: Request): boolean {
-  return request.headers.get("Sec-Fetch-Site") !== "same-origin"
+  return new URL(request.url).pathname !== macPath && request.headers.get("Sec-Fetch-Site") !== "same-origin"
     && new URL(request.url).searchParams.get("for") !== "mac" && !inviteOf(request.url);
 }
 
@@ -230,7 +233,8 @@ export async function launchRoute(request: Request, env: Env, assets: Fetcher, f
   if (path === "/" && opensPhonePage(request)) {
     return new Response(null, { status: 302, headers: { Location: phonePath + url.search, "Cache-Control": "no-store", Vary: homeVary } });
   }
-  if (path === "/") return launchPage(request, env, assets, url, fetcher, later);
+  if (path === macPath + "/") return new Response(null, { status: 308, headers: { Location: macPath + url.search } });
+  if (path === "/" || path === macPath) return launchPage(request, env, assets, url, fetcher, later);
   if (path === "/index.html") return new Response(null, { status: 302, headers: { Location: "/" + url.search, "Cache-Control": "no-store" } });
   if (path.startsWith("/v1/")) return null;
   // A file of the launch page, at the root path the page uses. No file there: not ours.
