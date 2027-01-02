@@ -658,13 +658,16 @@ extension ReducerRun {
         // On both, the selected row's covers a moment after the selection changes. On Playlists,
         // the covers that show stay until the selected playlist's tracks are read.
         // Picking them reads the whole library, so it runs only when something they use changed.
+        if case .reset = action {} else if before.1 == .main && top.screen != .main { s.pickMenuArt(row: rowBefore) { [env] in env.random(1 << 30) } }
         if case .reset = action {} else if s.isHalf(top.screen) {
             let opened = before.1 != top.screen || before.0 != s.stack.count
+            var menuSet = false  // the covers picked when the menu closed (`menuArt`)
             if opened && top.screen == .main {
                 // Covers flow: from the first run, the main menu keeps the set whose covers it loaded:
                 // its seed, and the set itself while its covers are still in the pool (CLA-315's
                 // keep rule in `refreshArt`), also when a late reread changed the pool (Codex P2).
-                let kept = before.1 == .yourMusic && firstRunKeepsMenuSeed()
+                menuSet = s.takeMenuArt()
+                let kept = menuSet || (before.1 == .yourMusic && firstRunKeepsMenuSeed())
                 if !kept { s.artSeed = env.random(1 << 30) }
                 s.artRow = s.mainRow; s.artUntil = 0
                 if !kept {
@@ -674,7 +677,7 @@ extension ReducerRun {
             } else if s.halfRow != rowBefore || opened {
                 s.artUntil = now + artDelay
             }
-            if opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
+            if !menuSet && (opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4) {
                 s.refreshArt()
             }
             // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
