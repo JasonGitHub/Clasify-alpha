@@ -94,7 +94,7 @@ describe("takeFrom, on /beta and the launch page", () => {
 
   it("the launch page sends the key as the beta page does: visit, Download, and Email me the link", () => {
     expect(wireJS).toContain("takeFrom(location, history, () => localStorage, Date.now())");
-    expect(wireJS).toContain('sendSiteEvent(api + visitPath, { page: location.pathname === "/" ? "home" : "launch", link: from });');
+    expect(wireJS).toContain('sendSiteEvent(api + visitPath, { page: location.pathname === "/" || location.pathname === "/mac" ? "home" : "launch", link: from });');
     expect(wireJS).toContain("sendSiteEvent(api + downloadPath, { link: from });");
     expect(wireJS).toContain("formBody(input.value.trim(), token, invite, keptFrom)");
     expect(pageJS).toContain("sendSiteEvent(api + visitPath, { page: \"beta\", link: from });");

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { launchCSP, macLink, tabletHash, tabletScript } from "../src/launch";
+import { launchCSP, macPath, tabletHash, tabletScript } from "../src/launch";
 
 // "/" opens the page that fits the device (Jason 15:45 and 15:51 JST 12-31).
 
@@ -39,7 +39,7 @@ describe('"/" opens the page that fits the device', () => {
       expect((await open("/", ua[name], undefined, "HEAD")).to).toBe("/iphone/");
     });
     it(`${name}: the Mac page for the switch, our own links and an invite`, async () => {
-      expect((await open(macLink, ua[name])).status).toBe(200);
+      for (const path of [macPath, "/?for=mac"]) for (const from of [undefined, "cross-site"]) expect((await open(path, ua[name], from)).status, path).toBe(200);
       expect((await open("/", ua[name], "same-origin")).status).toBe(200);
       expect((await open("/?invite=sam", ua[name], "cross-site")).status).toBe(200);
     });
@@ -53,11 +53,20 @@ describe('"/" opens the page that fits the device', () => {
     const page = await open("/", ua.mac);
     expect(page.headers.get("Vary")).toBe("User-Agent, Sec-Fetch-Site");  // kept 30 s: never for another kind of visit
     expect(page.text).toContain(`<head><script>${tabletScript}</script>`);
-    expect((await open(macLink, ua.mac)).text).not.toContain(tabletScript);
+    for (const path of [macPath, "/?for=mac"]) expect((await open(path, ua.mac)).text, path).not.toContain(tabletScript);
     expect((await open("/", ua.mac, "same-origin")).text).not.toContain(tabletScript);
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tabletScript));
     expect(tabletHash).toBe(`'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`);
     expect(launchCSP).toContain(tabletHash);
+  });
+
+  it("/mac is the Mac page itself, with its wiring; /mac/ goes to it with the query kept", async () => {
+    const page = await open(macPath, ua.iphone, "none");
+    expect(page.text).toContain("<title>Mac</title>");
+    expect(page.text).toContain("/launch-page/wire.js");
+    expect(page.headers.get("Content-Security-Policy")).toBe(launchCSP);
+    expect(await open("/mac/?from=x", ua.iphone)).toMatchObject({ status: 308, to: "/mac?from=x" });
+    expect((await open(macPath, ua.mac, undefined, "GET", { LAUNCH_PAGE: "" })).status).toBe(404);
   });
 
   it("no other path moves, and nothing moves with the launch page off", async () => {
